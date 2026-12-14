@@ -21,12 +21,14 @@ the data. Allow a full day the first time.
    ```bash
    pip install -r requirements.txt
    python -c "import duckdb; duckdb.connect().execute('INSTALL httpfs')"
+   python packaging/fetch_model.py --out ~/build/models/all-MiniLM-L6-v2   # search model
    ```
+   `fetch_model.py` must end with "Model folder ready" (it stops on any checksum mismatch).
 2. **Stage the delivery** on the build machine's internal drive, e.g. `~/build/raw/`.
 3. **Run the build** to an internal folder first (faster than writing to USB):
    ```bash
    python build/pipeline.py --raw ~/build/raw --out ~/build/AUDIENCE \
-       --work ~/build/spill --memory-limit 48GB
+       --work ~/build/spill --memory-limit 48GB --model ~/build/models/all-MiniLM-L6-v2
    ```
    Type the passphrase twice when asked. Do **not** pass any `--insecure-*`, `--test-*` or
    `--allow-unconfirmed-rules` flags; the pipeline refuses them for real data anyway.
@@ -37,7 +39,10 @@ the data. Allow a full day the first time.
    ```bash
    cd engine && AUD_DRIVE=~/build/AUDIENCE python -m audience_engine.cli info
    python -m audience_engine.cli count --expr 'geo.state=OH'
+   python -m audience_engine.cli traits "people who like fishing"
    ```
+   The `traits` search should suggest fishing-related traits even though the words differ
+   (that is the search model working; the build log's `embeddings:` line names it).
    Compare a few counts with the Exact Match web app for the same snapshot (state totals,
    one common trait). Small differences from the compliance filters are expected.
 6. **Copy to the T7** as `/AUDIENCE`, then copy the app builds into `app/windows`, `app/mac` and `app/linux`, and `start-linux.sh` plus `START HERE.txt` to the drive root (docs/cross-platform.md). Run `build/verify_drive.py` on the drive and on each backup.
