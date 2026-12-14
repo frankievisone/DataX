@@ -38,12 +38,14 @@ the same answers. Python also has the build pipeline and the synthetic data gene
 | 0–2 Setup, synthetic data, build pipeline | Done |
 | 3 Query core (Python + Rust) | Done. Rust matches Python byte-for-byte on the answer key and on a 2 M-person drive |
 | 3c Plain-words search model | **Done except one download**: all-MiniLM-L6-v2 chosen and tested, **98.2 % top-5** (keywords 61.8 %), Python = Rust. Fetch it with `packaging/fetch_model.py` where huggingface.co is reachable |
-| 4 Desktop app | Done and tested **on Linux**: all 18 commands, full UI; a whole session leaves nothing on the host and makes no network connection (audited). Windows and macOS **type-check cleanly** (`scripts/cross-check.sh`) but have never been built or run |
-| 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow for all 3 OSes written but **never run**. `source/` (vendored deps) done and an offline rebuild proven |
+| 4 Desktop app | Done: all 18 commands, full UI **restyled to the chosen Light design** (session six), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
+| 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow (`package`) runs on GitHub and builds all three apps; the Windows build includes the frozen WebView2 runtime. Unsigned until certificates exist. `source/` (vendored deps) done and an offline rebuild proven |
 | 6 Real data | Waiting on the data engineers; done by the owner, outside Claude |
 
-Both GitHub workflows (`.github/workflows/ci.yml`, `package.yml`) are written but have
-never run, because the project has never been on GitHub. Expect a first round of fixes.
+The code is on GitHub at **github.com/frankievisone/audience-explorer** (branch `main`).
+`ci` runs on every push (quick suite on all three OSes; add `[full]` to a commit message, or
+run it by hand, for the full Rust suite). `package` is run by hand from the Actions tab and
+uploads the three app builds as artifacts.
 
 ## 4. Get the code running
 
@@ -88,11 +90,11 @@ Install the pinned tools, then run the checks in section 5.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 54 passed, 1 skipped
+python -m pytest -q tests                                        # 57 passed (1 more skipped without `tokenizers`)
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 15 passed, no DuckDB
-AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 26 passed
-cd ../app/ui && npm ci && npm test                               # 41 passed
+AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 27 passed
+cd ../app/ui && npm ci && npm test                               # 42 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
 cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 7 passed
 cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)
@@ -111,41 +113,34 @@ The golden test drive's passphrase is in `tests/golden/answers.json` (synthetic 
 
 Each item: what to do, then how you know it's done.
 
-1. **Get CI green on all three OSes.** Push to GitHub; fix whatever `ci.yml` finds on
-   macOS and Windows (likely spots: `core/src/sysinfo.rs` RAM detection, `core/src/drives.rs`,
-   path handling, the Windows static C runtime in `.cargo/config.toml`).
-   *Done when* every job in `ci.yml` passes, including the nightly full Rust suite.
-2. **Run the `package` workflow** (manual trigger). *Done when* it produces the AppImage,
-   the universal macOS .app and the portable Windows exe, plus `audience-core` for each.
-   Unsigned is fine at first.
-3. **Phase 3c, fetch the search model** (needs huggingface.co, so on your machine). The
+1. **Phase 3c, fetch the search model** (needs huggingface.co, so on your machine). The
    model is chosen and tested (all-MiniLM-L6-v2: 98.2 % top-5 vs 61.8 %, 4 ms in Rust).
    Run `python packaging/fetch_model.py --out models/all-MiniLM-L6-v2`; it stops unless
    every file matches the pinned SHA-256. *Done when* it prints "Model folder ready" and
    `bench/search_eval.py` on a drive built with `--model` shows 98.2 %.
-4. **Run `scripts/linux-session-audit.sh` again after any app change**, and do the same
-   check by hand on Mac and Windows (nothing in the home folder / AppData after a session).
-5. **The owner's UI/UX pass.** The chosen design is a canvas called `Light.dc.html`,
-   which is **not in this repo**: ask the owner for it.
-6. **Signing and the frozen runtime (Phase 5).** Add the secrets below, rerun `package`;
-   add the WebView2 Fixed Version runtime to `app/windows/webview2/`.
+2. **Pin the WebView2 runtime:** the `package` run's summary prints `WEBVIEW2_CAB_URL` and
+   `WEBVIEW2_CAB_SHA256`; add them as repository variables so later builds use the same one.
+3. **Try the three app builds** from the `package` run's artifacts on a synthetic drive
+   (`packaging/assemble_drive.py`), on a real Mac and Windows PC. Check nothing is left
+   in the home folder / AppData after a session (Linux: `scripts/linux-session-audit.sh`).
+4. **Owner's review of the restyled UI** (session six followed `Light.dc.html` from the
+   "three design directions" canvas). Any changes: `docs/ui-screens.md`, then the UI.
+5. **Signing (Phase 5).** Add the secrets below and rerun `package`.
    *Done when* the Mac app opens from exFAT with Wi-Fi off (notarized and stapled) and
    the Windows exe runs without SmartScreen blocking it.
-7. **Real-machine test with the T7** (docs/cross-platform.md matrix: Windows 10/11, macOS
+6. **Real-machine test with the T7** (docs/cross-platform.md matrix: Windows 10/11, macOS
    13+, Ubuntu 22.04/24.04, Fedora; 16 GB and 32 GB+). Done by the owner. *Done when* a
    fresh machine of each OS with no internet runs the app from the drive and the
    benchmark meets SPEC.md targets.
-8. **Phase 6, real data:** `docs/real-data-runbook.md`, by the owner, **outside Claude**.
+7. **Phase 6, real data:** `docs/real-data-runbook.md`, by the owner, **outside Claude**.
 
 ## 7. Needs the owner (Claude can't do these)
 
-- A private GitHub repo, with the Claude GitHub App installed on it.
 - An Apple Developer ID and a Windows code-signing certificate. Repo secrets expected by
   `package.yml`: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
   `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`, `WINDOWS_CERTIFICATE`,
   `WINDOWS_CERTIFICATE_PASSWORD`.
 - One run of `packaging/fetch_model.py` on a machine that can reach huggingface.co.
-- The design canvas `Light.dc.html`.
 - Real data inputs (docs/data-request.md) and the T7 test machines.
 
 ## 8. Things learned the hard way
