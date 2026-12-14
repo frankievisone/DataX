@@ -315,10 +315,12 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None, delivery
     for name in ("people.parquet", "businesses.parquet"):
         if has(name):
             s = src[name]
-            bad = con.execute(f"SELECT count(*) FROM {s} WHERE zip5 IS NOT NULL AND NOT regexp_full_match(zip5::VARCHAR, '[0-9]{{1,5}}')").fetchone()[0]
+            ok = "regexp_full_match(trim(zip5::VARCHAR), '[0-9]{1,5}|[0-9]{5}-?[0-9]{4}')"
+            bad = con.execute(f"SELECT count(*) FROM {s} WHERE zip5 IS NOT NULL AND trim(zip5::VARCHAR) <> '' AND NOT {ok}").fetchone()[0]
             if bad:
-                rep.add(WARN, name, "zip5 values that are not 5 digits (the build keeps the first 5 characters)", bad,
-                        f"SELECT zip5 FROM {s} WHERE NOT regexp_full_match(zip5::VARCHAR, '[0-9]{{1,5}}') LIMIT 20")
+                rep.add(WARN, name, "zip5 values that are not a ZIP (up to 5 digits, or ZIP+4): kept as sent, "
+                        "so a search for a 5-digit ZIP won't find them", bad,
+                        f"SELECT zip5 FROM {s} WHERE NOT {ok} LIMIT 20")
 
     # --- contacts
     for name, idcol, parent in [("person_contacts.parquet", "source_person_id", "people.parquet"),

@@ -45,6 +45,17 @@ USPS = sorted("""AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA 
 NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC PR VI GU AS MP AA AE AP""".split())
 USPS_SQL = "(" + ", ".join(f"'{s}'" for s in USPS) + ")"
 
+# One ZIP value everywhere (stored column, place traits, key order): 1-5 digits are padded
+# ('1234' -> '01234'), ZIP+4 keeps its first five; anything else is kept as sent (and
+# check_delivery.py warns about it), never cut short into someone else's ZIP.
+ZIP5_SQL = ("CASE WHEN regexp_full_match(trim(CAST(zip5 AS VARCHAR)), '[0-9]{1,5}') "
+            "THEN lpad(trim(CAST(zip5 AS VARCHAR)), 5, '0') "
+            "WHEN regexp_full_match(trim(CAST(zip5 AS VARCHAR)), '[0-9]{5}-?[0-9]{4}') "
+            "THEN left(trim(CAST(zip5 AS VARCHAR)), 5) "
+            "ELSE NULLIF(trim(CAST(zip5 AS VARCHAR)), '') END")
+
+SUPPRESSION_HASHES = "suppression_hashes.parquet"  # optional: written by build/update.py
+
 RAW_FILES = {
     "people.parquet": ["source_person_id", "first_name", "last_name", "street", "city", "state",
                        "zip5", "county", "dma", "cbsa", "birth_year", "gender"],
@@ -218,13 +229,23 @@ def create_views(con, raw):
         view = "raw_" + name.replace(".parquet", "")
         # IDs are text on the drive whatever type the delivery used (numbers are common).
         ids = [c for c in RAW_FILES[name] if c in ("source_person_id", "source_business_id")]
-        cast = (" REPLACE (" + ", ".join(f"CAST({c} AS VARCHAR) AS {c}" for c in ids) + ")") if ids else ""
+        repl = [f"CAST({c} AS VARCHAR) AS {c}" for c in ids]
+        if "zip5" in RAW_FILES[name]:
+            repl.append(f"{ZIP5_SQL} AS zip5")
+        cast = (" REPLACE (" + ", ".join(repl) + ")") if repl else ""
         con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT *{cast} FROM {raw_source(raw, name)}")
     norm = ("CASE WHEN kind = 'email' THEN lower(trim(value)) "
             "ELSE right(regexp_replace(value, '[^0-9]', '', 'g'), 10) END")
     con.execute(f"CREATE OR REPLACE VIEW n_person_contacts AS SELECT source_person_id, kind, {norm} AS value, rank, phone_type FROM raw_person_contacts")
     con.execute(f"CREATE OR REPLACE VIEW n_business_contacts AS SELECT source_business_id, kind, {norm} AS value, rank FROM raw_business_contacts")
     con.execute(f"CREATE OR REPLACE VIEW n_suppression AS SELECT DISTINCT kind, {norm} AS value FROM raw_suppression")
+    # Earlier deliveries' suppression lists, carried as SHA-256 of the normalised value
+    # (build/update.py writes suppression_hashes.parquet), so a partial update re-applies them.
+    hashes = os.path.join(raw.raw, SUPPRESSION_HASHES)
+    carried = (f" UNION SELECT kind, hash FROM read_parquet({q(hashes)})" if os.path.exists(hashes) else "")
+    con.execute("CREATE OR REPLACE VIEW n_suppression_hash AS "
+                f"SELECT DISTINCT kind, sha256(value) AS hash FROM n_suppression{carried}")
+    con.execute(f"CREATE OR REPLACE TEMP TABLE carried_hashes AS SELECT {'TRUE' if carried else 'FALSE'} AS present")
 
 
 def step_compliance_and_keys(con, rules, log):
@@ -245,11 +266,18 @@ def step_compliance_and_keys(con, rules, log):
         con.execute("""CREATE TABLE excl_biz AS
             SELECT DISTINCT c.source_business_id FROM n_business_contacts c
             JOIN n_suppression s USING (kind, value)""")
+        if scalar(con, "SELECT present FROM carried_hashes"):
+            con.execute("""INSERT INTO excl_people
+                SELECT DISTINCT c.source_person_id, 'suppressed' FROM n_person_contacts c
+                JOIN n_suppression_hash s ON s.kind = c.kind AND s.hash = sha256(c.value)""")
+            con.execute("""INSERT INTO excl_biz
+                SELECT DISTINCT c.source_business_id FROM n_business_contacts c
+                JOIN n_suppression_hash s ON s.kind = c.kind AND s.hash = sha256(c.value)""")
     else:
         con.execute("CREATE TABLE excl_biz (source_business_id VARCHAR)")
     log.step("compliance",
              removed_suppressed_people=scalar(con, "SELECT count(DISTINCT source_person_id) FROM excl_people WHERE reason='suppressed'"),
-             removed_suppressed_businesses=scalar(con, "SELECT count(*) FROM excl_biz"))
+             removed_suppressed_businesses=scalar(con, "SELECT count(DISTINCT source_business_id) FROM excl_biz"))
 
     con.execute("""
         CREATE TABLE people_k AS
@@ -271,7 +299,7 @@ def step_compliance_and_keys(con, rules, log):
 def step_tables(con, log):
     con.execute("""CREATE TABLE tgt.people AS
         SELECT person_key, source_person_id, first_name, last_name, street, city, state,
-               lpad(zip5, 5, '0') AS zip5, county, dma, cbsa, birth_year, gender
+               zip5, county, dma, cbsa, birth_year, gender
         FROM people_k ORDER BY person_key""")
     con.execute("""CREATE TABLE tgt.contacts AS
         SELECT k.person_key, c.kind, c.value, c.rank, c.phone_type
@@ -280,7 +308,7 @@ def step_tables(con, log):
         ORDER BY k.person_key, c.kind, c.rank""")
     con.execute("""CREATE TABLE tgt.businesses AS
         SELECT business_key, source_business_id, name, street, city, state,
-               lpad(zip5, 5, '0') AS zip5, county, dma, cbsa, website, industry, employee_range
+               zip5, county, dma, cbsa, website, industry, employee_range
         FROM biz_k ORDER BY business_key""")
     con.execute("""CREATE TABLE tgt.business_contacts AS
         SELECT k.business_key, c.kind, c.value, c.rank
@@ -293,6 +321,8 @@ def step_tables(con, log):
         JOIN biz_k b USING (source_business_id)
         JOIN people_k p USING (source_person_id)
         ORDER BY b.business_key, p.person_key""")
+    # The suppression list as hashes, so a later partial update can apply it again.
+    con.execute("CREATE TABLE tgt.suppression_hashes AS SELECT kind, hash FROM n_suppression_hash ORDER BY kind, hash")
     dropped = scalar(con, "SELECT count(*) FROM raw_employment") - scalar(con, "SELECT count(*) FROM tgt.employment")
     log.step("tables", contacts=scalar(con, "SELECT count(*) FROM tgt.contacts"),
              business_contacts=scalar(con, "SELECT count(*) FROM tgt.business_contacts"),
@@ -567,6 +597,10 @@ def step_verify(con, rules, raw, log, sample=1000):
     if rules["suppression"]:
         sup = scalar(con, """SELECT count(*) FROM tgt.contacts c JOIN n_suppression s USING (kind, value)""")
         sup += scalar(con, """SELECT count(*) FROM tgt.business_contacts c JOIN n_suppression s USING (kind, value)""")
+        if scalar(con, "SELECT present FROM carried_hashes"):
+            for t in ("contacts", "business_contacts"):
+                sup += scalar(con, f"""SELECT count(*) FROM tgt.{t} c
+                    JOIN n_suppression_hash s ON s.kind = c.kind AND s.hash = sha256(c.value)""")
         if sup:
             problems.append(f"{sup} suppressed identifiers remain")
     # 5. employment keys valid

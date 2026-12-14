@@ -493,13 +493,14 @@ class AudienceStore:
         now = _now()
         value = f"{first} {last} {zip5}"
         have = {(e["entity"], e["key"]) for e in self.optouts.entries}
+        parts = [first, last, zip5]  # exact parts, so a data refresh can apply it again
         for k in keys:
             if ("person", k) not in have:
                 self.optouts.entries.append({"entity": "person", "key": int(k), "kind": "name",
-                                             "value": value, "added_at": now})
+                                             "value": value, "added_at": now, "name_parts": parts})
         if not keys:
             self.optouts.entries.append({"entity": "person", "key": -1, "kind": "name",
-                                         "value": value, "added_at": now})
+                                         "value": value, "added_at": now, "name_parts": parts})
         self.optouts.save()
         return len(keys)
 

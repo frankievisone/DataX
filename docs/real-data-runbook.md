@@ -88,6 +88,67 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
 10. **Delete the raw data and the internal copy** from the build machine: empty the trash and,
     if the machine's disk isn't encrypted, use a secure-erase tool. Keep only the drives.
 
+## Updating the data (new deliveries, still offline)
+
+New data never goes through Claude or any online tool: it is applied on the build machine
+by command, like the first build, and the result is a new drive folder. The drive in use is
+only read, never changed, so a failed update loses nothing.
+
+**Two kinds of update:**
+
+| The data team sends | Command | Use when |
+| --- | --- | --- |
+| a **full delivery** (everything, same format as the first) | `build/refresh.py` | the normal case; also now and then after partial updates |
+| a **partial delivery** (only new, changed and deleted records; docs/raw-format.md, "Partial updates") | `build/update.py` | frequent small updates between full ones |
+
+Both carry everything people did in the app over to the new drive: **opt-outs** (applied
+again to the new data by email, phone or name, so they also remove new records with that
+email, and requests that match nobody stay on file with their dates), **saved audiences**
+(the report lists any whose traits are gone) and the **export history**. Both end with a
+change report of counts and trait names only, never a record, so it is safe to share
+(`--report report.json` also writes it as a file).
+
+1. **Stop using the app** from now until step 6: opt-outs added in between would not be on
+   the new drive. Plug in the T7.
+2. **Check the delivery** as in "On the day" step 2 (a partial delivery: check it with
+   `python build/update.py ...`, which runs its own checks before building and stops with a
+   plain message on any problem).
+3. **Build the new drive** next to the old one, on the build machine's disk:
+   ```bash
+   # full delivery
+   python build/refresh.py --old /Volumes/T7/AUDIENCE --raw ~/build/raw --out ~/build/AUDIENCE \
+       --report ~/build/refresh-report.json --work ~/build/spill --memory-limit 48GB \
+       --model ~/build/models/all-MiniLM-L6-v2
+   # partial delivery (the search model is taken from the old drive)
+   python build/update.py --old /Volumes/T7/AUDIENCE --delta ~/build/delta --out ~/build/AUDIENCE \
+       --report ~/build/update-report.json --work ~/build/spill --memory-limit 48GB
+   ```
+   Type the drive's passphrase when asked; the new drive uses the same one. Every check and
+   compliance rule of a full build runs again. `update.py` rebuilds the drive from the old
+   drive's contents plus the changes, so it takes about as long as a full build.
+4. **Read the report** it prints: people and businesses added and removed, traits that
+   appeared, disappeared or changed most, opt-outs carried, saved audiences with missing
+   traits. Large surprises (a state losing half its people) mean asking the data team before
+   going on.
+5. **Smoke test** the new drive (step 5 of "On the day").
+6. **Swap the drives:** put the apps on it (`assemble_drive.py`, step 6), copy it to the T7 as
+   `AUDIENCE.new`, `verify_drive.py` it, then rename the old folder `AUDIENCE.old` and the new
+   one `AUDIENCE`. Open the app and check the opt-out list. Delete `AUDIENCE.old` once the
+   backups are updated (step 9). If the T7 lacks room for both, update a backup first and
+   use it as `--old`.
+7. **Clean up** as in step 10: the delivery, `~/build/AUDIENCE`, the spill folder.
+
+**What only a full delivery fixes:** people under 18 at an earlier build turn 18 and appear,
+records that were suppressed come back if the suppression list drops them, and sensitive
+traits withheld under the rules of an earlier build return if `compliance.yaml` loosens. A
+partial update never brings these back, so ask for a full delivery every few months and
+whenever the compliance rules change. `update.py` refuses a partial delivery that changes a
+trait's sensitive category (that also needs a full delivery).
+
+Partial updates need a drive built by this version or later (the drive keeps the
+suppression list, as hashes, so later updates apply it to everyone). An older drive
+needs one full refresh first; `update.py` says so.
+
 ## After
 
 - Store the backups in two places, one off-site.

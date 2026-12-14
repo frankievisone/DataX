@@ -85,10 +85,48 @@ tell the developer which shape arrived.
 
 The pipeline stops if any file's row count differs from the manifest.
 
+## Partial updates (only what changed)
+
+Between full deliveries, a **partial delivery** can carry only the changes. It is a folder
+in the same format, where **every table is optional**, plus `deletes.parquet`, and its
+`manifest.json` says `"delta": true` (`row_counts` as usual, for the tables sent).
+
+- **A new or changed person or business is sent in full**: its `people.parquet` (or
+  `businesses.parquet`) row, **all** its contacts, **all** its traits and **all** its
+  employment links. Whatever the drive had for that ID is replaced, so a contact or trait
+  left out is removed. Contacts or traits for an ID that isn't in the people (or businesses)
+  file are refused.
+- **Employment links** in the delivery replace the links of every person and business
+  sent. A link whose person and business are both unchanged is refused.
+- **`deletes.parquet`** (`entity`, `source_id`): `person` and `business` remove records by
+  their source ID; `person_trait` and `business_trait` remove a trait by its `trait_code`.
+- **Catalog rows** add new traits, or replace a trait with the same `trait_code` (a new
+  label or description). Changing a trait's `sensitive_category` needs a full delivery.
+- **`suppression.parquet`** adds identifiers; earlier suppression lists stay in force, for
+  every record on the drive.
+- A **column mapping** works the same way (`build/update.py --mapping mapping.yaml`).
+
+Example: three changed people, one new business, two deletions.
+
+```
+delta/
+  manifest.json            {"snapshot_id": "2027-01-15", "snapshot_date": "2027-01-15",
+                            "delta": true, "row_counts": {...}}
+  people.parquet           3 rows
+  person_contacts.parquet  every contact of those 3
+  person_traits.parquet    every trait of those 3
+  businesses.parquet       1 row,  business_contacts.parquet / business_traits.parquet: its rows
+  employment.parquet       every link of those 3 people and that business
+  deletes.parquet          person,P123  /  person_trait,interest.Old Trait
+```
+
+Please still send a full delivery every few months: only a full delivery brings back people
+who have turned 18 since the last build.
+
 ## Normalization the pipeline applies
 
 - Emails are lower-cased and trimmed; phones are reduced to 10 digits.
-- `zip5` is left-padded to 5 characters.
+- `zip5`: up to 5 digits are left-padded (`1234` → `01234`); ZIP+4 (`12345-6789`) keeps its first five. Anything else is kept as sent (the check warns), so it won't match a 5-digit ZIP.
 - Rows with an empty `source_*_id` are rejected and counted in the build log.
 - IDs may be text or integers (the same type in every file); the drive stores them as text.
 - A person whose `state` is empty or not a USPS code (`Texas`, `XX`) can't be matched to the

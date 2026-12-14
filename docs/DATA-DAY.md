@@ -45,3 +45,11 @@ take roughly 30-60 minutes (a 10 M-person rehearsal took 89 s on a small machine
 **If step 1 fails:** fix the delivery (or ask the data engineers), not the code. The report
 says what is wrong and gives a query to see the rows yourself. You may paste the report into
 Claude for help; never paste the rows.
+
+## Later: new data
+
+Full delivery: `python build/refresh.py --old /Volumes/T7/AUDIENCE --raw ~/build/raw --out ~/build/AUDIENCE ...`.
+Partial delivery (only changes): `python build/update.py --old /Volumes/T7/AUDIENCE --delta ~/build/delta --out ~/build/AUDIENCE ...`.
+Both keep opt-outs, saved audiences and the export history, and print a change report (counts only).
+Don't use the app until the new drive is on the T7. Full steps: docs/real-data-runbook.md, "Updating the data".
+

@@ -147,6 +147,10 @@ pub struct OptOutEntry {
     pub kind: String,
     pub value: String,
     pub added_at: String,
+    /// Name opt-outs only: [first, last, zip5], so a data refresh can apply them again
+    /// exactly (the value text is ambiguous when a name has a space). Absent in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_parts: Option<Vec<String>>,
 }
 
 /// Least-recently-used cache of trait bitmaps, bounded by serialized size in bytes.
@@ -846,11 +850,11 @@ impl Store {
         let now = chrono_like_now();
         for k in &keys {
             if !self.optouts.iter().any(|o| o.entity == e.as_str() && o.key == *k as i64) {
-                self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: *k as i64, kind: kind.into(), value: v.clone(), added_at: now.clone() });
+                self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: *k as i64, kind: kind.into(), value: v.clone(), added_at: now.clone(), name_parts: None });
             }
         }
         if keys.is_empty() {
-            self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: -1, kind: kind.into(), value: v, added_at: now });
+            self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: -1, kind: kind.into(), value: v, added_at: now, name_parts: None });
         }
         self.save_list("optouts.enc", &self.optouts)?;
         Ok(keys.len())
@@ -871,13 +875,14 @@ impl Store {
         let keys: Vec<u32> = st.query_map(params![first, last, zip], |r| r.get(0))?.filter_map(|r| r.ok()).collect();
         let now = chrono_like_now();
         let value = format!("{first} {last} {zip}");
+        let parts = Some(vec![first.to_string(), last.to_string(), zip.clone()]);
         for k in &keys {
             if !self.optouts.iter().any(|o| o.entity == "person" && o.key == *k as i64) {
-                self.optouts.push(OptOutEntry { entity: "person".into(), key: *k as i64, kind: "name".into(), value: value.clone(), added_at: now.clone() });
+                self.optouts.push(OptOutEntry { entity: "person".into(), key: *k as i64, kind: "name".into(), value: value.clone(), added_at: now.clone(), name_parts: parts.clone() });
             }
         }
         if keys.is_empty() {
-            self.optouts.push(OptOutEntry { entity: "person".into(), key: -1, kind: "name".into(), value, added_at: now });
+            self.optouts.push(OptOutEntry { entity: "person".into(), key: -1, kind: "name".into(), value, added_at: now, name_parts: parts });
         }
         self.save_list("optouts.enc", &self.optouts)?;
         Ok(keys.len())

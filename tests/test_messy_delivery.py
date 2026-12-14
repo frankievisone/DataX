@@ -140,3 +140,29 @@ def test_integer_ids_pass_the_delivery_check(raw_dir, tmp_path):
                 f"CAST(regexp_replace({c}, '[^0-9]', '', 'g') AS BIGINT) AS {c}" for c in idcols) + ") FROM t")
     rep = check_delivery.check(str(d), os.path.join(ROOT, "compliance.yaml"), None)
     assert not rep.blocking, rep.blocking
+
+
+def test_zip_forms_agree_with_place_traits(raw_dir, tmp_path):
+    """'1234', ' 12345-6789' and '123456789' are stored as the ZIP their place trait names;
+    an odd value is kept whole rather than cut into someone else's ZIP."""
+    d = copy(raw_dir, tmp_path)
+    con = duckdb.connect()
+    pids = [r[0] for r in con.execute(f"""SELECT source_person_id FROM read_parquet('{raw_dir}/people.parquet')
+        WHERE birth_year < 1990 ORDER BY source_person_id LIMIT 4""").fetchall()]
+    forms = ["1234", " 12345-6789", "123456789", "ABC12"]
+    case = " ".join(f"WHEN '{p}' THEN '{z}'" for p, z in zip(pids, forms))
+    rewrite(d, "people.parquet", f"SELECT * REPLACE (CASE source_person_id {case} ELSE zip5 END AS zip5) FROM t")
+    s = build(d, tmp_path / "out" / "AUDIENCE")
+    try:
+        got = dict(s.con.execute("SELECT source_person_id, zip5 FROM aud.people WHERE source_person_id IN "
+                                 f"(SELECT unnest(?::VARCHAR[]))", [pids]).fetchall())
+        want = ["01234", "12345", "12345", "ABC12"]
+        for p, z in zip(pids, want):
+            if p in got:   # (suppressed people aren't on the drive)
+                assert got[p] == z
+                assert p in ids(s, s.resolve(Audience("person", f"geo.zip5={z}")))
+        bad = s.con.execute("""SELECT count(*) FROM aud.people p WHERE zip5 IS NOT NULL AND NOT EXISTS
+            (SELECT 1 FROM aud.traits t WHERE t.trait_code = 'geo.zip5=' || p.zip5)""").fetchone()[0]
+        assert bad == 0
+    finally:
+        s.close()

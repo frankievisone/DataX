@@ -92,7 +92,7 @@ def test_row_count_and_missing_file(raw_dir, tmp_path):
     ("person_traits.parquet", "SELECT * REPLACE (trait_code || 'x' AS trait_code) FROM t", "not in trait_catalog_person"),
     ("person_contacts.parquet", "SELECT * REPLACE (source_person_id || 'x' AS source_person_id) FROM t", "not in people.parquet"),
     ("employment.parquet", "SELECT * REPLACE (source_business_id || 'x' AS source_business_id) FROM t", "not in businesses.parquet"),
-    ("people.parquet", "SELECT * REPLACE (zip5 || '-1234' AS zip5) FROM t", "not 5 digits"),
+    ("people.parquet", "SELECT * REPLACE (zip5 || '-12' AS zip5) FROM t", "not a ZIP"),
 ])
 def test_warnings(raw_dir, tmp_path, name, select, expect):
     d = copy(raw_dir, tmp_path)
