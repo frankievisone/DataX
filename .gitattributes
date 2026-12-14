@@ -1,0 +1,12 @@
+# Same bytes on every OS. Windows git converts line endings by default, which would break
+# the Linux launcher (start-linux.sh run with a CR in it) and the byte-exact test fixtures.
+* text=auto eol=lf
+*.enc binary
+*.bin binary
+*.parquet binary
+*.duckdb binary
+*.png binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
