@@ -71,12 +71,15 @@ pub fn scan(roots: &[PathBuf]) -> Vec<FoundDrive> {
         }
     };
     for root in roots {
-        if !root.is_dir() {
+        if !usable_root(root) || !root.is_dir() {
             continue;
         }
         // The root itself may be a volume (Windows drive letters, /mnt used directly).
         let root_label = root.display().to_string();
         check(root, root_label);
+        if is_drive_letter(root) {
+            continue; // a Windows drive is the volume itself: only X:\AUDIENCE counts
+        }
         if let Ok(entries) = std::fs::read_dir(root) {
             for e in entries.flatten() {
                 let p = e.path();
@@ -88,6 +91,34 @@ pub fn scan(roots: &[PathBuf]) -> Vec<FoundDrive> {
         }
     }
     out
+}
+
+/// `C:\` style roots (Windows drive letters).
+fn is_drive_letter(root: &Path) -> bool {
+    let s = root.as_os_str().to_string_lossy();
+    let b = s.as_bytes();
+    b.len() == 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+}
+
+/// Windows: skip drive letters with no volume and network drives, which can take seconds
+/// to answer when disconnected. Elsewhere every root is usable.
+#[cfg(windows)]
+fn usable_root(root: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    if !is_drive_letter(root) {
+        return true;
+    }
+    let wide: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
+    let kind = unsafe { GetDriveTypeW(wide.as_ptr()) };
+    // 0 unknown, 1 no root directory (nothing mounted), 4 remote (network share).
+    !matches!(kind, 0 | 1 | 4)
+}
+
+#[cfg(not(windows))]
+fn usable_root(_root: &Path) -> bool {
+    true
 }
 
 /// What the app's `find_drives` command returns: the app's own drive first, then others.
@@ -135,6 +166,14 @@ mod tests {
         let found = scan(&[root.clone(), root.join("does-not-exist")]);
         assert_eq!(found, vec![FoundDrive { path: t7.clone(), label: "T7".into() }]);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn drive_letters_are_recognised() {
+        assert!(is_drive_letter(Path::new("E:\\")));
+        assert!(is_drive_letter(Path::new("e:/")));
+        assert!(!is_drive_letter(Path::new("/media")));
+        assert!(!is_drive_letter(Path::new("E:\\T7")));
     }
 
     #[test]

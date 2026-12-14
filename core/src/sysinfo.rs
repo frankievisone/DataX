@@ -1,6 +1,6 @@
 //! Host information used to pick normal or low-memory mode.
-//! Linux is tested; macOS and Windows paths are written to the platform APIs but could not
-//! be compiled in the first session (no cross targets). Verify them in Phase 5.
+//! Linux is tested; the macOS and Windows paths compile for their targets
+//! (scripts/cross-check.sh) but have not yet run on a real Mac or PC.
 
 /// Total physical RAM in bytes, or 16 GiB if it can't be determined.
 pub fn total_ram_bytes() -> u64 {
