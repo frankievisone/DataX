@@ -270,3 +270,28 @@ test("insight: breakdowns with readout and table view, + Add a standout, export 
   fireEvent.click(within(screen.getByRole("region", { name: "Insight" })).getByRole("button", { name: "Export insight (CSV)" }));
   expect(await screen.findByText(/-insight-2026-12-13\.csv/, {}, slow)).toBeInTheDocument();
 }, 20000);
+
+test("All categories: browse a category, filter, switch groups, add a trait", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow);
+  const before = bigNumber();
+  fireEvent.click(screen.getByRole("button", { name: "All categories" }));
+  const browser = await screen.findByRole("region", { name: "All categories" });
+  const cats = within(browser).getByRole("navigation", { name: "Categories" });
+  const names = (await within(cats).findAllByRole("button", {}, slow)).map((b) => b.firstChild!.textContent);
+  expect(names).toEqual([...names].sort());
+  fireEvent.click(within(cats).getByRole("button", { name: /^Household/ }));
+  await within(browser).findByRole("heading", { name: "Household" }, slow);
+  // groups: is_home_owner / has_children...
+  const groups = within(browser).getByRole("tablist", { name: "Groups" });
+  fireEvent.click(within(groups).getByRole("tab", { name: /Is home owner/ }));
+  await waitFor(() => expect(within(browser).getAllByRole("button", { name: /^Add / }).length).toBeLessThanOrEqual(2), slow);
+  fireEvent.click(within(groups).getByRole("tab", { name: "All" }));
+  fireEvent.change(within(browser).getByLabelText("Filter traits"), { target: { value: "homeOWNER" } });
+  await waitFor(() => expect(within(browser).getAllByRole("button", { name: /^Add / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Add Homeowner"]), slow);
+  fireEvent.click(within(browser).getByRole("button", { name: "Add Homeowner" }));
+  await waitFor(() => expect(bigNumber()).toBeLessThan(before), slow);
+  expect(within(browser).getByText("Added")).toBeInTheDocument();
+  fireEvent.change(within(browser).getByLabelText("Filter traits"), { target: { value: "nothing like this" } });
+  expect(await within(browser).findByText(/No traits match/, {}, slow)).toBeInTheDocument();
+}, 20000);

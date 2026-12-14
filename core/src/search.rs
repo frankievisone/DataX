@@ -120,6 +120,22 @@ fn cut_word(q: &str, name: &str) -> Option<String> {
     found.then_some(out)
 }
 
+/// Most traits one `browse` page may return.
+pub const BROWSE_MAX: usize = 500;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CategoryName {
+    pub name: String,
+    pub traits: usize,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Category {
+    pub domain: String,
+    pub traits: usize,
+    pub names: Vec<CategoryName>,
+}
+
 pub struct TraitIndex {
     pub traits: Vec<Trait>,
     by_code: HashMap<String, usize>,
@@ -259,6 +275,53 @@ impl TraitIndex {
         out.sort_by(|a, b| rounded(b.score).cmp(&rounded(a.score)).then(b.trait_.size.cmp(&a.trait_.size)));
         out.truncate(limit);
         out
+    }
+
+    /// Every category (domain) but geography, A-Z, with its trait count and groups (trait
+    /// `name`s, A-Z). Port of Python `TraitIndex.categories`.
+    pub fn categories(&self) -> Vec<Category> {
+        let mut doms: std::collections::BTreeMap<&str, std::collections::BTreeMap<&str, usize>> = Default::default();
+        for t in self.traits.iter().filter(|t| t.domain != "geo") {
+            *doms.entry(&t.domain).or_default().entry(&t.name).or_default() += 1;
+        }
+        doms.into_iter()
+            .map(|(d, names)| Category {
+                domain: d.to_string(),
+                traits: names.values().sum(),
+                names: names.into_iter().map(|(n, c)| CategoryName { name: n.to_string(), traits: c }).collect(),
+            })
+            .collect()
+    }
+
+    /// One category's traits (optionally one group), every word of `filter` found in the
+    /// lower-cased label + code, largest first ("size") or A-Z ("label"); the total that match
+    /// and one page. Port of Python `TraitIndex.browse`.
+    pub fn browse(&self, domain: &str, name: Option<&str>, filter: &str, sort: &str, offset: usize, limit: usize)
+        -> Result<(usize, Vec<&Trait>), String> {
+        if domain == "geo" || !self.traits.iter().any(|t| t.domain == domain) {
+            return Err(format!("Unknown category: {domain}"));
+        }
+        if sort != "size" && sort != "label" {
+            return Err("sort must be one of ('size', 'label')".into());
+        }
+        if !(1..=BROWSE_MAX).contains(&limit) {
+            return Err(format!("offset must be 0 or more and limit 1 to {BROWSE_MAX}"));
+        }
+        let words: Vec<String> = filter.to_lowercase().split_whitespace().map(String::from).collect();
+        let mut hits: Vec<&Trait> = self.traits.iter()
+            .filter(|t| t.domain == domain && name.map_or(true, |n| t.name == n))
+            .filter(|t| {
+                let hay = format!("{} {}", t.label, t.code).to_lowercase();
+                words.iter().all(|w| hay.contains(w.as_str()))
+            })
+            .collect();
+        if sort == "size" {
+            hits.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.code.cmp(&b.code)));
+        } else {
+            hits.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()).then_with(|| a.code.cmp(&b.code)));
+        }
+        let total = hits.len();
+        Ok((total, hits.into_iter().skip(offset).take(limit).collect()))
     }
 }
 

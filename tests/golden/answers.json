@@ -6231,6 +6231,1027 @@
       "sha256": "d0fb128129c101b50908de70171af490a7ea332ed792c2f2b35e7fc33b0182e3"
     }
   ],
+  "categories": {
+    "person": [
+      {
+        "domain": "affinity",
+        "traits": 8,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 8
+          }
+        ]
+      },
+      {
+        "domain": "education",
+        "traits": 5,
+        "names": [
+          {
+            "name": "education",
+            "traits": 5
+          }
+        ]
+      },
+      {
+        "domain": "employment",
+        "traits": 14,
+        "names": [
+          {
+            "name": "job_function",
+            "traits": 8
+          },
+          {
+            "name": "job_level",
+            "traits": 6
+          }
+        ]
+      },
+      {
+        "domain": "ethnicity",
+        "traits": 1,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 1
+          }
+        ]
+      },
+      {
+        "domain": "financial",
+        "traits": 1,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 1
+          }
+        ]
+      },
+      {
+        "domain": "health",
+        "traits": 1,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 1
+          }
+        ]
+      },
+      {
+        "domain": "household",
+        "traits": 4,
+        "names": [
+          {
+            "name": "has_children_in_household",
+            "traits": 2
+          },
+          {
+            "name": "is_home_owner",
+            "traits": 2
+          }
+        ]
+      },
+      {
+        "domain": "iab",
+        "traits": 1,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 1
+          }
+        ]
+      },
+      {
+        "domain": "intent",
+        "traits": 47,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 47
+          }
+        ]
+      },
+      {
+        "domain": "lifestyle",
+        "traits": 2,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 2
+          }
+        ]
+      },
+      {
+        "domain": "political",
+        "traits": 1,
+        "names": [
+          {
+            "name": "donated_political_cause_recently",
+            "traits": 1
+          }
+        ]
+      },
+      {
+        "domain": "purchase",
+        "traits": 2,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 2
+          }
+        ]
+      },
+      {
+        "domain": "religion",
+        "traits": 3,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 3
+          }
+        ]
+      }
+    ],
+    "business": [
+      {
+        "domain": "digital",
+        "traits": 2,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 2
+          }
+        ]
+      },
+      {
+        "domain": "funding",
+        "traits": 3,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 3
+          }
+        ]
+      },
+      {
+        "domain": "hiring",
+        "traits": 3,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 3
+          }
+        ]
+      },
+      {
+        "domain": "industry",
+        "traits": 12,
+        "names": [
+          {
+            "name": "industry",
+            "traits": 12
+          }
+        ]
+      },
+      {
+        "domain": "intent",
+        "traits": 2,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 2
+          }
+        ]
+      },
+      {
+        "domain": "techstack",
+        "traits": 7,
+        "names": [
+          {
+            "name": "segment",
+            "traits": 7
+          }
+        ]
+      }
+    ]
+  },
+  "browses": [
+    {
+      "args": {
+        "entity": "person",
+        "domain": "intent",
+        "name": null,
+        "filter": "",
+        "sort": "size",
+        "offset": 0,
+        "limit": 100
+      },
+      "result": {
+        "total": 47,
+        "items": [
+          {
+            "code": "intent.Filler>Topic 0022",
+            "label": "Synthetic interest topic 0022",
+            "domain": "intent",
+            "name": "segment",
+            "size": 332,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Home>Remodeling",
+            "label": "Planning a home remodel",
+            "domain": "intent",
+            "name": "segment",
+            "size": 330,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0017",
+            "label": "Synthetic interest topic 0017",
+            "domain": "intent",
+            "name": "segment",
+            "size": 325,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0021",
+            "label": "Synthetic interest topic 0021",
+            "domain": "intent",
+            "name": "segment",
+            "size": 317,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0025",
+            "label": "Synthetic interest topic 0025",
+            "domain": "intent",
+            "name": "segment",
+            "size": 315,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0001",
+            "label": "Synthetic interest topic 0001",
+            "domain": "intent",
+            "name": "segment",
+            "size": 313,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0009",
+            "label": "Synthetic interest topic 0009",
+            "domain": "intent",
+            "name": "segment",
+            "size": 308,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0008",
+            "label": "Synthetic interest topic 0008",
+            "domain": "intent",
+            "name": "segment",
+            "size": 304,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0023",
+            "label": "Synthetic interest topic 0023",
+            "domain": "intent",
+            "name": "segment",
+            "size": 303,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0037",
+            "label": "Synthetic interest topic 0037",
+            "domain": "intent",
+            "name": "segment",
+            "size": 302,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0027",
+            "label": "Synthetic interest topic 0027",
+            "domain": "intent",
+            "name": "segment",
+            "size": 300,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Insurance>Auto Insurance",
+            "label": "Shopping for auto insurance",
+            "domain": "intent",
+            "name": "segment",
+            "size": 280,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0035",
+            "label": "Synthetic interest topic 0035",
+            "domain": "intent",
+            "name": "segment",
+            "size": 275,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Auto>Electric Vehicles",
+            "label": "Researching electric vehicles",
+            "domain": "intent",
+            "name": "segment",
+            "size": 273,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0032",
+            "label": "Synthetic interest topic 0032",
+            "domain": "intent",
+            "name": "segment",
+            "size": 270,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0030",
+            "label": "Synthetic interest topic 0030",
+            "domain": "intent",
+            "name": "segment",
+            "size": 251,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Home>Solar Energy",
+            "label": "Researching solar panels",
+            "domain": "intent",
+            "name": "segment",
+            "size": 232,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Travel>Cruises",
+            "label": "Researching cruises",
+            "domain": "intent",
+            "name": "segment",
+            "size": 228,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0026",
+            "label": "Synthetic interest topic 0026",
+            "domain": "intent",
+            "name": "segment",
+            "size": 225,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0020",
+            "label": "Synthetic interest topic 0020",
+            "domain": "intent",
+            "name": "segment",
+            "size": 216,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0006",
+            "label": "Synthetic interest topic 0006",
+            "domain": "intent",
+            "name": "segment",
+            "size": 211,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0031",
+            "label": "Synthetic interest topic 0031",
+            "domain": "intent",
+            "name": "segment",
+            "size": 211,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0039",
+            "label": "Synthetic interest topic 0039",
+            "domain": "intent",
+            "name": "segment",
+            "size": 206,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0011",
+            "label": "Synthetic interest topic 0011",
+            "domain": "intent",
+            "name": "segment",
+            "size": 197,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0016",
+            "label": "Synthetic interest topic 0016",
+            "domain": "intent",
+            "name": "segment",
+            "size": 183,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0015",
+            "label": "Synthetic interest topic 0015",
+            "domain": "intent",
+            "name": "segment",
+            "size": 149,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0014",
+            "label": "Synthetic interest topic 0014",
+            "domain": "intent",
+            "name": "segment",
+            "size": 146,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Finance>Mortgages",
+            "label": "Shopping for a mortgage",
+            "domain": "intent",
+            "name": "segment",
+            "size": 139,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0028",
+            "label": "Synthetic interest topic 0028",
+            "domain": "intent",
+            "name": "segment",
+            "size": 113,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0004",
+            "label": "Synthetic interest topic 0004",
+            "domain": "intent",
+            "name": "segment",
+            "size": 111,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Business>CRM Software",
+            "label": "Researching CRM software",
+            "domain": "intent",
+            "name": "segment",
+            "size": 93,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0013",
+            "label": "Synthetic interest topic 0013",
+            "domain": "intent",
+            "name": "segment",
+            "size": 93,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0005",
+            "label": "Synthetic interest topic 0005",
+            "domain": "intent",
+            "name": "segment",
+            "size": 89,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0029",
+            "label": "Synthetic interest topic 0029",
+            "domain": "intent",
+            "name": "segment",
+            "size": 86,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0033",
+            "label": "Synthetic interest topic 0033",
+            "domain": "intent",
+            "name": "segment",
+            "size": 84,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0000",
+            "label": "Synthetic interest topic 0000",
+            "domain": "intent",
+            "name": "segment",
+            "size": 82,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0018",
+            "label": "Synthetic interest topic 0018",
+            "domain": "intent",
+            "name": "segment",
+            "size": 78,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0002",
+            "label": "Synthetic interest topic 0002",
+            "domain": "intent",
+            "name": "segment",
+            "size": 77,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0019",
+            "label": "Synthetic interest topic 0019",
+            "domain": "intent",
+            "name": "segment",
+            "size": 62,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0038",
+            "label": "Synthetic interest topic 0038",
+            "domain": "intent",
+            "name": "segment",
+            "size": 57,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0012",
+            "label": "Synthetic interest topic 0012",
+            "domain": "intent",
+            "name": "segment",
+            "size": 49,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0003",
+            "label": "Synthetic interest topic 0003",
+            "domain": "intent",
+            "name": "segment",
+            "size": 48,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0007",
+            "label": "Synthetic interest topic 0007",
+            "domain": "intent",
+            "name": "segment",
+            "size": 48,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0034",
+            "label": "Synthetic interest topic 0034",
+            "domain": "intent",
+            "name": "segment",
+            "size": 42,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0024",
+            "label": "Synthetic interest topic 0024",
+            "domain": "intent",
+            "name": "segment",
+            "size": 35,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0036",
+            "label": "Synthetic interest topic 0036",
+            "domain": "intent",
+            "name": "segment",
+            "size": 26,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0010",
+            "label": "Synthetic interest topic 0010",
+            "domain": "intent",
+            "name": "segment",
+            "size": 9,
+            "availability_note": null
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "person",
+        "domain": "intent",
+        "name": null,
+        "filter": "",
+        "sort": "label",
+        "offset": 5,
+        "limit": 10
+      },
+      "result": {
+        "total": 47,
+        "items": [
+          {
+            "code": "intent.Finance>Mortgages",
+            "label": "Shopping for a mortgage",
+            "domain": "intent",
+            "name": "segment",
+            "size": 139,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Insurance>Auto Insurance",
+            "label": "Shopping for auto insurance",
+            "domain": "intent",
+            "name": "segment",
+            "size": 280,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0000",
+            "label": "Synthetic interest topic 0000",
+            "domain": "intent",
+            "name": "segment",
+            "size": 82,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0001",
+            "label": "Synthetic interest topic 0001",
+            "domain": "intent",
+            "name": "segment",
+            "size": 313,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0002",
+            "label": "Synthetic interest topic 0002",
+            "domain": "intent",
+            "name": "segment",
+            "size": 77,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0003",
+            "label": "Synthetic interest topic 0003",
+            "domain": "intent",
+            "name": "segment",
+            "size": 48,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0004",
+            "label": "Synthetic interest topic 0004",
+            "domain": "intent",
+            "name": "segment",
+            "size": 111,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0005",
+            "label": "Synthetic interest topic 0005",
+            "domain": "intent",
+            "name": "segment",
+            "size": 89,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0006",
+            "label": "Synthetic interest topic 0006",
+            "domain": "intent",
+            "name": "segment",
+            "size": 211,
+            "availability_note": null
+          },
+          {
+            "code": "intent.Filler>Topic 0007",
+            "label": "Synthetic interest topic 0007",
+            "domain": "intent",
+            "name": "segment",
+            "size": 48,
+            "availability_note": null
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "person",
+        "domain": "intent",
+        "name": null,
+        "filter": "SOLAR  panel",
+        "sort": "size",
+        "offset": 0,
+        "limit": 100
+      },
+      "result": {
+        "total": 1,
+        "items": [
+          {
+            "code": "intent.Home>Solar Energy",
+            "label": "Researching solar panels",
+            "domain": "intent",
+            "name": "segment",
+            "size": 232,
+            "availability_note": null
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "person",
+        "domain": "employment",
+        "name": "job_level",
+        "filter": "",
+        "sort": "label",
+        "offset": 0,
+        "limit": 100
+      },
+      "result": {
+        "total": 6,
+        "items": [
+          {
+            "code": "employment.job_level=C-Team",
+            "label": "Job level: C-Team",
+            "domain": "employment",
+            "name": "job_level",
+            "size": 174,
+            "availability_note": null
+          },
+          {
+            "code": "employment.job_level=Director",
+            "label": "Job level: Director",
+            "domain": "employment",
+            "name": "job_level",
+            "size": 440,
+            "availability_note": null
+          },
+          {
+            "code": "employment.job_level=Entry",
+            "label": "Job level: Entry",
+            "domain": "employment",
+            "name": "job_level",
+            "size": 1608,
+            "availability_note": null
+          },
+          {
+            "code": "employment.job_level=Manager",
+            "label": "Job level: Manager",
+            "domain": "employment",
+            "name": "job_level",
+            "size": 1120,
+            "availability_note": null
+          },
+          {
+            "code": "employment.job_level=Unknown",
+            "label": "Job level: Unknown",
+            "domain": "employment",
+            "name": "job_level",
+            "size": 2015,
+            "availability_note": null
+          },
+          {
+            "code": "employment.job_level=VP",
+            "label": "Job level: VP",
+            "domain": "employment",
+            "name": "job_level",
+            "size": 215,
+            "availability_note": null
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "person",
+        "domain": "employment",
+        "name": null,
+        "filter": "dir",
+        "sort": "size",
+        "offset": 0,
+        "limit": 2
+      },
+      "result": {
+        "total": 1,
+        "items": [
+          {
+            "code": "employment.job_level=Director",
+            "label": "Job level: Director",
+            "domain": "employment",
+            "name": "job_level",
+            "size": 440,
+            "availability_note": null
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "person",
+        "domain": "religion",
+        "name": null,
+        "filter": "",
+        "sort": "size",
+        "offset": 0,
+        "limit": 100
+      },
+      "result": {
+        "total": 3,
+        "items": [
+          {
+            "code": "religion.Christian",
+            "label": "Christian",
+            "domain": "religion",
+            "name": "segment",
+            "size": 1537,
+            "availability_note": "Withheld for residents of AL, CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
+          },
+          {
+            "code": "religion.Catholic",
+            "label": "Catholic",
+            "domain": "religion",
+            "name": "segment",
+            "size": 720,
+            "availability_note": "Withheld for residents of AL, CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
+          },
+          {
+            "code": "religion.Jewish",
+            "label": "Jewish",
+            "domain": "religion",
+            "name": "segment",
+            "size": 66,
+            "availability_note": "Withheld for residents of AL, CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "business",
+        "domain": "industry",
+        "name": null,
+        "filter": "",
+        "sort": "label",
+        "offset": 0,
+        "limit": 500
+      },
+      "result": {
+        "total": 12,
+        "items": [
+          {
+            "code": "industry.Accounting",
+            "label": "Industry: Accounting",
+            "domain": "industry",
+            "name": "industry",
+            "size": 67,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Construction",
+            "label": "Industry: Construction",
+            "domain": "industry",
+            "name": "industry",
+            "size": 63,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Education",
+            "label": "Industry: Education",
+            "domain": "industry",
+            "name": "industry",
+            "size": 57,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Healthcare",
+            "label": "Industry: Healthcare",
+            "domain": "industry",
+            "name": "industry",
+            "size": 52,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Insurance",
+            "label": "Industry: Insurance",
+            "domain": "industry",
+            "name": "industry",
+            "size": 59,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Legal Services",
+            "label": "Industry: Legal Services",
+            "domain": "industry",
+            "name": "industry",
+            "size": 52,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Logistics",
+            "label": "Industry: Logistics",
+            "domain": "industry",
+            "name": "industry",
+            "size": 62,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Manufacturing",
+            "label": "Industry: Manufacturing",
+            "domain": "industry",
+            "name": "industry",
+            "size": 54,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Real Estate",
+            "label": "Industry: Real Estate",
+            "domain": "industry",
+            "name": "industry",
+            "size": 39,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Restaurants",
+            "label": "Industry: Restaurants",
+            "domain": "industry",
+            "name": "industry",
+            "size": 70,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Retail",
+            "label": "Industry: Retail",
+            "domain": "industry",
+            "name": "industry",
+            "size": 60,
+            "availability_note": null
+          },
+          {
+            "code": "industry.Software",
+            "label": "Industry: Software",
+            "domain": "industry",
+            "name": "industry",
+            "size": 64,
+            "availability_note": null
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "business",
+        "domain": "techstack",
+        "name": null,
+        "filter": "sales",
+        "sort": "size",
+        "offset": 0,
+        "limit": 100
+      },
+      "result": {
+        "total": 1,
+        "items": [
+          {
+            "code": "techstack.Salesforce",
+            "label": "Uses Salesforce",
+            "domain": "techstack",
+            "name": "segment",
+            "size": 54,
+            "availability_note": null
+          }
+        ]
+      }
+    },
+    {
+      "args": {
+        "entity": "person",
+        "domain": "intent",
+        "name": null,
+        "filter": "zzzz",
+        "sort": "size",
+        "offset": 0,
+        "limit": 100
+      },
+      "result": {
+        "total": 0,
+        "items": []
+      }
+    },
+    {
+      "args": {
+        "entity": "person",
+        "domain": "intent",
+        "name": null,
+        "filter": "",
+        "sort": "size",
+        "offset": 46,
+        "limit": 100
+      },
+      "result": {
+        "total": 47,
+        "items": [
+          {
+            "code": "intent.Filler>Topic 0010",
+            "label": "Synthetic interest topic 0010",
+            "domain": "intent",
+            "name": "segment",
+            "size": 9,
+            "availability_note": null
+          }
+        ]
+      }
+    }
+  ],
   "optouts": [
     {
       "kind": "name",

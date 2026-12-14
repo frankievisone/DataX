@@ -194,6 +194,29 @@ pub fn list_places(st: &AppState, entity: &str, level: &str, parent: Option<&str
     })?)
 }
 
+pub fn trait_categories(st: &AppState, entity: &str) -> ApiResult<Value> {
+    let e = Entity::parse(entity)?;
+    Ok(st.session().with_store(|s| Ok(serde_json::to_value(s.trait_categories(e)).unwrap_or_default()))?)
+}
+
+/// Arguments of `browse_traits` beyond the entity and category; all optional.
+#[derive(Debug, Default, Deserialize)]
+pub struct BrowseArgs {
+    pub name: Option<String>,
+    pub filter: Option<String>,
+    pub sort: Option<String>,
+    pub offset: Option<usize>,
+    pub limit: Option<usize>,
+}
+
+pub fn browse_traits(st: &AppState, entity: &str, domain: &str, a: &BrowseArgs) -> ApiResult<Value> {
+    let e = Entity::parse(entity)?;
+    Ok(st.session().with_store(|s| {
+        s.browse_traits(e, domain, a.name.as_deref(), a.filter.as_deref().unwrap_or(""), a.sort.as_deref().unwrap_or("size"),
+                        a.offset.unwrap_or(0), a.limit.unwrap_or(100))
+    })?)
+}
+
 #[derive(Debug, Serialize)]
 pub struct CountResult {
     pub count: u64,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type CountResult, type Entity, type Info, type PlaceLevel, type TraitHit } from "../api";
 import { compileGroups, type Group } from "../lib/builder";
+import { CategoryBrowser } from "./Browse";
 import { parse } from "../lib/expr";
 import { compact, full } from "../lib/format";
 import { groupsFor, modKey, newGroup, toAudience, useDebounced, withLabels, type BuilderState, type Mode } from "../state";
@@ -216,6 +217,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   placeholder: string;
 }) {
   const [picking, setPicking] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const [orOpen, setOrOpen] = useState<string | null>(null);
   const update = (id: string, patch: Partial<Group>) => onChange(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   const addTo = (g: Group, t: TraitHit) =>
@@ -265,7 +267,12 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
         <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={placeholder} big
                      hint={searchId ? `${modKey}K to search` : undefined} />
+        <button className={`browse-btn ${browsing ? "on" : ""}`} onClick={() => setBrowsing(!browsing)} aria-expanded={browsing}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+          {browsing ? "Close categories" : "All categories"}
+        </button>
       </div>
+      {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} />}
       {shown.map((g) => {
         const label = rowLabel(g, firstInclude);
         if (!g.exclude && !g.location) firstInclude = false;

@@ -166,6 +166,19 @@ fn answer_key_matches() {
         let got = store.insight(&aud).unwrap();
         assert_eq!(&got, want, "insight of {}", a["description"]);
     }
+    for e in ["person", "business"] {
+        let got = serde_json::to_value(store.trait_categories(Entity::parse(e).unwrap())).unwrap();
+        assert_eq!(got, answers["categories"][e], "categories of {e}");
+    }
+    for b in answers["browses"].as_array().unwrap() {
+        let a = &b["args"];
+        let got = store.browse_traits(Entity::parse(a["entity"].as_str().unwrap()).unwrap(), a["domain"].as_str().unwrap(),
+            a["name"].as_str(), a["filter"].as_str().unwrap(), a["sort"].as_str().unwrap(),
+            a["offset"].as_u64().unwrap() as usize, a["limit"].as_u64().unwrap() as usize).unwrap();
+        assert_eq!(got, b["result"], "browse {a}");
+    }
+    assert!(store.browse_traits(Entity::Person, "geo", None, "", "size", 0, 10).is_err());
+    assert!(store.browse_traits(Entity::Person, "intent", None, "", "size", 0, 501).is_err());
     for x in answers["insight_csvs"].as_array().unwrap() {
         let a = &auds[x["audience_index"].as_u64().unwrap() as usize];
         let aud = Audience {

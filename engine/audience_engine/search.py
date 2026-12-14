@@ -144,3 +144,35 @@ class TraitIndex:
         # Tie-break on score rounded to 3 places (same formula in the Rust port), then size.
         out.sort(key=lambda m: (-math.floor(m.score * 1000 + 0.5), -m.trait.size))
         return out[:limit]
+
+    # ---- browsing the catalog by category (the UI's "All categories"); places have their own picker
+    BROWSE_SORTS = ("size", "label")
+    BROWSE_MAX = 500
+
+    def categories(self) -> list[dict]:
+        """Every category (domain) but geography, A-Z, with its trait count and its groups
+        (trait `name`s, A-Z) and theirs."""
+        doms: dict[str, Counter] = {}
+        for t in self.traits:
+            if t.domain != "geo":
+                doms.setdefault(t.domain, Counter())[t.name] += 1
+        return [{"domain": d, "traits": sum(c.values()),
+                 "names": [{"name": n, "traits": c[n]} for n in sorted(c)]}
+                for d, c in sorted(doms.items())]
+
+    def browse(self, domain: str, name: Optional[str] = None, filter: str = "", sort: str = "size",
+               offset: int = 0, limit: int = 100) -> tuple[int, list[Trait]]:
+        """Traits of one category (and optionally one group), every word of `filter` found in
+        the label or code (lower case), largest first ("size") or A-Z ("label"). Returns the
+        number that match and the page asked for."""
+        if domain == "geo" or not any(t.domain == domain for t in self.traits):
+            raise ValueError(f"Unknown category: {domain}")
+        if sort not in self.BROWSE_SORTS:
+            raise ValueError(f"sort must be one of {self.BROWSE_SORTS}")
+        if offset < 0 or not 1 <= limit <= self.BROWSE_MAX:
+            raise ValueError(f"offset must be 0 or more and limit 1 to {self.BROWSE_MAX}")
+        words_ = filter.lower().split()
+        hits = [t for t in self.traits if t.domain == domain and (name is None or t.name == name)
+                and all(w in (t.label + " " + t.code).lower() for w in words_)]
+        hits.sort(key=(lambda t: (-t.size, t.code)) if sort == "size" else (lambda t: (t.label.lower(), t.code)))
+        return len(hits), hits[offset:offset + limit]

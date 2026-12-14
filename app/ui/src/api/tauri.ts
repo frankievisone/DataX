@@ -20,6 +20,8 @@ export const tauriApi: Api = {
   info: () => call("info"),
   searchTraits: (entity, query, limit = 15, includeGeo = true) =>
     call("search_traits", { entity, query, limit, includeGeo }),
+  traitCategories: (entity) => call("trait_categories", { entity }),
+  browseTraits: (entity, domain, opts = {}) => call("browse_traits", { entity, domain, ...opts }),
   listPlaces: (entity, level, parent) => call("list_places", { entity, level, parent }),
   count: (audience) => call("count", { audience }),
   preview: (audience, opts) => call("preview", { audience, ...opts }),

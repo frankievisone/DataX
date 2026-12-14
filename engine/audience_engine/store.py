@@ -326,6 +326,17 @@ class AudienceStore:
                 pass
         return self.index[entity].search(query, limit=limit, include_geo=include_geo)
 
+    def trait_categories(self, entity: str) -> list[dict]:
+        """docs/app-api.md `trait_categories`: every category but geography, with counts."""
+        return self.index[entity].categories()
+
+    def browse_traits(self, entity: str, domain: str, name: Optional[str] = None, filter: str = "",
+                      sort: str = "size", offset: int = 0, limit: int = 100) -> dict:
+        """docs/app-api.md `browse_traits`: one category's traits, filtered, a page at a time."""
+        total, items = self.index[entity].browse(domain, name, filter, sort, offset, limit)
+        return {"total": total, "items": [{"code": t.code, "label": t.label, "domain": t.domain, "name": t.name,
+                                           "size": t.size, "availability_note": t.availability_note} for t in items]}
+
     # ------------------------------------------------------------ bitmaps
     def trait(self, entity: str, code: str) -> Trait:
         t = self.index[entity].by_code.get(code)

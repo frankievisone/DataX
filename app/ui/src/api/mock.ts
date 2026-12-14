@@ -10,6 +10,7 @@ import {
   type Api,
   type Audience,
   type Entity,
+  type BrowseItem,
   type ExportLogEntry,
   type Insight,
   type InsightTrait,
@@ -18,6 +19,7 @@ import {
   type PlaceLevel,
   type Row,
   type SavedAudience,
+  type TraitCategory,
   type TraitHit,
 } from "./types";
 
@@ -200,6 +202,35 @@ export const mockApi: Api = {
       .filter((t) => t.score > 0)
       .sort((a, b) => b.score - a.score || b.size - a.size);
     return delay(hits.slice(0, limit), 60);
+  },
+  traitCategories: async (entity) => {
+    need();
+    const doms = new Map<string, Map<string, number>>();
+    for (const t of CATALOG[entity]) {
+      if (t.domain === "geo") continue;
+      const names = doms.get(t.domain) ?? new Map<string, number>();
+      names.set(traitName(t), (names.get(traitName(t)) ?? 0) + 1);
+      doms.set(t.domain, names);
+    }
+    const out: TraitCategory[] = [...doms.keys()].sort().map((d) => {
+      const names = doms.get(d)!;
+      return { domain: d, traits: [...names.values()].reduce((a, b) => a + b, 0),
+               names: [...names.keys()].sort().map((name) => ({ name, traits: names.get(name)! })) };
+    });
+    return delay(out, 40);
+  },
+  browseTraits: async (entity, domain, { name, filter = "", sort = "size", offset = 0, limit = 100 } = {}) => {
+    need();
+    if (domain === "geo" || !CATALOG[entity].some((t) => t.domain === domain)) throw new ApiError("INVALID", `Unknown category: ${domain}`);
+    if (limit < 1 || limit > 500 || offset < 0) throw new ApiError("INVALID", "offset must be 0 or more and limit 1 to 500");
+    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = CATALOG[entity].filter((t) => t.domain === domain && (!name || traitName(t) === name)
+      && words.every((w) => `${t.label} ${t.code}`.toLowerCase().includes(w)));
+    hits.sort(sort === "size" ? (a, b) => b.size - a.size || (a.code < b.code ? -1 : 1)
+      : (a, b) => (a.label.toLowerCase() < b.label.toLowerCase() ? -1 : a.label.toLowerCase() > b.label.toLowerCase() ? 1 : a.code < b.code ? -1 : 1));
+    const items: BrowseItem[] = hits.slice(offset, offset + limit).map((t) => ({ code: t.code, label: t.label, domain: t.domain,
+      name: traitName(t), size: t.size, availability_note: t.availability_note }));
+    return delay({ total: hits.length, items }, 60);
   },
   listPlaces: async (entity, level: PlaceLevel, parent) => {
     need();
@@ -396,4 +427,10 @@ function mockInsight(a: Audience): Insight {
   const common = [...items].sort((x, y) => y.count - x.count || x.code.localeCompare(y.code)).slice(0, 10);
   return { entity: a.entity, count: na, everyone: nb, breakdowns,
            profile: { sample_every: 1, audience: na, everyone: nb, min_count: minCount, too_small: na < 100, standouts, common } };
+}
+
+/** The mock has no trait names: "household.is_home_owner=true" -> "is_home_owner", else "segment". */
+function traitName(t: { code: string; domain: string }): string {
+  const rest = t.code.slice(t.domain.length + 1);
+  return rest.includes("=") ? rest.split("=")[0] : "segment";
 }

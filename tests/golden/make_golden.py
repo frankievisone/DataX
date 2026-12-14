@@ -86,6 +86,15 @@ LAYOUT_EXPORTS = [
 
 INSIGHT_CSVS = [0, 2, 12]  # audiences whose insight CSV is fingerprinted
 
+# Category browsing: (entity, domain, name, filter, sort, offset, limit)
+BROWSES = [
+    ("person", "intent", None, "", "size", 0, 100), ("person", "intent", None, "", "label", 5, 10),
+    ("person", "intent", None, "SOLAR  panel", "size", 0, 100), ("person", "employment", "job_level", "", "label", 0, 100),
+    ("person", "employment", None, "dir", "size", 0, 2), ("person", "religion", None, "", "size", 0, 100),
+    ("business", "industry", None, "", "label", 0, 500), ("business", "techstack", None, "sales", "size", 0, 100),
+    ("person", "intent", None, "zzzz", "size", 0, 100), ("person", "intent", None, "", "size", 46, 100),
+]
+
 
 def sheet_fingerprint(text):
     """The data sheet without its time stamp."""
@@ -181,13 +190,17 @@ def answers(drive):
                 r = s.insight_csv(Audience(entity, expr, emp), os.path.join(d, "i.csv"))
                 with open(r["path"], "rb") as f:
                     insight_csvs.append({"audience_index": i, "rows": r["rows"], "sha256": hashlib.sha256(f.read()).hexdigest()})
+        categories = {e: s.trait_categories(e) for e in ("person", "business")}
+        browses = [{"args": dict(zip(("entity", "domain", "name", "filter", "sort", "offset", "limit"), b)),
+                    "result": s.browse_traits(*b)} for b in BROWSES]
         people = s.preview(Audience("person"), limit=40, reveal=True)
     finally:
         s.close()
     return {"generator_args": GEN_ARGS, "build_date": BUILD_DATE, "passphrase": PASSPHRASE,
             "audiences": out, "searches": searches, "model_searches": model_searches, "places": places, "exports": exports,
             "layout_exports": layout_exports,
-            "insights": insights, "insight_csvs": insight_csvs, "optouts": optout_cases(drive, people)}
+            "insights": insights, "insight_csvs": insight_csvs,
+            "categories": categories, "browses": browses, "optouts": optout_cases(drive, people)}
 
 
 def optout_cases(drive, people):

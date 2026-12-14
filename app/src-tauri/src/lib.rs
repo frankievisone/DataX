@@ -50,6 +50,18 @@ fn search_traits(st: State<'_, AppState>, entity: String, query: String, limit: 
 }
 
 #[tauri::command(async)]
+fn trait_categories(st: State<'_, AppState>, entity: String) -> ApiResult<serde_json::Value> {
+    api::trait_categories(&st, &entity)
+}
+
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+fn browse_traits(st: State<'_, AppState>, entity: String, domain: String, name: Option<String>, filter: Option<String>,
+                 sort: Option<String>, offset: Option<usize>, limit: Option<usize>) -> ApiResult<serde_json::Value> {
+    api::browse_traits(&st, &entity, &domain, &api::BrowseArgs { name, filter, sort, offset, limit })
+}
+
+#[tauri::command(async)]
 fn list_places(st: State<'_, AppState>, entity: String, level: String, parent: Option<String>) -> ApiResult<Vec<api::TraitHit>> {
     api::list_places(&st, &entity, &level, parent.as_deref())
 }
@@ -172,7 +184,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            find_drives, unlock, lock, info, search_traits, list_places, count, preview, export,
+            find_drives, unlock, lock, info, search_traits, trait_categories, browse_traits, list_places, count, preview, export,
             optout_add, optout_add_person, optout_import, optout_list, saved_list, saved_put, saved_delete,
             export_log, reveal_export, insight, insight_export
         ])

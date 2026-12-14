@@ -131,6 +131,21 @@ fn golden_answers_through_the_app_commands() {
         assert_eq!(codes, want);
     }
 
+    for e in ["person", "business"] {
+        assert_eq!(api::trait_categories(&st, e).unwrap(), ans["categories"][e]);
+    }
+    for b in ans["browses"].as_array().unwrap() {
+        let a = &b["args"];
+        let args = api::BrowseArgs {
+            name: a["name"].as_str().map(String::from), filter: a["filter"].as_str().map(String::from),
+            sort: a["sort"].as_str().map(String::from), offset: a["offset"].as_u64().map(|v| v as usize),
+            limit: a["limit"].as_u64().map(|v| v as usize),
+        };
+        assert_eq!(api::browse_traits(&st, a["entity"].as_str().unwrap(), a["domain"].as_str().unwrap(), &args).unwrap(), b["result"]);
+    }
+    let bad = api::browse_traits(&st, "person", "geo", &api::BrowseArgs::default()).unwrap_err();
+    assert_eq!(bad.code, "INVALID");
+
     // Exports: byte-identical to the Python reference, default path on the drive, progress events fire.
     for x in ans["exports"].as_array().unwrap() {
         let a = &ans["audiences"][x["audience_index"].as_u64().unwrap() as usize];

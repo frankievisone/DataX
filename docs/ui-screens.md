@@ -69,6 +69,14 @@ box, and "within ›" to drill from a state into its places (`list_places`). Lis
 
 **People at businesses:** two rule cards: "The business they work at" and "The person".
 
+### All categories
+
+"All categories" beside the big search opens the catalog browser: categories down the left
+(A-Z, with how many traits each has), the open category's traits on the right with a group
+row (for example Job level / Job function), a filter box, "Most people first" or "A to Z", and
+"Show 100 more". "+ Add" adds the trait as its own rule, like picking it from the search;
+traits already in the audience show "Added".
+
 ## 3. Results
 
 - Virtualized table (TanStack Virtual), 100 rows per page fetch, loaded as you scroll.

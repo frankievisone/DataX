@@ -153,6 +153,11 @@ export class ApiError extends Error {
 export type LockReason = "idle" | "drive_removed" | "user";
 
 /** Everything the UI can ask of the core. Implemented by tauri.ts (real) and mock.ts (dev). */
+/** A trait category (domain) and its groups (trait names), for "All categories". */
+export interface TraitCategory { domain: string; traits: number; names: { name: string; traits: number }[] }
+export interface BrowseItem { code: string; label: string; domain: string; name: string; size: number; availability_note: string | null }
+export interface BrowseOptions { name?: string; filter?: string; sort?: "size" | "label"; offset?: number; limit?: number }
+
 /** One value of a breakdown: how many in the audience and in everyone have it. */
 export interface InsightValue { value: string; count: number; everyone: number }
 export interface InsightBreakdown { dimension: string; label: string; values: InsightValue[] }
@@ -179,6 +184,10 @@ export interface Api {
   lock(): Promise<void>;
   info(): Promise<Info>;
   searchTraits(entity: Entity, query: string, limit?: number, includeGeo?: boolean): Promise<TraitHit[]>;
+  /** Every trait category but geography, A-Z (docs/app-api.md `trait_categories`). */
+  traitCategories(entity: Entity): Promise<TraitCategory[]>;
+  /** One category's traits, filtered and sorted, a page at a time (`browse_traits`). */
+  browseTraits(entity: Entity, domain: string, opts?: BrowseOptions): Promise<{ total: number; items: BrowseItem[] }>;
   listPlaces(entity: Entity, level: PlaceLevel, parent?: string): Promise<TraitHit[]>;
   count(audience: Audience): Promise<CountResult>;
   preview(audience: Audience, opts: { limit: number; offset: number; sort?: string; desc?: boolean; reveal?: boolean }): Promise<PreviewResult>;

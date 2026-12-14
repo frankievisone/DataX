@@ -1060,6 +1060,25 @@ impl Store {
     }
 
     /// Python `insight`: breakdowns and a trait profile of the audience against everyone.
+    /// docs/app-api.md `trait_categories`: every category but geography, with counts.
+    pub fn trait_categories(&self, e: Entity) -> Vec<crate::search::Category> {
+        self.traits[&e].categories()
+    }
+
+    /// docs/app-api.md `browse_traits`: one category's traits, filtered, a page at a time.
+    /// Same JSON as Python `AudienceStore.browse_traits`.
+    pub fn browse_traits(&self, e: Entity, domain: &str, name: Option<&str>, filter: &str, sort: &str,
+                         offset: usize, limit: usize) -> Result<Value> {
+        let (total, items) = self.traits[&e].browse(domain, name, filter, sort, offset, limit).map_err(StoreError::Invalid)?;
+        Ok(serde_json::json!({
+            "total": total,
+            "items": items.iter().map(|t| serde_json::json!({
+                "code": t.code, "label": t.label, "domain": t.domain, "name": t.name,
+                "size": t.size, "availability_note": t.availability_note,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
     pub fn insight(&mut self, aud: &Audience) -> Result<Value> {
         self.insight_top(aud, 20, 10)
     }
