@@ -8,6 +8,7 @@ pub mod drives;
 pub mod query;
 pub mod search;
 pub mod sysinfo;
+pub mod tokenizer;
 
 #[cfg(feature = "db")]
 pub mod session;

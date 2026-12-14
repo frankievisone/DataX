@@ -15,6 +15,8 @@ roaring = "0.12.0"
 rpassword = { version = "7", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+unicode-general-category = "1.1.0"
+unicode-normalization = "0.1.26"
 
 [features]
 default = []
