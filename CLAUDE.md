@@ -35,7 +35,7 @@ Tests (all passing at the end of session six; CI runs them on all three OSes):
 
 | Suite | Command | Count |
 | --- | --- | --- |
-| Python engine + pipeline | `python -m pytest -q tests` | 57 (adds reach counts, model drive; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Python engine + pipeline | `python -m pytest -q tests` | 78 (adds reach counts, model drive, delivery check; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
 | Rust, no DuckDB | `cd core && cargo test` | 15 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
 | Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 27 (adds reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
 | UI | `cd app/ui && npm install && npm test` | 42 (builder + masking + groups round-trip vs Python cases, 9 end-to-end flows on the mock) |
@@ -106,6 +106,7 @@ compliance.yaml            age, sensitive-trait and suppression rules (template,
 docs/raw-format.md         the delivery format to send to the data engineers
 synth/generate.py          fake data in that exact format, any scale
 build/pipeline.py          one-time build: raw -> encrypted read-only drive folder
+build/check_delivery.py    pre-flight check of a delivery (counts only, safe to share); build runs its blocking checks
 build/verify_drive.py      check a drive or backup against MANIFEST.sha256
 engine/audience_engine/    reference engine (Python): the oracle for the Rust core
   crypto.py                Argon2id passphrase -> DB key + opt-out key; AES-GCM opt-out file

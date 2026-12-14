@@ -33,6 +33,7 @@ import yaml
 from pyroaring import BitMap
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audience_engine import SCHEMA_VERSION  # noqa: E402
 from audience_engine.compat import arrow_reader, one, scalar  # noqa: E402
 from audience_engine.crypto import derive_keys, new_keyinfo, save_keyinfo  # noqa: E402
@@ -131,7 +132,18 @@ def load_rules(path: str, build_date: dt.date):
 
 # ---------------------------------------------------------------- steps
 
-def step_validate(con, raw, manifest, log):
+def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None):
+    if compliance_path:
+        # Blocking format checks (build/check_delivery.py): types, state codes and sensitive
+        # categories that compliance.yaml doesn't name would silently skip a privacy rule.
+        import check_delivery
+        rep = check_delivery.check(raw, compliance_path, build_date, quick=True)
+        if rep.blocking:
+            msgs = "\n".join(f"  {i['check']}: {i['message']}"
+                              + (f" ({i['count']:,})" if isinstance(i["count"], int) else "")
+                              for i in rep.blocking)
+            raise BuildError("The delivery has blocking problems (details: python "
+                             "build/check_delivery.py --raw <folder>):\n" + msgs)
     counts = manifest.get("row_counts", {})
     for name, cols in RAW_FILES.items():
         path = os.path.join(raw, name)
@@ -622,7 +634,7 @@ def main(argv=None):
     con.execute(f"ATTACH {q(db_path)} AS tgt (ENCRYPTION_KEY '{keys.db_key_hex}', ENCRYPTION_CIPHER 'GCM')")
 
     create_views(con, a.raw)
-    step_validate(con, a.raw, manifest, log)
+    step_validate(con, a.raw, manifest, log, a.compliance, build_date)
     step_compliance_and_keys(con, rules, log)
     step_tables(con, log)
     build_catalog(con, "person", "raw_trait_catalog_person", "people_k", rules)

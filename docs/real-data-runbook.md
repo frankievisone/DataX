@@ -8,6 +8,8 @@ the data. Allow a full day the first time.
 - [ ] Written confirmation that the data licences allow a full offline copy
 - [ ] `compliance.yaml` reviewed by the data engineers and set to `confirmed_by_data_team: true`
 - [ ] Delivery matches `docs/raw-format.md`, with `manifest.json` (and no `"synthetic"` key)
+- [ ] Every `sensitive_category` in the person trait catalog appears in `compliance.yaml`
+      (in a rule, or in `sensitive_categories_without_state_rules`)
 - [ ] Build machine: 64 GB+ RAM, 2 TB+ free internal SSD, full-disk encryption on
 - [ ] Samsung T7 checked in Samsung Magician, formatted exFAT, labelled
 - [ ] Two backup drives formatted exFAT, labelled
@@ -25,6 +27,17 @@ the data. Allow a full day the first time.
    ```
    `fetch_model.py` must end with "Model folder ready" (it stops on any checksum mismatch).
 2. **Stage the delivery** on the build machine's internal drive, e.g. `~/build/raw/`.
+   **Check it first** (minutes, not hours):
+   ```bash
+   python build/check_delivery.py --raw ~/build/raw --report ~/build/delivery-check.json
+   ```
+   It checks files, columns, types, row counts, IDs, state and ZIP formats, birth years,
+   contact kinds, links between files, trait codes, and that every `sensitive_category` is
+   named in `compliance.yaml`. **FAIL** lines must be fixed before the build (the build
+   refuses to start on them anyway); **WARN** lines are worth a look. The report holds only
+   counts and column names, never a value from the data, so you may share it (for example
+   with Claude) to get help. Each problem comes with a query you can run yourself to see the
+   rows: do that on the build machine, not in an AI tool.
 3. **Run the build** to an internal folder first (faster than writing to USB):
    ```bash
    python build/pipeline.py --raw ~/build/raw --out ~/build/AUDIENCE \

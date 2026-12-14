@@ -90,7 +90,7 @@ Install the pinned tools, then run the checks in section 5.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 57 passed (1 more skipped without `tokenizers`)
+python -m pytest -q tests                                        # 78 passed (1 more skipped without `tokenizers`)
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 15 passed, no DuckDB
 AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 27 passed
@@ -133,6 +133,9 @@ Each item: what to do, then how you know it's done.
    fresh machine of each OS with no internet runs the app from the drive and the
    benchmark meets SPEC.md targets.
 7. **Phase 6, real data:** `docs/real-data-runbook.md`, by the owner, **outside Claude**.
+   First run `python build/check_delivery.py --raw <delivery>`: its report has only counts
+   and column names, so it is the one thing from the real data that may be shared with
+   Claude when something needs fixing.
 
 ## 7. Needs the owner (Claude can't do these)
 

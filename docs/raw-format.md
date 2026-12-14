@@ -47,3 +47,18 @@ The pipeline stops if any file's row count differs from the manifest.
 - Emails are lower-cased and trimmed; phones are reduced to 10 digits.
 - `zip5` is left-padded to 5 characters.
 - Rows with an empty `source_*_id` are rejected and counted in the build log.
+
+## Checking a delivery
+
+`python build/check_delivery.py --raw <folder>` checks a delivery against this page in a
+few minutes. The build refuses to start on any of these, because each could quietly skip a
+privacy rule or break links between files:
+
+- `birth_year` or `rank` not stored as integers; IDs with different types in different files
+- `state` in lower case or with spaces (`oh`, `OH `): state rules match exact USPS codes
+- a `sensitive_category` not named in `compliance.yaml` (`Health` is not `health`)
+- duplicate `trait_code` in a catalog, or catalog traits in the reserved `geo` domain
+- missing files or columns, row counts that differ from `manifest.json`, duplicate IDs
+
+Please send `zip5`, `cbsa` and `dma` as text (numbers lose leading zeros).
+

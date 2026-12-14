@@ -44,6 +44,12 @@ sensitive_rules:
     effective_from: null
   # Categories Exact Match withholds for everyone, if any, use states: [ALL].
 
+# Every sensitive_category in the person trait catalog must be named above or here, or the
+# build refuses to run: a spelling or capitalisation difference ("Health" vs "health")
+# would otherwise skip the rule without anyone noticing. List here the categories the data
+# team says need no state rule.
+sensitive_categories_without_state_rules: []
+
 suppression:
   # Remove any person or business whose email or phone matches suppression.parquet.
   enabled: true
