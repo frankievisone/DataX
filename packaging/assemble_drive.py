@@ -49,7 +49,7 @@ def copy(src: str, dst: str) -> None:
         shutil.copytree(src, dst, symlinks=True)
     else:
         shutil.copy2(src, dst)
-    print(f"  {os.path.relpath(dst)}")
+    print(f"  {dst}")  # not relpath: on Windows the drive and the current folder can be on different letters
 
 
 def app_files(drive: str) -> list[str]:

@@ -120,7 +120,7 @@ The app always finds its data relative to its own location on the drive
 
 ## CI
 
-`.github/workflows/ci.yml` runs on `ubuntu-22.04`, `macos-14` and `windows-2022` for every
+`.github/workflows/ci.yml` runs on `ubuntu-22.04`, `macos-15` and `windows-2022` for every
 push: the Python suite, the Rust tests (without DuckDB on every push; the full suite with
 the answer key nightly, since bundled DuckDB takes a while to compile), the UI tests and
 type-check, and the offline check. CI only ever sees synthetic data. The Phase 5 release

@@ -22,7 +22,7 @@ jobs:
         include:
           - os: ubuntu-22.04   # oldest supported glibc, so the AppImage runs on newer distros
             name: linux
-          - os: macos-14
+          - os: macos-15
             name: mac
           - os: windows-2022
             name: windows

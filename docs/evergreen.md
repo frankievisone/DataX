@@ -48,7 +48,7 @@ fallbacks below mean that even if one OS breaks, the data is still reachable.
 - Node: version in `app/ui/.nvmrc`; `package-lock.json` committed; install with `npm ci`.
 - Python: `requirements.txt` fully pinned (pipeline and reference engine only, not
   needed to run the app).
-- CI runners pinned by version (`ubuntu-22.04`, `macos-14`, `windows-2022`), not `-latest`.
+- CI runners pinned by version (`ubuntu-22.04`, `macos-15`, `windows-2022`), not `-latest`. GitHub retires old images (macos-14 was gone by December 2026): when a job is cancelled at once with "configuration ... is not supported", move that runner up one version.
 
 ## Phase 5 checklist (packaging), evergreen items
 
