@@ -122,6 +122,80 @@
       "expr": "y AND NOT x"
     }
   ],
+  "codes": [
+    {
+      "code": "100045",
+      "expr": "100045"
+    },
+    {
+      "code": "IAB1-5",
+      "expr": "IAB1-5"
+    },
+    {
+      "code": "interest.Fishing",
+      "expr": "interest.Fishing"
+    },
+    {
+      "code": "a b (c)",
+      "expr": "\"a b (c)\""
+    },
+    {
+      "code": "or",
+      "expr": "\"or\""
+    },
+    {
+      "code": "Not",
+      "expr": "\"Not\""
+    },
+    {
+      "code": "and",
+      "expr": "\"and\""
+    },
+    {
+      "code": "a\\b",
+      "expr": "\"a\\\\b\""
+    },
+    {
+      "code": "ends\\",
+      "expr": "\"ends\\\\\""
+    },
+    {
+      "code": "\"",
+      "expr": "\"\\\"\""
+    },
+    {
+      "code": "\\\"",
+      "expr": "\"\\\\\\\"\""
+    },
+    {
+      "code": "x\"y\\z",
+      "expr": "\"x\\\"y\\\\z\""
+    },
+    {
+      "code": "tab\tcode",
+      "expr": "\"tab\tcode\""
+    },
+    {
+      "code": "line\nbreak",
+      "expr": "\"line\nbreak\""
+    },
+    {
+      "code": "na\u00efve=\u00dcn\u00efcode",
+      "expr": "\"na\u00efve=\u00dcn\u00efcode\""
+    },
+    {
+      "code": "\u65e5\u672c\u8a9e.\u8da3\u5473",
+      "expr": "\"\u65e5\u672c\u8a9e.\u8da3\u5473\""
+    },
+    {
+      "code": "emoji\ud83c\udfa3",
+      "expr": "\"emoji\ud83c\udfa3\""
+    },
+    {
+      "code": "geo.county=OH:St. Mary's",
+      "expr": "\"geo.county=OH:St. Mary's\""
+    }
+  ],
   "masks": {
     "email": [
       [

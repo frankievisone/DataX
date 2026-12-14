@@ -55,3 +55,24 @@ fn pyroaring_bitmaps_deserialize() {
         assert_eq!(first, want_first, "{name}");
     }
 }
+
+/// Shared with tests/test_builder.py and app/ui lib.test.ts: quote(code) parses back to code.
+#[test]
+fn awkward_trait_codes_round_trip() {
+    use audience_core::query::{parse, Node};
+    let cases: Value = serde_json::from_str(
+        &fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/golden/ui_cases.json")).unwrap(),
+    )
+    .unwrap();
+    for c in cases["codes"].as_array().unwrap() {
+        let code = c["code"].as_str().unwrap();
+        let expr = c["expr"].as_str().unwrap();
+        assert_eq!(parse(expr).unwrap(), Node::Ref(code.to_string()), "{code:?}");
+        let both = parse(&format!("x AND NOT {expr}")).unwrap();
+        assert_eq!(
+            both,
+            Node::And(vec![Node::Ref("x".into()), Node::Not(Box::new(Node::Ref(code.to_string())))]),
+            "{code:?}"
+        );
+    }
+}

@@ -27,14 +27,10 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from pipeline import RAW_FILES, GEO_COLUMNS  # noqa: E402
+from pipeline import RAW_FILES, GEO_COLUMNS, USPS  # noqa: E402
 import raw_files  # noqa: E402
 
 FAIL, WARN, INFO = "FAIL", "WARN", "INFO"
-
-# USPS codes: states, DC, territories, military.
-USPS = sorted("""AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE
-NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC PR VI GU AS MP AA AE AP""".split())
 
 INTEGER_TYPES = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT",
                  "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"}
@@ -243,7 +239,7 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
         s = src[name]
         fixable, other, null = con.execute(f"""SELECT
             count(*) FILTER (WHERE state NOT IN (SELECT unnest(?::VARCHAR[])) AND upper(trim(state)) IN (SELECT unnest(?::VARCHAR[]))),
-            count(*) FILTER (WHERE state IS NOT NULL AND upper(trim(state)) NOT IN (SELECT unnest(?::VARCHAR[]))),
+            count(*) FILTER (WHERE state IS NOT NULL AND trim(state) <> '' AND upper(trim(state)) NOT IN (SELECT unnest(?::VARCHAR[]))),
             count(*) FILTER (WHERE state IS NULL OR trim(state) = '')
             FROM {s}""", [USPS, USPS, USPS]).fetchone()
         see = f"SELECT state, count(*) FROM {s} GROUP BY 1 ORDER BY 2 DESC"
@@ -251,10 +247,14 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
             rep.add(FAIL if name == "people.parquet" else WARN, name,
                     "state codes in lower case or with spaces: state privacy rules and state "
                     "searches match exact upper-case USPS codes", fixable, see)
+        person = name == "people.parquet"
+        unknown_note = ("; their sensitive traits are withheld (compliance.yaml "
+                        "withhold_sensitive_when_state_unknown)" if person else "")
         if other:
-            rep.add(WARN, name, "state values that are not USPS codes (full names?)", other, see)
+            rep.add(WARN, name, "state values that are not USPS codes (full names?)" + unknown_note,
+                    other, see)
         if null:
-            rep.add(WARN, name, "rows with no state", null)
+            rep.add(WARN, name, "rows with no state" + unknown_note, null)
 
     # --- birth years (age rule)
     if has("people.parquet"):
@@ -279,7 +279,7 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
         if not has(name):
             continue
         s = src[name]
-        empty, dup = con.execute(f"""SELECT count(*) FILTER (WHERE {col} IS NULL OR {col} = ''),
+        empty, dup = con.execute(f"""SELECT count(*) FILTER (WHERE {col} IS NULL OR CAST({col} AS VARCHAR) = ''),
             count({col}) - count(DISTINCT {col}) FROM {s}""").fetchone()
         if dup:
             rep.add(FAIL, name, f"duplicate {col} values", dup,

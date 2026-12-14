@@ -2,13 +2,31 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { compileGroups, describeGroups, groupsFromExpr, quote } from "./builder";
 import { compact, maskEmail, maskPhone } from "./format";
+import { parse } from "./expr";
 
 // Tests run from app/ui; the shared cases live in the repo's tests/golden folder.
 const casesPath = resolve(process.cwd(), "../../tests/golden/ui_cases.json");
 const cases = JSON.parse(readFileSync(casesPath, "utf8")) as {
   builder: { groups: { traits: string[]; exclude?: boolean }[]; expr: string | null }[];
   masks: { email: [string, string][]; phone: [string, string][] };
+  codes: { code: string; expr: string }[];
 };
+
+describe("awkward trait codes round-trip like Python and Rust", () => {
+  for (const c of cases.codes) {
+    it(JSON.stringify(c.code), () => {
+      expect(quote(c.code)).toBe(c.expr);
+      expect(parse(c.expr)).toEqual({ kind: "ref", code: c.code });
+      expect(parse(`x AND NOT ${c.expr}`)).toEqual({
+        kind: "and",
+        children: [{ kind: "ref", code: "x" }, { kind: "not", child: { kind: "ref", code: c.code } }],
+      });
+      const groups = [{ traits: [c.code, "y"] }, { traits: [c.code], exclude: true }];
+      const back = groupsFromExpr(compileGroups(groups)!);
+      expect(back && compileGroups(back)).toBe(compileGroups(groups));
+    });
+  }
+});
 
 describe("builder matches the Python reference", () => {
   for (const c of cases.builder) {

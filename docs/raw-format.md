@@ -55,6 +55,10 @@ The pipeline stops if any file's row count differs from the manifest.
 - Emails are lower-cased and trimmed; phones are reduced to 10 digits.
 - `zip5` is left-padded to 5 characters.
 - Rows with an empty `source_*_id` are rejected and counted in the build log.
+- IDs may be text or integers (the same type in every file); the drive stores them as text.
+- A person whose `state` is empty or not a USPS code (`Texas`, `XX`) can't be matched to the
+  state privacy rules, so by default their sensitive traits are withheld
+  (`withhold_sensitive_when_state_unknown` in `compliance.yaml`). Their other traits stay.
 
 ## Checking a delivery
 

@@ -11,7 +11,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "engine"))
-from audience_engine.builder import Group, compile_groups  # noqa: E402
+from audience_engine.builder import Group, compile_groups, quote  # noqa: E402
 from audience_engine.store import mask_email, mask_phone  # noqa: E402
 
 GROUPS = [
@@ -30,12 +30,18 @@ GROUPS = [
 ]
 EMAILS = ["jane.doe@example.com", "a@b.co", "no-at-sign", "", "ab@example.org", "x.y.z@mail.example.co.uk"]
 PHONES = ["2165551234", "123", "", "5551234567890"]
+# Trait codes every parser must read back exactly from quote(code): real catalogs use
+# numeric codes, IAB-style codes, spaces, accents and other scripts.
+CODES = ["100045", "IAB1-5", "interest.Fishing", "a b (c)", "or", "Not", "and",
+         "a\\b", "ends\\", '"', '\\"', 'x"y\\z', "tab\tcode", "line\nbreak",
+         "naïve=Ünïcode", "日本語.趣味", "emoji🎣", "geo.county=OH:St. Mary's"]
 
 
 def main():
     cases = {
         "builder": [{"groups": g, "expr": compile_groups([Group(x["traits"], x.get("exclude", False)) for x in g])}
                     for g in GROUPS],
+        "codes": [{"code": c, "expr": quote(c)} for c in CODES],
         "masks": {"email": [[e, mask_email(e)] for e in EMAILS],
                   "phone": [[p, mask_phone(p)] for p in PHONES]},
     }

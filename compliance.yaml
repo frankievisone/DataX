@@ -50,6 +50,11 @@ sensitive_rules:
 # team says need no state rule.
 sensitive_categories_without_state_rules: []
 
+# A person whose state is empty or not a USPS code ("Texas", "XX") can't be matched to the
+# state rules above. true (safe default): withhold from them every sensitive trait that has
+# a state rule, as if they lived in each listed state. false: keep their sensitive traits.
+withhold_sensitive_when_state_unknown: true
+
 suppression:
   # Remove any person or business whose email or phone matches suppression.parquet.
   enabled: true

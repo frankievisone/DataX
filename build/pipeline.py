@@ -39,6 +39,12 @@ from audience_engine import SCHEMA_VERSION  # noqa: E402
 from audience_engine.compat import arrow_reader, one, scalar  # noqa: E402
 from audience_engine.crypto import derive_keys, new_keyinfo, save_keyinfo  # noqa: E402
 
+# USPS codes: states, DC, territories, military. A person with any other state value is
+# "state unknown" for the sensitive rules (compliance.yaml withhold_sensitive_when_state_unknown).
+USPS = sorted("""AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE
+NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC PR VI GU AS MP AA AE AP""".split())
+USPS_SQL = "(" + ", ".join(f"'{s}'" for s in USPS) + ")"
+
 RAW_FILES = {
     "people.parquet": ["source_person_id", "first_name", "last_name", "street", "city", "state",
                        "zip5", "county", "dma", "cbsa", "birth_year", "gender"],
@@ -128,6 +134,7 @@ def load_rules(path: str, build_date: dt.date):
         "withheld": withheld,
         "notes": {k: sorted(v) for k, v in notes.items()},
         "suppression": bool(cfg.get("suppression", {}).get("enabled", True)),
+        "unknown_state_withhold": bool(cfg.get("withhold_sensitive_when_state_unknown", True)),
     }
 
 
@@ -179,7 +186,10 @@ def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None
 def create_views(con, raw):
     for name in RAW_FILES:
         view = "raw_" + name.replace(".parquet", "")
-        con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM {raw_source(raw, name)}")
+        # IDs are text on the drive whatever type the delivery used (numbers are common).
+        ids = [c for c in RAW_FILES[name] if c in ("source_person_id", "source_business_id")]
+        cast = (" REPLACE (" + ", ".join(f"CAST({c} AS VARCHAR) AS {c}" for c in ids) + ")") if ids else ""
+        con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT *{cast} FROM {raw_source(raw, name)}")
     norm = ("CASE WHEN kind = 'email' THEN lower(trim(value)) "
             "ELSE right(regexp_replace(value, '[^0-9]', '', 'g'), 10) END")
     con.execute(f"CREATE OR REPLACE VIEW n_person_contacts AS SELECT source_person_id, kind, {norm} AS value, rank, phone_type FROM raw_person_contacts")
@@ -290,6 +300,7 @@ def step_memberships(con, rules, log, work, rows_per_bucket):
     real scale (175 M people x hundreds of traits) the memberships run to tens of billions
     of rows; one global sort would need hours and terabytes of spill.
     """
+    unknown_state = "TRUE" if rules["unknown_state_withhold"] else "FALSE"
     con.execute("CREATE TABLE withheld (category VARCHAR, state VARCHAR)")
     if rules["withheld"]:
         con.executemany("INSERT INTO withheld VALUES (?, ?)", rules["withheld"])
@@ -304,7 +315,8 @@ def step_memberships(con, rules, log, work, rows_per_bucket):
         JOIN cat_person c ON c.trait_code = r.trait_code
         WHERE c.sensitive_category IS NULL OR NOT EXISTS (
             SELECT 1 FROM withheld w WHERE w.category = c.sensitive_category
-              AND (w.state = 'ALL' OR w.state = p.state))
+              AND (w.state = 'ALL' OR w.state = p.state
+                   OR ({unknown_state} AND (p.state IS NULL OR p.state NOT IN {USPS_SQL}))))
         UNION ALL {geo_p}
     """)
     geo_b = " UNION ALL ".join(
@@ -511,6 +523,14 @@ def step_verify(con, rules, raw, log, sample=1000):
                 leaks += len(bm(tid))
             elif st in state_ids:
                 leaks += bm(tid).intersection_cardinality(bm(state_ids[st]))
+    if rules["unknown_state_withhold"]:
+        # people whose state is empty or not a USPS code get no sensitive trait with a rule
+        unknown = BitMap(k for (k,) in con.execute(
+            f"SELECT person_key FROM tgt.people WHERE state IS NULL OR state NOT IN {USPS_SQL}").fetchall())
+        if unknown:
+            for tid, cat in sens:
+                if withheld.get(cat):
+                    leaks += bm(tid).intersection_cardinality(unknown)
     if leaks:
         problems.append(f"{leaks} withheld sensitive memberships leaked")
     # 4. no suppressed identifier remains

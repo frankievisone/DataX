@@ -61,7 +61,8 @@ def tokenize(text: str):
         elif rp:
             out.append((")", ")"))
         elif quoted is not None:
-            out.append(("REF", quoted.replace('\\"', '"')))
+            # Any backslash escapes the next character (same as core/src/query.rs, expr.ts).
+            out.append(("REF", re.sub(r"\\(.)", r"\1", quoted, flags=re.S)))
         elif bare.upper() in KEYWORDS:
             out.append((bare.upper(), bare.upper()))
         else:
