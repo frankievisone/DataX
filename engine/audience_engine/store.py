@@ -110,20 +110,52 @@ class BitmapCache:
             self.used -= s
 
 
+class DamagedFile(Exception):
+    """An encrypted list on the drive can't be read and has no readable copy."""
+
+
+def _fsync_write(path: str, data: bytes):
+    with open(path, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+
+
 class EncryptedList:
-    """A small JSON list kept encrypted on the drive (AES-256-GCM, crypto.py format)."""
+    """A small JSON list kept encrypted on the drive (AES-256-GCM, crypto.py format).
+
+    Saving writes X.new and forces it to disk, keeps the previous file as X.bak, then puts
+    X.new in place, so a drive pulled at any moment leaves a readable copy. Loading tries
+    X, then X.new, then X.bak (AES-GCM rejects a partial file); if it had to use a copy it
+    sets `restored_from` and repairs X. Same scheme as core/src/store.rs."""
 
     def __init__(self, path: str, key: bytes):
         self.path, self.key = path, key
         self.entries: list[dict] = []
-        if os.path.exists(path):
-            with open(path, "rb") as f:
-                self.entries = json.loads(decrypt_blob(key, f.read()))
+        self.restored_from: Optional[str] = None
+        candidates = [path, path + ".new", path + ".bak"]
+        present = [c for c in candidates if os.path.exists(c)]
+        for c in present:
+            try:
+                with open(c, "rb") as f:
+                    entries = json.loads(decrypt_blob(key, f.read()))
+                if not isinstance(entries, list):
+                    raise ValueError("not a list")
+            except Exception:
+                continue
+            self.entries = entries
+            if c != path:
+                self.restored_from = os.path.basename(c)
+                self.save()
+            return
+        if present:
+            raise DamagedFile(os.path.basename(path))
 
     def save(self):
-        tmp = self.path + ".new"
-        with open(tmp, "wb") as f:
-            f.write(encrypt_blob(self.key, json.dumps(self.entries).encode()))
+        tmp, bak = self.path + ".new", self.path + ".bak"
+        _fsync_write(tmp, encrypt_blob(self.key, json.dumps(self.entries).encode()))
+        if os.path.exists(self.path):
+            os.replace(self.path, bak)
         os.replace(tmp, self.path)
 
 
@@ -184,7 +216,13 @@ class AudienceStore:
             if "Wrong encryption key" in str(e):
                 raise UnlockError("Wrong passphrase") from None
             raise UnlockError(f"Could not open the database: {e}") from None
-        return cls(con, root, keys, low_memory)
+        try:
+            return cls(con, root, keys, low_memory)
+        except DamagedFile as e:
+            con.close()
+            raise UnlockError(
+                f"The file data/{e} on this drive is damaged and has no readable copy. "
+                f"Restore data/{e} from your backup of the drive.") from None
 
     def close(self):
         self.con.close()
@@ -401,8 +439,18 @@ class AudienceStore:
         self._prepare(aud, keys)
         try:
             sql = self._rows_sql(aud, columns, max_identifiers, None, False, None, 0)
-            safe_path = path.replace("'", "''")
-            self.con.execute(f"COPY ({sql}) TO '{safe_path}' (HEADER, DELIMITER ',')")
+            # Written under a temporary name and renamed when complete, so a drive pulled
+            # mid-export never leaves a file that looks finished.
+            partial = path + ".partial"
+            safe_path = partial.replace("'", "''")
+            try:
+                self.con.execute(f"COPY ({sql}) TO '{safe_path}' (HEADER, DELIMITER ',')")
+                with open(partial, "rb+") as f:
+                    os.fsync(f.fileno())
+                os.replace(partial, path)
+            finally:
+                if os.path.exists(partial):
+                    os.remove(partial)
         finally:
             self._cleanup()
         rec = {"time": _now(), "audience": aud.describe(),
@@ -533,4 +581,15 @@ class AudienceStore:
         return {**self.meta, "low_memory_mode": self.low_memory,
                 "opt_outs": sum(1 for e in self.optouts.entries if e["key"] >= 0),
                 "person_traits": len(self.index["person"].traits),
-                "business_traits": len(self.index["business"].traits)}
+                "business_traits": len(self.index["business"].traits),
+                "warnings": self.warnings()}
+
+    def warnings(self) -> list[str]:
+        """Problems found when opening the drive, for the app to show once unlocked."""
+        out = []
+        for lst, what in ((self.optouts, "opt-out list"), (self.saved, "saved audiences")):
+            if lst.restored_from:
+                out.append(f"The {what} file was damaged and has been restored from its "
+                           f"copy ({lst.restored_from}). Check that the most recent changes "
+                           "are there and redo any that are missing.")
+        return out

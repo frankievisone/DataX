@@ -47,9 +47,9 @@ def split_raw(raw_dir, tmp_path_factory):
 
 
 def test_locate(split_raw):
-    files, shown = raw_files.locate(split_raw, "people.parquet")
+    files, shown = raw_files.Delivery(split_raw).locate("people.parquet")
     assert len(files) == 3 and shown == "people.parquet/**/*.parquet"
-    files, shown = raw_files.locate(split_raw, "person_contacts.parquet")
+    files, shown = raw_files.Delivery(split_raw).locate("person_contacts.parquet")
     assert len(files) == 3 and shown == "person_contacts/**/*.parquet"
     assert not any(os.path.basename(f).startswith(("_", ".")) for f in files)
 
@@ -71,7 +71,7 @@ def test_ambiguous_and_empty_tables(split_raw, tmp_path):
     shutil.copytree(split_raw, d)
     # people both as people.parquet/ and people/
     os.makedirs(d / "people")
-    shutil.copy(raw_files.locate(split_raw, "people.parquet")[0][0], d / "people" / "part-0.parquet")
+    shutil.copy(raw_files.Delivery(split_raw).locate("people.parquet")[0][0], d / "people" / "part-0.parquet")
     rep = check_delivery.check(str(d), COMPLIANCE, None, quick=True)
     assert any("both a file and a folder" in i["message"] for i in rep.blocking)
     with pytest.raises(pipeline.BuildError, match="more than once"):
@@ -81,7 +81,7 @@ def test_ambiguous_and_empty_tables(split_raw, tmp_path):
     shutil.rmtree(d / "employment.parquet")
     os.makedirs(d / "employment.parquet")
     rep = check_delivery.check(str(d), COMPLIANCE, None, quick=True)
-    assert any("no .parquet part files" in i["message"] for i in rep.blocking)
+    assert any("no part files" in i["message"] for i in rep.blocking)
 
 
 def test_split_build_matches_single_file_build(split_raw, raw_dir, tmp_path):

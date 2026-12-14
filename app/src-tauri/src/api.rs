@@ -26,6 +26,7 @@ impl From<StoreError> for ApiError {
             StoreError::UnknownTrait(_) => "UNKNOWN_TRAIT",
             StoreError::Expression(_) => "BAD_EXPRESSION",
             StoreError::Invalid(_) => "INVALID",
+            StoreError::Damaged(_) => "DAMAGED",
             StoreError::Io(io) if io.kind() == std::io::ErrorKind::StorageFull => "DISK_FULL",
             _ => "INTERNAL",
         };
@@ -97,6 +98,8 @@ pub struct Info {
     pub low_memory_mode: bool,
     pub opt_outs: usize,
     pub synthetic: bool,
+    /// Problems found when the drive was opened (e.g. a list restored from its copy).
+    pub warnings: Vec<String>,
 }
 
 fn info_of(s: &Store) -> Info {
@@ -112,6 +115,7 @@ fn info_of(s: &Store) -> Info {
         low_memory_mode: s.low_memory,
         opt_outs: s.active_optouts(),
         synthetic: m.get("synthetic").and_then(Value::as_bool).unwrap_or(false),
+        warnings: s.warnings.clone(),
     }
 }
 

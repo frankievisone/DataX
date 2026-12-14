@@ -161,3 +161,103 @@ fn export_columns_log_and_optout_validation() {
     assert_eq!(audience_core::store::iso_utc(0), "1970-01-01T00:00:00Z");
     assert_eq!(audience_core::store::iso_utc(1_797_217_615), "2026-12-14T03:06:55Z");
 }
+
+// ---- drive damage (port of tests/test_drive_damage.py)
+
+fn add_two(d: &Path) {
+    let mut s = Store::open(d, PASS, None).unwrap();
+    s.optout("email", "first@example.com", Entity::Person).unwrap();
+    s.optout("email", "second@example.com", Entity::Person).unwrap();
+}
+
+fn values(d: &Path) -> (Vec<String>, Vec<String>) {
+    let s = Store::open(d, PASS, None).unwrap();
+    (s.optouts.iter().map(|e| e.value.clone()).collect(), s.warnings.clone())
+}
+
+#[test]
+fn damaged_optout_list_is_restored_from_its_copy() {
+    for damage in ["truncated", "empty", "missing", "garbage"] {
+        let Some(d) = drive(&format!("damage-{damage}")) else { return };
+        add_two(&d);
+        let data = d.join("data");
+        assert!(data.join("optouts.enc.bak").exists() && !data.join("optouts.enc.new").exists());
+        assert_eq!(values(&d), (vec!["first@example.com".to_string(), "second@example.com".to_string()], vec![]));
+        let main = data.join("optouts.enc");
+        let blob = fs::read(&main).unwrap();
+        match damage {
+            "truncated" => fs::write(&main, &blob[..blob.len() / 2]).unwrap(),
+            "empty" => fs::write(&main, b"").unwrap(),
+            "missing" => fs::remove_file(&main).unwrap(),
+            _ => fs::write(&main, vec![0x5au8; blob.len()]).unwrap(),
+        }
+        let (got, warnings) = values(&d);
+        assert_eq!(got, vec!["first@example.com".to_string()], "{damage}");
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("opt-out list") && warnings[0].contains("optouts.enc.bak"));
+        assert_eq!(values(&d), (vec!["first@example.com".to_string()], vec![]), "repaired");
+        let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[test]
+fn pulled_between_renames_uses_newest_copy() {
+    let Some(d) = drive("damage-new") else { return };
+    add_two(&d);
+    let data = d.join("data");
+    fs::copy(data.join("optouts.enc"), data.join("optouts.enc.new")).unwrap();
+    fs::remove_file(data.join("optouts.enc")).unwrap();
+    let (got, warnings) = values(&d);
+    assert_eq!(got.len(), 2);
+    assert!(warnings[0].contains("optouts.enc.new"));
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn no_readable_copy_refuses_to_open() {
+    let Some(d) = drive("damage-none") else { return };
+    add_two(&d);
+    for f in ["optouts.enc", "optouts.enc.bak"] {
+        fs::write(d.join("data").join(f), b"damaged").unwrap();
+    }
+    match Store::open(&d, PASS, None) {
+        Err(e @ StoreError::Damaged(_)) => {
+            let m = e.to_string();
+            assert!(m.contains("optouts.enc") && m.contains("damaged") && m.contains("Restore"), "{m}");
+        }
+        Err(e) => panic!("wrong error {e}"),
+        Ok(_) => panic!("opened a drive with an unreadable opt-out list"),
+    }
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn saved_audiences_restored_too() {
+    let Some(d) = drive("damage-saved") else { return };
+    {
+        let mut s = Store::open(&d, PASS, None).unwrap();
+        s.saved_put("one", &person(Some("geo.state=OH"))).unwrap();
+        s.saved_put("two", &person(Some("geo.state=TX"))).unwrap();
+    }
+    fs::write(d.join("data").join("saved.enc"), b"").unwrap();
+    let s = Store::open(&d, PASS, None).unwrap();
+    assert_eq!(s.saved_list().iter().map(|x| x.name.clone()).collect::<Vec<_>>(), vec!["one".to_string()]);
+    assert!(s.warnings[0].contains("saved audiences"));
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn export_leaves_no_partial_file() {
+    let Some(d) = drive("damage-export") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    let out = d.join("exports").join("x.csv");
+    fs::create_dir_all(out.parent().unwrap()).unwrap();
+    s.export(&person(Some("geo.state=OH")), &out, 3).unwrap();
+    assert!(out.exists() && !d.join("exports").join("x.csv.partial").exists());
+    let bad = d.join("exports").join("y.csv");
+    let cols = vec!["no_such_column".to_string()];
+    assert!(s.export_columns(&person(Some("geo.state=OH")), &bad, Some(&cols), 3, 1000, |_, _| {}).is_err());
+    assert!(!bad.exists() && !d.join("exports").join("y.csv.partial").exists());
+    drop(s);
+    let _ = fs::remove_dir_all(&d);
+}

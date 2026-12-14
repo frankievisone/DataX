@@ -44,11 +44,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rows = s.export(&exp, &path, 3)?;
     let export = t.elapsed().as_secs_f64();
     let _ = std::fs::remove_file(path);
+    // Trait search, as typed in the app (first search also loads the model, if any).
+    let queries = ["homeowners in ohio", "fishing", "people interested in solar energy",
+                   "luxury car buyers", "pet owners with dogs", "small business owners texas",
+                   "retired golf", "new parents", "outdoor hunting camping", "cleveland"];
+    let t = Instant::now();
+    s.search_traits(Entity::Person, queries[0], 15, true);
+    let search_first = t.elapsed().as_secs_f64();
+    let mut search_max = 0f64;
+    let t = Instant::now();
+    for q in queries {
+        let t1 = Instant::now();
+        s.search_traits(Entity::Person, q, 15, true);
+        search_max = search_max.max(t1.elapsed().as_secs_f64());
+    }
+    let search_avg = t.elapsed().as_secs_f64() / queries.len() as f64;
+    let n_traits = s.traits(Entity::Person).len();
     println!("{}", serde_json::json!({
         "unlock_and_open_s": unlock, "first_count_cold_s": cold, "count_5_traits_warm_s": warm,
         "count_5_traits_rows": n, "count_people_at_business_warm_s": emp_s, "people_at_business_rows": m,
         "preview_100_s": prev, "sort_wide_top_100_s": sort, "export_s": export, "export_rows": rows,
-        "low_memory_mode": s.low_memory,
+        "search_first_s": search_first, "search_avg_s": search_avg, "search_max_s": search_max,
+        "person_traits_incl_geo": n_traits, "low_memory_mode": s.low_memory,
     }));
     Ok(())
 }

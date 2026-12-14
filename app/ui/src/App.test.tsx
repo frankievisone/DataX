@@ -102,7 +102,7 @@ test("export with chosen columns, then see it in the export log", async () => {
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
   await screen.findByRole("table", {}, slow);
   fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
-  const dialog = await screen.findByRole("dialog", { name: "Export" });
+  const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
   fireEvent.change(within(dialog).getByLabelText("File label"), { target: { value: "Everyone test" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "None" }));
   expect(within(dialog).getByRole("button", { name: /Export 4,000 rows/ })).toBeDisabled();
@@ -164,7 +164,7 @@ test("Ctrl+E opens the export dialog and Enter in the file label exports", async
   await unlock();
   await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow); // earlier tests opt out a few
   fireEvent.keyDown(window, { key: "e", ctrlKey: true });
-  const dialog = await screen.findByRole("dialog", { name: "Export" });
+  const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
   const label = within(dialog).getByLabelText("File label");
   fireEvent.change(label, { target: { value: "Keyboard" } });
   fireEvent.keyDown(label, { key: "Enter" });

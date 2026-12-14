@@ -33,6 +33,8 @@ pub enum StoreError {
     Db(duckdb::Error),
     Io(std::io::Error),
     Crypto(crate::crypto::CryptoError),
+    /// An encrypted list in data/ can't be read and has no readable copy.
+    Damaged(String),
 }
 
 impl std::fmt::Display for StoreError {
@@ -46,6 +48,10 @@ impl std::fmt::Display for StoreError {
             StoreError::Db(e) => write!(f, "Database error: {e}"),
             StoreError::Io(e) => write!(f, "File error: {e}"),
             StoreError::Crypto(e) => write!(f, "{e}"),
+            StoreError::Damaged(n) => write!(
+                f,
+                "The file data/{n} on this drive is damaged and has no readable copy. Restore data/{n} from your backup of the drive."
+            ),
         }
     }
 }
@@ -205,12 +211,20 @@ pub struct Store {
     optout_key: [u8; 32],
     pub optouts: Vec<OptOutEntry>,
     pub saved: Vec<SavedAudience>,
+    /// Problems found when opening (a list restored from its copy), shown once unlocked.
+    pub warnings: Vec<String>,
     /// The drive's embedding model (data/models/), loaded on the first search that needs it.
     /// None inside: no model, no trait vectors, or the model failed to load (keyword search).
     embedder: std::sync::OnceLock<Option<crate::embed::Embedder>>,
     /// "With email" / "with phone" bitmaps per entity (aud.reach_bitmaps), loaded on first use.
     /// Empty on drives built before they existed.
     reach: Option<HashMap<(Entity, String), RoaringBitmap>>,
+}
+
+fn restored_warning(what: &str, copy: &str) -> String {
+    format!(
+        "The {what} file was damaged and has been restored from its copy ({copy}). Check that the most recent changes are there and redo any that are missing."
+    )
 }
 
 /// How many of an audience have at least one email, and at least one phone.
@@ -277,20 +291,23 @@ impl Store {
             optout_key: keys.optout_key,
             optouts: Vec::new(),
             saved: Vec::new(),
+            warnings: Vec::new(),
         };
         for e in [Entity::Person, Entity::Business] {
             let t = store.load_traits(e)?;
             store.traits.insert(e, t);
         }
-        let opt = store.root.join("data").join("optouts.enc");
-        if opt.exists() {
-            let plain = decrypt_blob(&store.optout_key, &fs::read(opt)?).map_err(StoreError::Crypto)?;
-            store.optouts = serde_json::from_slice(&plain).map_err(|e| StoreError::Invalid(e.to_string()))?;
+        let (optouts, from) = store.load_list("optouts.enc")?;
+        store.optouts = optouts;
+        if let Some(c) = from {
+            store.save_list("optouts.enc", &store.optouts)?;
+            store.warnings.push(restored_warning("opt-out list", &c));
         }
-        let saved = store.root.join("data").join("saved.enc");
-        if saved.exists() {
-            let plain = decrypt_blob(&store.optout_key, &fs::read(saved)?).map_err(StoreError::Crypto)?;
-            store.saved = serde_json::from_slice(&plain).map_err(|e| StoreError::Invalid(e.to_string()))?;
+        let (saved, from) = store.load_list("saved.enc")?;
+        store.saved = saved;
+        if let Some(c) = from {
+            store.save_list("saved.enc", &store.saved)?;
+            store.warnings.push(restored_warning("saved audiences", &c));
         }
         Ok(store)
     }
@@ -676,30 +693,44 @@ impl Store {
             let biz = self.eval(Entity::Business, Some(&emp))?;
             self.load_keys("sel_emp", "business_key", &biz)?;
         }
-        let part = path.with_extension("part.csv");
-        let mut out = fs::File::create(path)?;
-        let all: Vec<u32> = keys.iter().collect();
-        let mut chunks: Vec<&[u32]> = all.chunks(batch.max(1)).collect();
-        if chunks.is_empty() {
-            chunks.push(&[]); // still write the header
+        // Written under a temporary name and renamed when complete (as in store.py), so a
+        // drive pulled mid-export never leaves a file that looks finished.
+        let mut partial = path.as_os_str().to_owned();
+        partial.push(".partial");
+        let partial = PathBuf::from(partial);
+        let written = (|| -> Result<()> {
+            let part = path.with_extension("part.csv");
+            let mut out = fs::File::create(&partial)?;
+            let all: Vec<u32> = keys.iter().collect();
+            let mut chunks: Vec<&[u32]> = all.chunks(batch.max(1)).collect();
+            if chunks.is_empty() {
+                chunks.push(&[]); // still write the header
+            }
+            let mut done = 0u64;
+            for (i, chunk) in chunks.iter().enumerate() {
+                let bm: RoaringBitmap = chunk.iter().copied().collect();
+                self.load_keys("sel", aud.entity.key(), &bm)?;
+                let range = chunk.first().zip(chunk.last()).map(|(a, b)| (*a, *b));
+                let sql = self.rows_sql_range(aud, columns, max_identifiers, None, false, None, 0, range)?;
+                let header = if i == 0 { "true" } else { "false" };
+                self.con.execute_batch(&format!(
+                    "COPY ({sql}) TO {} (HEADER {header}, DELIMITER ',')",
+                    sql_str(&part.display().to_string())
+                ))?;
+                out.write_all(&fs::read(&part)?)?;
+                done += chunk.len() as u64;
+                progress(done, total);
+            }
+            out.flush()?;
+            out.sync_all()?;
+            let _ = fs::remove_file(&part);
+            Ok(())
+        })();
+        if let Err(e) = written.and_then(|_| fs::rename(&partial, path).map_err(StoreError::from)) {
+            let _ = fs::remove_file(&partial);
+            let _ = fs::remove_file(path.with_extension("part.csv"));
+            return Err(e);
         }
-        let mut done = 0u64;
-        for (i, chunk) in chunks.iter().enumerate() {
-            let bm: RoaringBitmap = chunk.iter().copied().collect();
-            self.load_keys("sel", aud.entity.key(), &bm)?;
-            let range = chunk.first().zip(chunk.last()).map(|(a, b)| (*a, *b));
-            let sql = self.rows_sql_range(aud, columns, max_identifiers, None, false, None, 0, range)?;
-            let header = if i == 0 { "true" } else { "false" };
-            self.con.execute_batch(&format!(
-                "COPY ({sql}) TO {} (HEADER {header}, DELIMITER ',')",
-                sql_str(&part.display().to_string())
-            ))?;
-            out.write_all(&fs::read(&part)?)?;
-            done += chunk.len() as u64;
-            progress(done, total);
-        }
-        out.flush()?;
-        let _ = fs::remove_file(&part);
         let rec = serde_json::json!({
             "time": chrono_like_now(), "audience": aud.describe()?, "entity": aud.entity.as_str(),
             "expr": aud.expr, "employer_expr": aud.employer_expr, "rows": total,
@@ -732,13 +763,46 @@ impl Store {
         Ok(out)
     }
 
+    /// Same scheme as EncryptedList in store.py: write X.new and force it to disk, keep the
+    /// previous file as X.bak, then put X.new in place. A drive pulled at any moment leaves
+    /// a readable copy.
     fn save_list<T: Serialize>(&self, file: &str, items: &T) -> Result<()> {
+        use std::io::Write;
         let blob = encrypt_blob(&self.optout_key, &serde_json::to_vec(items).unwrap(), random_nonce());
-        let path = self.root.join("data").join(file);
-        let tmp = path.with_extension("enc.new");
-        fs::write(&tmp, blob)?;
+        let data = self.root.join("data");
+        let (path, tmp, bak) = (data.join(file), data.join(format!("{file}.new")), data.join(format!("{file}.bak")));
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(&blob)?;
+        f.sync_all()?;
+        drop(f);
+        if path.exists() {
+            fs::rename(&path, &bak)?;
+        }
         fs::rename(tmp, path)?;
         Ok(())
+    }
+
+    /// Load X, else X.new, else X.bak (AES-GCM rejects a partial file). Returns the items and
+    /// the name of the copy used, if not X. Err(Damaged) if files exist but none reads.
+    fn load_list<T: serde::de::DeserializeOwned>(&self, file: &str) -> Result<(Vec<T>, Option<String>)> {
+        let data = self.root.join("data");
+        let names = [file.to_string(), format!("{file}.new"), format!("{file}.bak")];
+        let mut present = false;
+        for (i, n) in names.iter().enumerate() {
+            let p = data.join(n);
+            if !p.exists() {
+                continue;
+            }
+            present = true;
+            let Ok(bytes) = fs::read(&p) else { continue };
+            let Ok(plain) = decrypt_blob(&self.optout_key, &bytes) else { continue };
+            let Ok(items) = serde_json::from_slice::<Vec<T>>(&plain) else { continue };
+            return Ok((items, if i == 0 { None } else { Some(n.clone()) }));
+        }
+        if present {
+            return Err(StoreError::Damaged(file.to_string()));
+        }
+        Ok((Vec::new(), None))
     }
 
     pub fn saved_put(&mut self, name: &str, aud: &Audience) -> Result<()> {

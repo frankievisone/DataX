@@ -166,7 +166,8 @@ export const mockApi: Api = {
   info: async () => {
     need();
     return { people: DATA.person.length, businesses: DATA.business.length, build_date: "2026-12-13", snapshot_id: "mock",
-             schema_version: 1, low_memory_mode: false, opt_outs: optouts.filter((o) => o.matched).length, synthetic: true };
+             schema_version: 1, low_memory_mode: false, opt_outs: optouts.filter((o) => o.matched).length, synthetic: true,
+             warnings: [] };
   },
   searchTraits: async (entity, query, limit = 15, includeGeo = true) => {
     need();

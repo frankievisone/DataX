@@ -140,25 +140,42 @@ def load_rules(path: str, build_date: dt.date):
 
 # ---------------------------------------------------------------- steps
 
-def raw_source(raw, name):
-    """read_parquet(...) over a table: one file or a folder of parts (build/raw_files.py)."""
+def delivery(raw, mapping_path=None, con=None):
+    """The delivery's tables (build/raw_files.py): files or folders of parts, Parquet or CSV,
+    with an optional column mapping. Accepts a folder or a Delivery."""
+    if isinstance(raw, raw_files.Delivery):
+        return raw
     try:
-        files, _ = raw_files.locate(raw, name)
+        return raw_files.Delivery(raw, mapping_path, con, required=RAW_FILES)
+    except raw_files.MappingError as e:
+        raise BuildError(f"Column mapping: {e}")
+
+
+def raw_source(raw, name):
+    """SQL for one table under the raw-format column names."""
+    d = delivery(raw)
+    try:
+        files, _ = d.locate(name)
     except raw_files.AmbiguousTable as e:
         raise BuildError(str(e))
     if files is None:
         raise BuildError(f"Missing file in delivery: {name}")
     if not files:
-        raise BuildError(f"{name}: folder has no .parquet part files")
-    return raw_files.read_sql(files)
+        raise BuildError(f"{name}: folder has no part files")
+    try:
+        return d.sql(name)
+    except raw_files.MappingError as e:
+        raise BuildError(f"{name}: {e}")
 
 
 def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None):
+    raw = delivery(raw)
     if compliance_path:
         # Blocking format checks (build/check_delivery.py): types, state codes and sensitive
         # categories that compliance.yaml doesn't name would silently skip a privacy rule.
         import check_delivery
-        rep = check_delivery.check(raw, compliance_path, build_date, quick=True)
+        rep = check_delivery.check(raw.raw, compliance_path, build_date, quick=True,
+                                   delivery=raw)
         if rep.blocking:
             msgs = "\n".join(f"  {i['check']}: {i['message']}"
                               + (f" ({i['count']:,})" if isinstance(i["count"], int) else "")
@@ -175,7 +192,7 @@ def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None
         n = scalar(con, f"SELECT count(*) FROM {src}")
         if name in counts and int(counts[name]) != n:
             raise BuildError(f"{name}: manifest says {counts[name]:,} rows, file has {n:,}")
-        log.step("validate", file=name, rows=n, parts=len(raw_files.locate(raw, name)[0]))
+        log.step("validate", file=name, rows=n, parts=len(raw.locate(name)[0]))
     for name, col in [("people.parquet", "source_person_id"),
                       ("businesses.parquet", "source_business_id")]:
         dup = scalar(con, f"SELECT count(*) - count(DISTINCT {col}) FROM {raw_source(raw, name)}")
@@ -184,6 +201,7 @@ def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None
 
 
 def create_views(con, raw):
+    raw = delivery(raw)
     for name in RAW_FILES:
         view = "raw_" + name.replace(".parquet", "")
         # IDs are text on the drive whatever type the delivery used (numbers are common).
@@ -600,6 +618,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--raw", required=True, help="folder with the raw delivery")
     ap.add_argument("--out", required=True, help="output drive folder, e.g. /Volumes/T7/AUDIENCE")
+    ap.add_argument("--mapping", default=None,
+                    help="column mapping for a delivery that uses its own names (docs/raw-format.md)")
     ap.add_argument("--compliance", default=os.path.join(os.path.dirname(__file__), "..", "compliance.yaml"))
     ap.add_argument("--build-date", default=dt.date.today().isoformat())
     ap.add_argument("--work", default=None, help="spill folder on the build machine's internal disk")
@@ -664,8 +684,9 @@ def main(argv=None):
     enable_encrypted_writes(con, a.insecure_test_crypto, log)
     con.execute(f"ATTACH {q(db_path)} AS tgt (ENCRYPTION_KEY '{keys.db_key_hex}', ENCRYPTION_CIPHER 'GCM')")
 
-    create_views(con, a.raw)
-    step_validate(con, a.raw, manifest, log, a.compliance, build_date)
+    raw = delivery(a.raw, a.mapping)
+    create_views(con, raw)
+    step_validate(con, raw, manifest, log, a.compliance, build_date)
     step_compliance_and_keys(con, rules, log)
     step_tables(con, log)
     build_catalog(con, "person", "raw_trait_catalog_person", "people_k", rules)

@@ -79,23 +79,38 @@ def sensitive_categories(compliance_path):
     return cats
 
 
-def check(raw, compliance_path, build_date=None, quick=False, con=None):
+def check(raw, compliance_path, build_date=None, quick=False, con=None, delivery=None,
+          mapping_path=None):
     """Return a Report. quick=True runs only the cheap blocking checks (used by the build)."""
     build_date = build_date or dt.date.today()
     rep = Report()
     con = con or duckdb.connect()
-    # A table is one file or a folder of part files (build/raw_files.py).
-    files, src, rel = {}, {}, {}
+    # A table is one file or a folder of part files, Parquet or CSV, read under our column
+    # names through the optional mapping (build/raw_files.py).
+    files, src, rel, unreadable = {}, {}, {}, {}
+    if delivery is None:
+        try:
+            delivery = raw_files.Delivery(raw, mapping_path, con, required=RAW_FILES)
+        except (raw_files.MappingError, OSError, ValueError) as e:
+            rep.add(FAIL, "mapping", str(e))
+            return rep
     for n in RAW_FILES:
         try:
-            files[n], shown = raw_files.locate(raw, n)
-        except raw_files.AmbiguousTable as e:
-            files[n], shown = "ambiguous", str(e)
+            files[n], shown = delivery.locate(n)
+        except raw_files.AmbiguousTable:
+            files[n], shown = "ambiguous", None
         if files[n] and files[n] != "ambiguous":
-            src[n] = raw_files.read_sql(files[n])
-            # Queries printed in the report name files only (run them from the delivery
-            # folder), so the report carries no local paths either.
-            rel[src[n]] = raw_files.shown_sql(shown)
+            try:
+                missing = delivery.missing_mapped(n)
+                if missing:
+                    unreadable[n] = f"the mapping names columns the file doesn't have: {missing}"
+                    continue
+                src[n] = delivery.sql(n)
+                # Queries printed in the report name files only (run them from the delivery
+                # folder), so the report carries no local paths either.
+                rel[src[n]] = delivery.sql(n, shown=True)
+            except (duckdb.Error, raw_files.MappingError) as e:
+                unreadable[n] = ("can't be read" if isinstance(e, duckdb.Error) else str(e))
 
     def shown(sql):
         for v, r in rel.items():
@@ -131,15 +146,24 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
             rep.add(FAIL, name, "is in the delivery as both a file and a folder; send one")
             continue
         if not files[name]:
-            rep.add(FAIL, name, "folder has no .parquet part files")
+            rep.add(FAIL, name, "folder has no part files (.parquet, .csv or .csv.gz)")
             continue
         if len(files[name]) > 1:
             rep.add(INFO, name, f"{len(files[name]):,} part files")
+        if name in unreadable:
+            rep.add(FAIL, name, unreadable[name])
+            continue
         try:
             desc = con.execute(f"DESCRIBE SELECT * FROM {src[name]}").fetchall()
         except duckdb.Error:
-            rep.add(FAIL, name, "can't be read as Parquet")
+            rep.add(FAIL, name, "can't be read as Parquet or CSV")
             continue
+        if delivery.is_csv(name):
+            for c in raw_files.INTEGER_COLUMNS:
+                if c in cols and any(r[0] == c for r in desc):
+                    bad = delivery.bad_integers(name, c)
+                    if bad:
+                        rep.add(FAIL, name, f"{c} has values that are not whole numbers", bad)
         types[name] = {r[0]: r[1] for r in desc}
         missing = [c for c in cols if c not in types[name]]
         if missing:
@@ -364,6 +388,7 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--raw", required=True, help="folder with the raw delivery")
+    ap.add_argument("--mapping", default=None, help="column mapping (docs/raw-format.md)")
     ap.add_argument("--compliance", default=os.path.join(HERE, "..", "compliance.yaml"))
     ap.add_argument("--build-date", default=dt.date.today().isoformat())
     ap.add_argument("--memory-limit", default=None, help="DuckDB memory limit, e.g. 48GB")
@@ -375,7 +400,8 @@ def main(argv=None):
     con = duckdb.connect()
     if a.memory_limit:
         con.execute(f"SET memory_limit = {q(a.memory_limit)}")
-    rep = check(a.raw, a.compliance, dt.date.fromisoformat(a.build_date), con=con)
+    rep = check(a.raw, a.compliance, dt.date.fromisoformat(a.build_date), con=con,
+                mapping_path=a.mapping)
     print(f"Delivery check of {len(RAW_FILES)} files (counts only, no values from the data)\n")
     rep.print()
     if a.report:

@@ -37,6 +37,8 @@ h1, h2, h3 { letter-spacing: -.02em; }
 .muted { color: var(--muted); }
 .error { color: var(--err); }
 .notice { background: var(--warn-bg); color: var(--warn); padding: 8px 12px; border-radius: 10px; font-weight: 600; }
+.drive-warning { margin-bottom: 16px; }
+.drive-warning p { margin: 0 0 8px; }
 .spacer { flex: 1; }
 .small { font-size: 12px; }
 .card { background: var(--panel); border-radius: 20px; padding: 24px; box-shadow: var(--shadow-2); }

@@ -5,7 +5,7 @@ generator (`synth/generate.py`) writes exactly this format, so the pipeline is t
 against it before any real data exists. Send this file to the data engineers with the
 data request.
 
-All files are Parquet, in one folder, with a `manifest.json`.
+All files are Parquet (or CSV, see below), in one folder, with a `manifest.json`.
 
 A large table may come as a **folder of part files** instead of one file, as Spark,
 Databricks, Snowflake and BigQuery write them: `people.parquet/part-*.parquet` or
@@ -33,6 +33,41 @@ the whole table (all parts), under the table's file name (`people.parquet`).
 
 Geography traits (state, county, ZIP, DMA, CBSA) are **not** in the trait files. The
 pipeline builds them from the columns in `people.parquet` and `businesses.parquet`.
+
+## Column mapping (a delivery in its own names)
+
+If the files use other names (`consumers.csv` with `PERSON_ID`, `FIRST_NM`...), nothing
+needs renaming: a mapping file tells the build which is which.
+
+```bash
+python build/suggest_mapping.py --raw ~/build/raw > mapping.yaml      # reads column names only
+python build/suggest_mapping.py --headers headers.txt > mapping.yaml  # or from a list of headers
+```
+
+The draft marks every guess and lists what it couldn't place. Check each line, then pass
+`--mapping mapping.yaml` to both `check_delivery.py` and `pipeline.py`:
+
+```yaml
+files:
+  people.parquet: consumers            # the table's name in the delivery (file or folder)
+columns:
+  people.parquet:
+    source_person_id: PERSON_ID        # our column: their column
+    gender: null                       # they don't have it: an empty column
+```
+
+Columns that may be `null` (empty): `gender`, `birth_year` (then age rules treat everyone as
+unknown age), `county`, `dma`, `cbsa`, `phone_type`, `website`, `industry`,
+`employee_range`, `description`, `sensitive_category` (only if nothing is sensitive).
+A header list is only column names, so it is safe to share; rows never are.
+
+**CSV** works too (`people.csv`, `people.csv.gz`, or folders of them): every value is read
+as text, so ZIP codes keep their leading zeros, and `birth_year` and `rank` are converted
+to whole numbers. Any value there that isn't a whole number blocks the build.
+
+Shapes that need more than renaming are flagged by `suggest_mapping.py`: one column per
+email or phone (`EMAIL1`, `EMAIL2`), or one column per trait. Those need a reshaping step;
+tell the developer which shape arrived.
 
 ## manifest.json
 

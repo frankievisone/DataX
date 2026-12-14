@@ -19,7 +19,11 @@ from the real data you may share is the `check_delivery.py` report (counts only)
    synthetic data in a few minutes and deletes what it made.)
 3. The three app builds (`audience-search-<os>.tar.gz`) are downloaded from the latest
    `package` run (GitHub, Actions tab).
-4. The T7 and two backup drives are formatted exFAT. The passphrase (5+ random words) is
+4. If the files use their own names (not `people.parquet`, `source_person_id`...): draft a
+   mapping from the header list (names only, safe to share) and check every line:
+   `python build/suggest_mapping.py --headers headers.txt > ~/build/mapping.yaml`.
+   Then add `--mapping ~/build/mapping.yaml` to steps 1 and 2 below.
+5. The T7 and two backup drives are formatted exFAT. The passphrase (5+ random words) is
    written down twice, stored in two places.
 
 ## On the day

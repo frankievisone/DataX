@@ -49,6 +49,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
   // Native confirm() boxes don't work in every web view, so deleting takes a second click.
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [optoutVersion, setOptoutVersion] = useState(0);
+  const [warningsSeen, setWarningsSeen] = useState(false);
   const audience = toAudience(builder);
   const key = JSON.stringify(audience) + optoutVersion;
   const debouncedKey = useDebounced(key, 250);
@@ -136,6 +137,12 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         <button className="lock" onClick={() => api.lock()} title={`${modKey}L`}>Lock</button>
       </aside>
       <main>
+        {!warningsSeen && (info.warnings ?? []).length > 0 && (
+          <div className="notice drive-warning" role="alert">
+            {(info.warnings ?? []).map((w) => <p key={w}>{w}</p>)}
+            <button onClick={() => setWarningsSeen(true)}>OK</button>
+          </div>
+        )}
         {view === "build" && (
           <>
             <BuilderHeader state={builder} setState={setBuilder} synthetic={info.synthetic} />

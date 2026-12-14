@@ -19,6 +19,8 @@ export interface Info {
   low_memory_mode: boolean;
   opt_outs: number;
   synthetic: boolean;
+  /** Problems found when the drive was opened (e.g. the opt-out list restored from its copy). */
+  warnings: string[];
 }
 
 export interface TraitHit {
@@ -98,6 +100,7 @@ export type ErrorCode =
   | "INVALID"
   | "EXPORT_FAILED"
   | "DISK_FULL"
+  | "DAMAGED"
   | "INTERNAL";
 
 export class ApiError extends Error {
