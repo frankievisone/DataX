@@ -76,6 +76,9 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          # Without a certificate, don't hand Tauri empty signing settings (it would try to
+          # sign with an empty identity); the build is then unsigned.
+          if [ "$HAS_APPLE_CERT" != true ]; then unset APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; fi
           case "${{ matrix.name }}" in
             linux)   npx --prefix ../ui tauri build --bundles appimage -- --locked ;;
             mac)     npx --prefix ../ui tauri build --target universal-apple-darwin --bundles app -- --locked ;;
