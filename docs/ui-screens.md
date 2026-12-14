@@ -15,12 +15,12 @@ dense, fast: this is a work tool used by one person, not a consumer app.
 
 ## 2. Audience builder (main screen)
 
-Design: **Night desk** (December 2026, replacing the earlier Light design). Plum-black ground
-`#1a0f1f`, cards `#241729`, white text, rose accent `#ff8fa3` (chart bars `#f0698a`, checked
-with the dataviz palette validator on the dark card colour), dusk `#8f7aa8` for support. Type:
+Design: **Graphite** (December 2026, replacing the earlier Light design). Graphite ground
+`#121417`, cards `#1b1e23`, white text, teal accent `#2dd4bf` (chart bars `#1fb5a3`, checked
+with the dataviz palette validator on the card colour), slate `#8b93a1` for support. Type:
 Inter Tight (light weight, very large, for the live count and headings) and Inter for
 everything else, both bundled. The mark is two overlapping trait circles with the overlap lit
-rose and a white dot: the audience is where the traits meet (`packaging/icon/mark.svg`, the
+teal and a white dot: the audience is where the traits meet (`packaging/icon/mark.svg`, the
 same drawing as the app icon and `src/Mark.tsx`). The unlock screen's picture is three
 trait circles over a field of dots, the ones inside all three lit.
 

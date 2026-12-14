@@ -1,14 +1,14 @@
-/* Night desk design. Inter and Inter Tight are bundled locally; nothing is loaded from the
+/* Graphite design. Inter and Inter Tight are bundled locally; nothing is loaded from the
    network. */
 :root {
   color-scheme: dark;
-  /* Night desk: plum-black ground, white ink, rose accent, dusk support */
-  --bg: #1a0f1f; --panel: #241729; --panel-2: #2e1f35; --sunk: #1f1424;
-  --ink: #ffffff; --ink-2: #efe6f2; --ink-3: #cbbdd1; --muted: #a998b0;
+  /* Graphite ground, white ink, teal accent */
+  --bg: #121417; --panel: #1b1e23; --panel-2: #252930; --sunk: #16181c;
+  --ink: #ffffff; --ink-2: #e6e9ee; --ink-3: #b9c0ca; --muted: #959daa;
   --line: rgba(255, 255, 255, .08); --line-2: rgba(255, 255, 255, .06); --border: rgba(255, 255, 255, .14); --dash: rgba(255, 255, 255, .24);
-  --accent: #ff8fa3; --accent-dark: #ffc2cd; --accent-bg: rgba(255, 143, 163, .14); --accent-ink: #1a0f1f;
-  --series: #f0698a; --ref: #efe6f2; --dusk: #8f7aa8;
-  --green-bg: rgba(143, 122, 168, .26); --green: #e2d6ee; --green-x: #cdbbe2;
+  --accent: #2dd4bf; --accent-dark: #99f6e4; --accent-bg: rgba(45, 212, 191, .13); --accent-ink: #0b1a18;
+  --series: #1fb5a3; --ref: #e6e9ee; --slate: #8b93a1;
+  --green-bg: rgba(148, 163, 184, .18); --green: #dbe2ea; --green-x: #c3cad4;
   --amber-bg: rgba(242, 201, 138, .13); --amber: #f4d29b; --amber-x: #f4d29b;
   --red-bg: rgba(255, 112, 92, .15); --red: #ffab9d; --red-x: #ffab9d; --red-row: rgba(255, 112, 92, .05); --red-label: #ffab9d;
   --warn-bg: rgba(242, 201, 138, .12); --warn: #f4d29b; --err: #ff9a8a;
@@ -26,8 +26,8 @@ button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .3); }
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700;
-  box-shadow: 0 6px 16px rgba(240, 105, 138, .3); }
-button.primary:hover:not(:disabled) { background: #ffa3b4; border-color: #ffa3b4; }
+  box-shadow: 0 6px 16px rgba(45, 212, 191, .3); }
+button.primary:hover:not(:disabled) { background: #5eead4; border-color: #5eead4; }
 button.ghost { font-weight: 700; }
 button.link { border: 0; background: none; color: var(--accent); padding: 2px 4px; box-shadow: none; }
 button.link.strong { font-weight: 700; }
@@ -112,7 +112,7 @@ main { padding: 28px 40px 40px 24px; display: flex; flex-direction: column; gap:
 .tile { flex: 1; border-radius: 14px; padding: 12px 14px; font-size: 12px; color: var(--ink-3); font-weight: 600; }
 .tile strong { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .tile.email { background: var(--accent-bg); } .tile.email strong { color: var(--accent-dark); }
-.tile.phone { background: rgba(143, 122, 168, .2); } .tile.phone strong { color: var(--green); }
+.tile.phone { background: rgba(148, 163, 184, .16); } .tile.phone strong { color: var(--green); }
 .hero-actions { display: flex; gap: 10px; }
 .hero-actions button { height: 44px; border-radius: 12px; }
 .hero-actions .ghost { flex: 1; }
@@ -331,7 +331,7 @@ ul.files li { margin: 2px 0; }
 .cat-traits .added { font-size: 12px; color: var(--muted); text-align: center; }
 .cat-foot { margin: 0; }
 
-/* Night desk type and surfaces */
+/* Type and surfaces */
 h1, h2, h3, .brand, .hero .big, .tile strong, .panel h1, .panel h2 { font-family: var(--display); }
 .page-head h1, .panel h1, .panel h2:not(.sub) { font-size: 28px; font-weight: 400; letter-spacing: -.03em; }
 .hero { background: var(--panel); }
@@ -345,7 +345,7 @@ h1, h2, h3, .brand, .hero .big, .tile strong, .panel h1, .panel h2 { font-family
 .mark { width: 32px; height: 32px; border-radius: 9px; background: none; }
 .mark svg { width: 32px; height: 32px; display: block; }
 button.primary { box-shadow: none; }
-::selection { background: rgba(255, 143, 163, .35); }
+::selection { background: rgba(45, 212, 191, .35); }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 th { color: var(--ink-3); }
 .unlock { position: relative; overflow: hidden; background: var(--bg); }
