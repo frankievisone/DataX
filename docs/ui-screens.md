@@ -15,9 +15,14 @@ dense, fast: this is a work tool used by one person, not a consumer app.
 
 ## 2. Audience builder (main screen)
 
-Follows the chosen design direction, **Light** (`project/Light.dc.html` in the "Audience
-Search: three design directions" design canvas): white cards on a pale grey page, Manrope
-(bundled), indigo accent `#4C5BD4`, rounded 20-24 px cards.
+Design: **Night desk** (December 2026, replacing the earlier Light design). Plum-black ground
+`#1a0f1f`, cards `#241729`, white text, rose accent `#ff8fa3` (chart bars `#f0698a`, checked
+with the dataviz palette validator on the dark card colour), dusk `#8f7aa8` for support. Type:
+Inter Tight (light weight, very large, for the live count and headings) and Inter for
+everything else, both bundled. The mark is two overlapping trait circles with the overlap lit
+rose and a white dot: the audience is where the traits meet (`packaging/icon/mark.svg`, the
+same drawing as the app icon and `src/Mark.tsx`). The unlock screen's picture is three
+trait circles over a field of dots, the ones inside all three lit.
 
 **Sidebar:** brand mark, Build an audience · Opt-outs · Export history, saved audiences
 (click to reopen, × then "Delete?" to remove), New audience, a Dataset card (people,
@@ -90,7 +95,7 @@ traits already in the audience show "Added".
   Export lives on the count card.
 - **Preview | Insight** tabs on the results card. Insight (loaded when the tab is opened):
   - A bar chart per breakdown (state, age, gender; for businesses state, industry, company
-    size): the audience's share as a bar in the accent colour, everyone's share as a dark tick.
+    size): the audience's share as a bar in the accent colour, everyone's share as a light tick.
     Age and company size keep their natural order; state and industry show the top 8, then
     "Other (n)", then Unknown. Hovering or focusing a row shows its count, both shares and
     the index (100 = same as everyone). "Table view" shows every chart as a table.

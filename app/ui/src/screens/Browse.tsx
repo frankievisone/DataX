@@ -72,7 +72,7 @@ export function CategoryBrowser({ entity, chosen, onPick }: {
       <div className="cat-body">
         {cat && (
           <div className="cat-head">
-            <h3>{prettyName(cat.domain)}</h3>
+            <h2>{prettyName(cat.domain)}</h2>
             <input type="search" placeholder={`Filter ${full(cat.traits)} traits…`} aria-label="Filter traits"
                    value={filter} onChange={(e) => setFilter(e.target.value)} />
             <select aria-label="Sort traits" value={sort} onChange={(e) => setSort(e.target.value as "size" | "label")}>

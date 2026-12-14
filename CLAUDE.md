@@ -276,7 +276,7 @@ Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
 
 1. **Run the `package` workflow** (Actions tab) and try its three app builds on a real Mac
    and Windows PC with a synthetic drive. Pin the WebView2 variables from its summary.
-2. **Owner's review of the Light restyle** (docs/ui-screens.md).
+2. **Owner's review of the Night desk restyle** (docs/ui-screens.md; clickable preview of the browser build).
 3. **Phase 3c, fetch the model** on a machine that can reach huggingface.co:
    `python packaging/fetch_model.py --out models/all-MiniLM-L6-v2`, then build with `--model`.
 4. **Phase 5, packaging:** certificates (Apple Developer ID, Windows code signing),

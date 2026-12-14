@@ -1,3 +1,4 @@
+import { Mark } from "./Mark";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
@@ -118,9 +119,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
     <div className="app">
       <aside>
         <div className="brand">
-          <span className="mark" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-          </span>
+          <span className="mark"><Mark /></span>
           <span>Audience Search</span>
         </div>
         <nav aria-label="Main">

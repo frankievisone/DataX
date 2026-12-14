@@ -92,8 +92,9 @@ The app always finds its data relative to its own location on the drive
 
 ## Shared rules (all platforms)
 
-- **Fonts are bundled.** The design uses Manrope (SIL Open Font License). Ship the `.woff2`
-  files inside `app/ui/src/assets/fonts/` with `@font-face`; never load Google Fonts at run
+- **Fonts are bundled.** The design uses Inter and Inter Tight (SIL Open Font License), from
+  `@fontsource-variable/*` packages: Vite copies their `.woff2` files into the app (never
+  inlined: the CSP allows fonts only from the app itself). Never load Google Fonts at run
   time (the offline check fails on any remote URL).
 - **Shortcuts adapt.** Show ⌘ on macOS and Ctrl on Windows/Linux (`navigator.platform` or
   Tauri's `os` plugin); bind both `Meta` and `Control`.

@@ -108,7 +108,7 @@ Still to do:
 
 - [ ] Compile and run on **Windows and macOS** (CI matrix or real machines); fix anything
       platform-specific. See docs/cross-platform.md "Testing matrix".
-- [x] Bundle the Manrope font locally (`@fontsource-variable/manrope`, imported in `main.tsx`)
+- [x] Bundle the fonts locally (Inter and Inter Tight, `@fontsource-variable/*`, imported in `main.tsx`)
 - [x] Keyboard shortcuts show ⌘ on macOS and Ctrl on Windows/Linux: ⌘/Ctrl+K search,
       +E export, +S save, +L lock
 - [x] UI finishing (session four): virtualized results table (TanStack Virtual, pages of
