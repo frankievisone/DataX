@@ -137,8 +137,9 @@ jobs:
         # (Settings > Secrets and variables > Actions > Variables):
         #   WEBVIEW2_CAB_URL     the x64 .cab link from https://developer.microsoft.com/microsoft-edge/webview2/
         #   WEBVIEW2_CAB_SHA256  its SHA-256
-        # Without them the step finds the newest x64 link on that page, uses it, and writes the
-        # URL and SHA-256 to the run summary so you can pin them.
+        # Without them the step looks for the newest x64 link (download page, Edge update feed),
+        # uses it and writes the URL and SHA-256 to the run summary so you can pin them. If it
+        # finds none, the build goes on without it (warning) and the exe uses the system WebView2.
         if: matrix.name == 'windows'
         shell: pwsh
         env:
@@ -148,9 +149,23 @@ jobs:
           $ErrorActionPreference = "Stop"
           $url = $env:WEBVIEW2_CAB_URL
           if (-not $url) {
-            $page = (Invoke-WebRequest -UseBasicParsing "https://developer.microsoft.com/en-us/microsoft-edge/webview2/").Content
-            $links = [regex]::Matches($page, 'https://[^"''\s]+FixedVersionRuntime[^"''\s]+\.x64\.cab') | ForEach-Object Value | Sort-Object -Unique
-            if (-not $links) { Write-Error "No Fixed Version x64 link found on the WebView2 page: set WEBVIEW2_CAB_URL and WEBVIEW2_CAB_SHA256."; exit 1 }
+            # The download page draws its links with JavaScript, so also look in Microsoft's Edge
+            # update feed. Either may change; the pinned variables are the reliable route.
+            $pat = 'https://[^"''\s]+FixedVersionRuntime[^"''\s]+\.x64\.cab'
+            $links = @()
+            foreach ($src in "https://developer.microsoft.com/en-us/microsoft-edge/webview2/", "https://edgeupdates.microsoft.com/api/products?view=enterprise") {
+              try { $text = (Invoke-WebRequest -UseBasicParsing $src).Content } catch { Write-Host "Could not read $src : $_"; continue }
+              $found = [regex]::Matches($text, $pat) | ForEach-Object Value
+              Write-Host "$src : $($found.Count) Fixed Version x64 links"
+              $links += $found
+            }
+            $links = $links | Sort-Object -Unique
+            if (-not $links) {
+              $msg = "No WebView2 Fixed Version link found. This exe uses the WebView2 built into Windows until WEBVIEW2_CAB_URL and WEBVIEW2_CAB_SHA256 are set (docs/evergreen.md)."
+              Write-Host "::warning::$msg"
+              "### Frozen WebView2 runtime: NOT included`n`n$msg" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+              exit 0
+            }
             $url = $links | Sort-Object { [version]([regex]::Match($_, '(\d+\.\d+\.\d+\.\d+)\.x64\.cab').Groups[1].Value) } | Select-Object -Last 1
           }
           Invoke-WebRequest -UseBasicParsing $url -OutFile webview2.cab

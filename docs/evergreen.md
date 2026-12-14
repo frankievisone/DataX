@@ -56,6 +56,12 @@ fallbacks below mean that even if one OS breaks, the data is still reachable.
       from Microsoft into `app/windows/webview2/` (about 180 MB) and writes its URL and
       SHA-256 to the run summary. **Pin them** as repository variables `WEBVIEW2_CAB_URL`
       and `WEBVIEW2_CAB_SHA256` so every later build uses the same runtime.
+      Microsoft's download page draws its links with JavaScript, so the automatic lookup
+      can find nothing (first run, December 2026). The build then goes on **without** the
+      frozen runtime and says so in the summary. To set it: on
+      developer.microsoft.com/microsoft-edge/webview2, "Fixed Version", choose x64, copy the
+      `.cab` link into `WEBVIEW2_CAB_URL`, and put its SHA-256 (`Get-FileHash`, or
+      `sha256sum`) into `WEBVIEW2_CAB_SHA256`. Then rerun `package`.
 - [ ] Test on a Windows PC with WebView2 removed (and check the drive is exFAT: on NTFS
       the runtime folder also needs read access for `ALL APPLICATION PACKAGES`).
 - [ ] Windows: confirm `dumpbin /dependents AudienceSearch.exe` lists no `VCRUNTIME*.dll`.
