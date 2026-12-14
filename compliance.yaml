@@ -58,3 +58,9 @@ withhold_sensitive_when_state_unknown: true
 suppression:
   # Remove any person or business whose email or phone matches suppression.parquet.
   enabled: true
+
+# Shown in the app under Data info, "Known limits of the data", after the age and
+# sensitive-trait lines the build writes itself. Edit to match the real delivery.
+known_limits:
+  - There is no political party or leaning field. "Conservative" matches related interest and donation traits only.
+  - Do Not Call status is not included. Check the registers before calling or texting anyone on an export.

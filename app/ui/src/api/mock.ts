@@ -167,7 +167,13 @@ export const mockApi: Api = {
     need();
     return { people: DATA.person.length, businesses: DATA.business.length, build_date: "2026-12-13", snapshot_id: "mock",
              schema_version: 1, low_memory_mode: false, opt_outs: optouts.filter((o) => o.matched).length, synthetic: true,
-             warnings: [] };
+             warnings: [],
+             known_limits: [
+               "Nobody under 18 is included.",
+               "Religion and other sensitive traits are withheld for residents of some states under state privacy laws, so their counts are lower than the trait's national size. Each such trait shows a note.",
+               "There is no political party or leaning field. \"Conservative\" matches related interest and donation traits only.",
+               "Do Not Call status is not included. Check the registers before calling or texting anyone on an export.",
+             ] };
   },
   searchTraits: async (entity, query, limit = 15, includeGeo = true) => {
     need();

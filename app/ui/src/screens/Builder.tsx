@@ -365,7 +365,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
              }} />
       {hint && !q && <span className="kbd-hint">{hint}</span>}
       {hits.length > 0 && (
-        <ul className="dropdown" role="listbox">
+        <ul className="dropdown" role="listbox" aria-label="Matching traits">
           {hits.map((h, i) => (
             <li key={h.code} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
                 onMouseDown={() => pick(h)}>

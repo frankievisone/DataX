@@ -225,7 +225,7 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
 
   return (
     <section className="panel optouts">
-      <h2>Opt-outs</h2>
+      <h1>Opt-outs</h1>
       <p className="muted">Opted-out records are removed from every count, preview and export immediately.</p>
       <form onSubmit={add} className="row wrap">
         <select aria-label="Record type" value={kind === "name" ? "person" : entity} disabled={kind === "name"}
@@ -264,7 +264,10 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
           {entries.map((e, i) => (
             <tr key={i}><td>{e.entity} {e.kind}</td><td>{e.value_masked}</td><td>{e.added_at}</td><td>{e.matched ? "Yes" : "No"}</td></tr>
           ))}
-          {entries.length === 0 && <tr><td colSpan={4} className="muted">No opt-outs yet.</td></tr>}
+          {entries.length === 0 && <tr><td colSpan={4} className="empty">
+            <strong>No opt-outs yet.</strong>
+            <span>When someone asks to be removed, add their email, phone or name above. They disappear from every count, preview and export at once, and stay removed after the drive is locked.</span>
+          </td></tr>}
         </tbody>
       </table>
       {total > entries.length && <p className="muted small">Showing {full(entries.length)} of {full(total)}.</p>}
@@ -280,7 +283,7 @@ export function ExportLog() {
   }, []);
   return (
     <section className="panel">
-      <h2>Export history</h2>
+      <h1>Export history</h1>
       <p className="muted">Every export from this drive, newest first (<code>logs/exports.log</code>). Exported files are not encrypted: delete them once used.</p>
       {error && <p className="error">{error}</p>}
       {entries === null ? <p className="muted">Loading…</p> : (
@@ -295,13 +298,23 @@ export function ExportLog() {
                 <td>{e.file}</td>
               </tr>
             ))}
-            {entries.length === 0 && <tr><td colSpan={4} className="muted">No exports yet.</td></tr>}
+            {entries.length === 0 && <tr><td colSpan={4} className="empty">
+              <strong>No exports yet.</strong>
+              <span>Each export you make from this drive is listed here: when, which audience, how many rows and the file name.</span>
+            </td></tr>}
           </tbody>
         </table>
       )}
     </section>
   );
 }
+
+// Drives built before the build wrote known_limits.
+const FALLBACK_LIMITS = [
+  "Nobody under 18 is included.",
+  "Religion and other sensitive traits are withheld for residents of some states under state privacy laws, so their counts are lower than the trait's national size. Each such trait shows a note.",
+  "Do Not Call status is not included. Check the registers before calling or texting anyone on an export.",
+];
 
 export function DataInfo({ info }: { info: Info }) {
   const rows: [string, string][] = [
@@ -316,14 +329,11 @@ export function DataInfo({ info }: { info: Info }) {
   ];
   return (
     <section className="panel">
-      <h2>Data info</h2>
+      <h1>Data info</h1>
       <table className="kv"><tbody>{rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table>
-      <h3>Known limits of the data</h3>
+      <h2 className="sub">Known limits of the data</h2>
       <ul className="limits">
-        <li>There is no political party or leaning field. "Conservative" matches related interest and donation traits only.</li>
-        <li>Religion and other sensitive traits are withheld for residents of some states under state privacy laws, so their counts are lower than the trait's national size. Each such trait shows a note.</li>
-        <li>Nobody under 18 is included.</li>
-        <li>Do Not Call status is not included. Check the registers before calling or texting anyone on an export.</li>
+        {(info.known_limits?.length ? info.known_limits : FALLBACK_LIMITS).map((l) => <li key={l}>{l}</li>)}
       </ul>
     </section>
   );

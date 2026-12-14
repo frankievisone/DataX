@@ -50,7 +50,7 @@ h1, h2, h3 { letter-spacing: -.02em; }
 .unlock button.primary { height: 44px; margin-top: 8px; }
 
 /* Shell */
-.app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; min-width: 1100px; }
+.app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; min-width: 900px; }
 aside { padding: 28px 16px 20px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow: auto; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 12px 28px; font-weight: 800; font-size: 15px; letter-spacing: -.02em; }
 .mark { width: 30px; height: 30px; border-radius: 9px; background: var(--ink); display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -76,7 +76,9 @@ aside nav button.on svg { color: var(--ink); }
   border-radius: 14px; background: #fff; box-shadow: var(--shadow-1); font-size: 12px; font-weight: 500; color: var(--muted); line-height: 1.7; text-align: left; }
 .dataset strong { color: var(--ink); font-weight: 700; }
 .dataset:hover, .dataset.on { box-shadow: 0 0 0 1px var(--accent); }
-.keys { font-size: 11px; color: var(--muted); padding: 0 12px 10px; }
+.keys { font-size: 11px; color: var(--muted); padding: 0 12px 10px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.keys span { white-space: nowrap; }
+kbd { font: inherit; font-size: 10.5px; font-weight: 600; color: var(--ink-2); background: #fff; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 4px; }
 .lock { margin: 0 4px; height: 40px; font-weight: 700; }
 main { padding: 28px 40px 40px 24px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
@@ -90,7 +92,7 @@ main { padding: 28px 40px 40px 24px; display: flex; flex-direction: column; gap:
 .tabs.small button { height: 28px; padding: 0 12px; font-size: 12px; }
 
 /* Live count */
-.hero { border-radius: 24px; background: #fff; box-shadow: var(--shadow-2); padding: 28px 32px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 28px; }
+.hero { border-radius: 24px; background: #fff; box-shadow: var(--shadow-2); padding: 28px 32px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px; }
 .hero-main { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .hero-label { font-size: 13px; font-weight: 700; color: var(--muted); }
 .hero-num { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
@@ -193,8 +195,8 @@ td { border-bottom: 1px solid var(--line-2); color: var(--ink-2); }
 
 /* Panels (opt-outs, export history, data info) and dialogs */
 .panel { background: #fff; border-radius: 20px; box-shadow: var(--shadow-1); padding: 24px 28px; }
-.panel h2 { margin-top: 0; font-size: 22px; font-weight: 800; }
-.panel h3 { font-size: 12px; font-weight: 700; color: var(--muted); margin: 20px 0 6px; }
+.panel h1, .panel h2 { margin-top: 0; font-size: 22px; font-weight: 800; }
+.panel h3, .panel h2.sub { font-size: 12px; font-weight: 700; color: var(--muted); margin: 20px 0 6px; }
 .panel table td, .panel table th { white-space: normal; padding: 8px 12px; height: auto; }
 .panel table th { position: static; }
 .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
@@ -211,7 +213,9 @@ button.danger, .link.danger { color: var(--err); }
 .modal { position: fixed; inset: 0; z-index: 20; background: rgba(20, 24, 33, .32); display: grid; place-items: center; }
 .modal .card { width: 480px; }
 .modal .card h2 { margin-top: 0; font-size: 20px; font-weight: 800; }
-.modal .card.wide { width: 640px; max-height: 92vh; overflow: auto; }
+.modal .card.wide { width: 640px; max-height: calc(100vh - 32px); overflow: auto; }
+/* The dialog's buttons stay in view however short the window is. */
+.modal .card .actions { position: sticky; bottom: -24px; background: var(--panel, #fff); padding: 12px 0 4px; margin-bottom: -4px; }
 .modal progress { width: 100%; accent-color: var(--accent); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 fieldset { border: 1px solid var(--line); border-radius: 14px; margin: 10px 0; padding: 10px 14px; }
@@ -221,3 +225,28 @@ legend { padding: 0 4px; color: var(--muted); font-weight: 700; font-size: 12px;
 .dest { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 code.path { word-break: break-all; }
 .wrap-cell { max-width: 520px; }
+
+/* Unlock: passphrase with show/hide, Caps Lock note */
+.unlock .pass { position: relative; display: flex; }
+.unlock .pass input { flex: 1; padding-right: 64px; }
+.unlock .pass button.link { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 13px; }
+.unlock .card > label[for] { margin-bottom: 0; }
+.unlock #caps { background: var(--warn-bg); color: var(--warn); font-size: 13px; padding: 6px 10px; }
+.unlock [role="status"] { font-size: 13px; margin: 4px 0 0; }
+
+/* Empty states in tables */
+td.empty { padding: 28px 12px; color: var(--muted); }
+td.empty strong { display: block; color: var(--ink-2); margin-bottom: 4px; }
+td.empty span { display: block; max-width: 560px; line-height: 1.5; }
+
+/* Smaller laptop screens */
+@media (max-width: 1280px) {
+  .app { grid-template-columns: 216px 1fr; }
+  .brand { white-space: nowrap; font-size: 14px; }
+  main { padding: 20px 20px 32px 12px; }
+  .hero { padding: 22px 24px; gap: 20px; }
+  .hero .big { font-size: 54px; }
+}
+@media (max-height: 760px) {
+  .unlock { padding: 16px 0; }
+}

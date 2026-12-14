@@ -135,7 +135,19 @@ def load_rules(path: str, build_date: dt.date):
         "notes": {k: sorted(v) for k, v in notes.items()},
         "suppression": bool(cfg.get("suppression", {}).get("enabled", True)),
         "unknown_state_withhold": bool(cfg.get("withhold_sensitive_when_state_unknown", True)),
+        "known_limits": known_limits(cfg, withheld),
     }
+
+
+def known_limits(cfg, withheld):
+    """Lines for the app's Data info page: the rules applied, then compliance.yaml known_limits."""
+    age = int(cfg.get("age", {}).get("minimum_age", 18))
+    out = [f"Nobody under {age} is included."]
+    if withheld:
+        out.append("Religion and other sensitive traits are withheld for residents of some states "
+                   "under state privacy laws, so their counts are lower than the trait's national "
+                   "size. Each such trait shows a note.")
+    return out + [str(x) for x in cfg.get("known_limits") or []]
 
 
 # ---------------------------------------------------------------- steps
@@ -709,6 +721,7 @@ def main(argv=None):
         "compliance_confirmed": rules["confirmed"], "duckdb_version": duckdb.__version__,
         "insecure_test_crypto": bool(a.insecure_test_crypto),
         "embedding_model": model,
+        "known_limits": rules["known_limits"],
     }
     con.execute("CREATE TABLE tgt.meta (key VARCHAR, value VARCHAR)")
     con.executemany("INSERT INTO tgt.meta VALUES (?, ?)", [(k, json.dumps(v)) for k, v in meta.items()])

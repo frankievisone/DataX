@@ -135,7 +135,7 @@ export function Results({ audience }: { audience: Audience }) {
       {total > MAX_SCROLL_ROWS && (
         <p className="muted small inset">Scrolling shows the first {full(MAX_SCROLL_ROWS)} rows. Export includes all {full(total)}.</p>
       )}
-      <div className="table-wrap" ref={scroller}>
+      <div className="table-wrap" ref={scroller} tabIndex={0} role="region" aria-label="Preview rows">
         <table>
           <thead>
             <tr>

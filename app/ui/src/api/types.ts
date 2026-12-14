@@ -21,6 +21,8 @@ export interface Info {
   synthetic: boolean;
   /** Problems found when the drive was opened (e.g. the opt-out list restored from its copy). */
   warnings: string[];
+  /** "Known limits of the data", written by the build from compliance.yaml. */
+  known_limits?: string[];
 }
 
 export interface TraitHit {

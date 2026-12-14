@@ -100,6 +100,8 @@ pub struct Info {
     pub synthetic: bool,
     /// Problems found when the drive was opened (e.g. a list restored from its copy).
     pub warnings: Vec<String>,
+    /// "Known limits of the data" written by the build (compliance.yaml known_limits).
+    pub known_limits: Vec<String>,
 }
 
 fn info_of(s: &Store) -> Info {
@@ -116,6 +118,11 @@ fn info_of(s: &Store) -> Info {
         opt_outs: s.active_optouts(),
         synthetic: m.get("synthetic").and_then(Value::as_bool).unwrap_or(false),
         warnings: s.warnings.clone(),
+        known_limits: m
+            .get("known_limits")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+            .unwrap_or_default(),
     }
 }
 

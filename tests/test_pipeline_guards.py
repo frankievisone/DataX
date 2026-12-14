@@ -64,3 +64,14 @@ def test_bucketed_build_matches_single_pass(raw_dir, drive, tmp_path):
                    b.con.execute(f"SELECT count(*) FROM aud.{t}").fetchall()
     finally:
         a.close(); b.close()
+
+
+def test_known_limits_come_from_compliance_yaml(store):
+    """Data info's "known limits" are written by the build from compliance.yaml, not the app."""
+    import yaml
+    from conftest import ROOT
+    cfg = yaml.safe_load(open(os.path.join(ROOT, "compliance.yaml")))
+    limits = store.info()["known_limits"]
+    assert limits[0] == f"Nobody under {cfg['age']['minimum_age']} is included."
+    assert "withheld for residents of some states" in limits[1]
+    assert limits[2:] == cfg["known_limits"]

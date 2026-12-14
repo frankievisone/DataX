@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
-import { Builder, BuilderHeader, CountCard } from "./screens/Builder";
+import { Builder, BuilderHeader, CountCard, sentence } from "./screens/Builder";
 import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog } from "./screens/Dialogs";
 import { Results } from "./screens/Results";
 import { Unlock } from "./screens/Unlock";
@@ -38,6 +38,12 @@ const NAV: { id: "build" | "optouts" | "log"; label: string }[] = [
   { id: "optouts", label: "Opt-outs" },
   { id: "log", label: "Export history" },
 ];
+
+/** A file name from the audience description: "Homeowner and Fishing enthusiast" -> short and readable. */
+function fileLabel(b: BuilderState): string {
+  const s = sentence(b.groups).replace(/^Everyone$/, "everyone").replace(/,? and /g, " and ").replace(/, /g, " ");
+  return s.length > 60 ? s.slice(0, 60).replace(/\s+\S*$/, "") : s;
+}
 
 function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
   const [view, setView] = useState<View>("build");
@@ -127,13 +133,17 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         </ul>
         <button className="new-aud" onClick={() => { setBuilder(emptyBuilder(builder.mode)); setCurrent(undefined); setView("build"); }}>New audience</button>
         <div className="spacer" />
-        <button className={`dataset ${view === "info" ? "on" : ""}`} aria-label="Data info" onClick={() => setView("info")}>
+        <button className={`dataset ${view === "info" ? "on" : ""}`} title="Data info" onClick={() => setView("info")}>
           <strong>Dataset</strong>
           <span>{full(info.people)} people</span>
           <span>{full(info.businesses)} businesses</span>
           <span>Built {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</span>
         </button>
-        <div className="keys">{modKey}K search · {modKey}E export · {modKey}L lock</div>
+        <div className="keys" aria-label="Keyboard shortcuts">
+          {[["K", "search"], ["E", "export"], ["L", "lock"]].map(([k, what]) => (
+            <span key={k}><kbd>{modKey}{k}</kbd> {what}</span>
+          ))}
+        </div>
         <button className="lock" onClick={() => api.lock()} title={`${modKey}L`}>Lock</button>
       </aside>
       <main>
@@ -156,7 +166,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         {view === "info" && <DataInfo info={info} />}
       </main>
       {exporting && count.data && (
-        <ExportDialog audience={audience} count={count.data.count} defaultLabel={current} onClose={() => setExporting(false)} />
+        <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} onClose={() => setExporting(false)} />
       )}
       {saving && (
         <SaveDialog existing={saved.map((s) => s.name)} onClose={() => setSaving(false)}

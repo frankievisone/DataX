@@ -132,7 +132,7 @@ test("opt out by name and ZIP, import a CSV, and see data info", async () => {
   expect(screen.getAllByText("(name)").length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Import a CSV…" }));
   expect(await screen.findByText(/Read 2 row\(s\)/, {}, slow)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Data info" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Dataset/ }));
   expect(await screen.findByText("Active opt-outs")).toBeInTheDocument();
   expect(screen.getByText(/Synthetic test data/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Build an audience" }));
