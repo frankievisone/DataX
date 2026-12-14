@@ -39,7 +39,7 @@ the same answers. Python also has the build pipeline and the synthetic data gene
 | 3 Query core (Python + Rust) | Done. Rust matches Python byte-for-byte on the answer key and on a 2 M-person drive |
 | 3c Plain-words search model | **Done except one download**: all-MiniLM-L6-v2 chosen and tested, **98.2 % top-5** (keywords 61.8 %), Python = Rust. Fetch it with `packaging/fetch_model.py` where huggingface.co is reachable |
 | 4 Desktop app | Done: all 18 commands, full UI **restyled to the chosen Light design** (session six), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
-| 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow (`package`) runs on GitHub and builds all three apps; the Windows build includes the frozen WebView2 runtime. Unsigned until certificates exist. `source/` (vendored deps) done and an offline rebuild proven |
+| 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow (`package`) **builds all three apps on GitHub** (Linux AppImage, universal Mac app, Windows exe, each with its command-line tool) as `.tar.gz`. The frozen WebView2 runtime is added once its download link is pinned (item 2 below); until then the exe uses the WebView2 built into Windows 10/11. Unsigned until certificates exist. `source/` (vendored deps) done and an offline rebuild proven |
 | 6 Real data | Waiting on the data engineers; done by the owner, outside Claude |
 
 The code is on GitHub at **github.com/frankievisone/audience-explorer** (branch `main`).
@@ -111,8 +111,12 @@ Each item: what to do, then how you know it's done.
    Run `python packaging/fetch_model.py --out models/all-MiniLM-L6-v2`; it stops unless
    every file matches the pinned SHA-256. *Done when* it prints "Model folder ready" and
    `bench/search_eval.py` on a drive built with `--model` shows 98.2 %.
-2. **Pin the WebView2 runtime:** the `package` run's summary prints `WEBVIEW2_CAB_URL` and
-   `WEBVIEW2_CAB_SHA256`; add them as repository variables so later builds use the same one.
+2. **Pin the WebView2 runtime** (5 minutes, needs a browser): Microsoft's page draws its
+   download links with JavaScript, so the workflow can't find them itself. On
+   developer.microsoft.com/microsoft-edge/webview2 > Fixed Version, pick x64, copy the
+   `.cab` link; download it once and get its SHA-256 (`sha256sum` / `Get-FileHash`). Add
+   both as repository variables `WEBVIEW2_CAB_URL` and `WEBVIEW2_CAB_SHA256` (Settings >
+   Secrets and variables > Actions > Variables) and rerun `package`.
 3. **Try the three app builds** from the `package` run's artifacts on a synthetic drive
    (`packaging/assemble_drive.py`), on a real Mac and Windows PC. Check nothing is left
    in the home folder / AppData after a session (Linux: `scripts/linux-session-audit.sh`).
