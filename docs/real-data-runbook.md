@@ -45,6 +45,9 @@ the data. Allow a full day the first time.
    ```
    Type the passphrase twice when asked. Do **not** pass any `--insecure-*`, `--test-*` or
    `--allow-unconfirmed-rules` flags; the pipeline refuses them for real data anyway.
+   For scale: a synthetic 10 M-person build took 89 s and 8.8 GB on a 4-core laptop-class
+   machine; expect roughly 30-60 min at 175 M (more if there are many more traits per
+   person). The delivery check took 18 s at 10 M people.
 4. **Read the build log** (`~/build/AUDIENCE/logs/build.log`): row counts per file, people
    removed for age and suppression, sensitive memberships withheld, verification `problems=0`.
    Spot-check: people count is roughly 175 million, businesses roughly 19 million.

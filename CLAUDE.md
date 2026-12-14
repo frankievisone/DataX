@@ -67,6 +67,14 @@ is on par with Python: unlock 0.6 s (Argon2 runs single-threaded in Rust), previ
 sort 1.2 M rows 1.9 s, export 758 K rows 1.8 s. First `cargo build
 --features db` compiles bundled DuckDB: about 18 minutes on 2 vCPUs, then incremental.
 
+**Scale rehearsal (session six, 4 vCPU, 15 GB RAM, low-memory mode):** synthetic 10 M people
+/ 1 M businesses / 170 M trait rows (885 MB raw). `check_delivery.py` 18 s; build 89 s, peak
+8.8 GB with `--memory-limit 10GB`, database 788 MB, verify `problems=0`. Rust core: unlock
+0.53 s, cold first count 2.0 s, warm 5-trait count <0.001 s, people-at-business 0.15 s,
+preview 0.07 s, sort wide result 6.8 s, export 3.79 M rows 12.8 s. All inside the SPEC
+targets for a 32 GB host. Straight-line to 175 M: build roughly 30-60 min, database about
+14 GB at synthetic trait density (real data has more traits per person, so more).
+
 Benchmark on the first-session machine (2 vCPU, 7 GB RAM, synthetic 1.88 M people /
 200 K businesses, low-memory mode): unlock 0.42 s; cold 5-trait count 0.37 s; warm count
 <0.01 s; people-at-business count 0.02 s; preview 100 rows 0.03 s; sort 1.2 M rows top-100
