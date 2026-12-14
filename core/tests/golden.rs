@@ -32,6 +32,12 @@ fn answer_key_matches() {
         assert_eq!(aud.describe().unwrap(), desc);
         let keys = store.resolve(&aud).unwrap();
         assert_eq!(keys.len(), a["count"].as_u64().unwrap(), "{desc}");
+        let reach = store.reach_of(aud.entity, &keys).unwrap().expect("drive has reach bitmaps");
+        assert_eq!(
+            (reach.email, reach.phone),
+            (a["reach"]["email"].as_u64().unwrap(), a["reach"]["phone"].as_u64().unwrap()),
+            "{desc} reach"
+        );
         let first: Vec<u64> = keys.iter().take(10).map(u64::from).collect();
         let want: Vec<u64> = a["first_keys"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
         assert_eq!(first, want, "{desc}");

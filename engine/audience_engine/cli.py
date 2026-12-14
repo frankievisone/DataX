@@ -87,8 +87,11 @@ def main(argv=None):
             aud = Audience(a.entity, a.expr, a.employer)
             t0 = time.time()
             if a.cmd == "count":
-                n = store.count(aud)
-                print(f"{aud.describe()}\n{n:,} ({time.time() - t0:.2f}s)")
+                keys = store.resolve(aud)
+                print(f"{aud.describe()}\n{len(keys):,} ({time.time() - t0:.2f}s)")
+                r = store.reach(aud, keys)
+                if r is not None:
+                    print(f"with email {r['email']:,} · with phone {r['phone']:,}")
             elif a.cmd == "preview":
                 rows = store.preview(aud, limit=a.limit, offset=a.offset, sort=a.sort, desc=a.desc,
                                      reveal=a.reveal)

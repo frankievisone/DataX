@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
-import { Builder } from "./screens/Builder";
+import { Builder, BuilderHeader, CountCard } from "./screens/Builder";
 import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog } from "./screens/Dialogs";
 import { Results } from "./screens/Results";
 import { Unlock } from "./screens/Unlock";
@@ -27,11 +27,16 @@ export default function App() {
 }
 
 type View = "build" | "optouts" | "log" | "info";
-const VIEWS: { id: View; label: string }[] = [
+
+const ICONS: Record<"build" | "optouts" | "log", ReactNode> = {
+  build: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M17 11v6M14 14h6" /></svg>,
+  optouts: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M6.5 6.5l11 11" /></svg>,
+  log: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></svg>,
+};
+const NAV: { id: "build" | "optouts" | "log"; label: string }[] = [
   { id: "build", label: "Build an audience" },
   { id: "optouts", label: "Opt-outs" },
-  { id: "log", label: "Export log" },
-  { id: "info", label: "Data info" },
+  { id: "log", label: "Export history" },
 ];
 
 function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
@@ -93,43 +98,50 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
   return (
     <div className="app">
       <aside>
-        <h1>Audience Search</h1>
-        {info.synthetic && <p className="badge">Synthetic data</p>}
-        <nav>
-          {VIEWS.map((v) => (
+        <div className="brand">
+          <span className="mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          </span>
+          <span>Audience Search</span>
+        </div>
+        <nav aria-label="Main">
+          {NAV.map((v) => (
             <button key={v.id} className={view === v.id ? "on" : ""} aria-current={view === v.id ? "page" : undefined}
-                    onClick={() => setView(v.id)}>{v.label}</button>
+                    onClick={() => setView(v.id)}>{ICONS[v.id]}{v.label}</button>
           ))}
         </nav>
-        <h4>Saved audiences</h4>
+        <div className="side-head">Saved audiences</div>
         <ul className="saved">
           {saved.map((s) => (
             <li key={s.name} className={current === s.name ? "on" : ""}>
-              <button className="link" onClick={() => open(s)} title={[s.expr, s.employer_expr].filter(Boolean).join(" | ") || "Everyone"}>{s.name}</button>
+              <button className="saved-name" onClick={() => open(s)} title={[s.expr, s.employer_expr].filter(Boolean).join(" | ") || "Everyone"}>{s.name}</button>
               {confirmDel === s.name ? (
                 <button className="link danger" onClick={() => { setConfirmDel(null); api.savedDelete(s.name).then(loadSaved); }}>Delete?</button>
               ) : (
-                <button className="link muted" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDel(s.name)}
->×</button>
+                <button className="del" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDel(s.name)}>×</button>
               )}
             </li>
           ))}
-          {saved.length === 0 && <li className="muted">None yet</li>}
+          {saved.length === 0 && <li className="none">None yet. Save an audience to reopen it here.</li>}
         </ul>
-        <button onClick={() => setSaving(true)} title={`${modKey}S`}>Save this audience</button>
-        <button className="link" onClick={() => { setBuilder(emptyBuilder(builder.mode)); setCurrent(undefined); setView("build"); }}>New audience</button>
-        <div className="info muted">
-          <div>{full(info.people)} people · {full(info.businesses)} businesses</div>
-          <div>Built {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</div>
-          <div className="small">{modKey}K search · {modKey}E export · {modKey}L lock</div>
-        </div>
-        <button onClick={() => api.lock()} title={`${modKey}L`}>Lock</button>
+        <button className="new-aud" onClick={() => { setBuilder(emptyBuilder(builder.mode)); setCurrent(undefined); setView("build"); }}>New audience</button>
+        <div className="spacer" />
+        <button className={`dataset ${view === "info" ? "on" : ""}`} aria-label="Data info" onClick={() => setView("info")}>
+          <strong>Dataset</strong>
+          <span>{full(info.people)} people</span>
+          <span>{full(info.businesses)} businesses</span>
+          <span>Built {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</span>
+        </button>
+        <div className="keys">{modKey}K search · {modKey}E export · {modKey}L lock</div>
+        <button className="lock" onClick={() => api.lock()} title={`${modKey}L`}>Lock</button>
       </aside>
       <main>
         {view === "build" && (
           <>
-            <Builder state={builder} setState={(b) => setBuilder(b)} count={count} />
-            {countOk && <Results audience={audience} onExport={() => setExporting(true)} exportHint={`${modKey}E`} />}
+            <BuilderHeader state={builder} setState={setBuilder} synthetic={info.synthetic} />
+            <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
+            <Builder state={builder} setState={(b) => setBuilder(b)} />
+            {countOk && <Results audience={audience} />}
           </>
         )}
         {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}

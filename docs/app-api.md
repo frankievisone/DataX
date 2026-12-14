@@ -53,7 +53,7 @@ type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TR
 | `info` | none | `Info` | `{ people, businesses, build_date, snapshot_id, schema_version, low_memory_mode, opt_outs, synthetic }` |
 | `search_traits` | `{ entity, query, limit?: 15, include_geo?: true }` | `TraitHit[]` | Suggestions only; nothing is added automatically |
 | `list_places` | `{ entity, level: "state"\|"county"\|"zip5"\|"dma"\|"cbsa", parent?: string }` | `TraitHit[]` | Feeds the geography picker; `parent` = state code to list its counties/ZIPs |
-| `count` | `{ audience }` | `{ count: number, ms: number, description: string }` | Debounce 250 ms in the UI; cancel stale calls |
+| `count` | `{ audience }` | `{ count: number, ms: number, description: string, reach: { email: number, phone: number } \| null }` | Debounce 250 ms in the UI; cancel stale calls. `reach`: how many of the count have at least one email / phone (opt-outs removed); `null` on drives built before session six |
 | `preview` | `{ audience, limit: 100, offset: 0, sort?: column, desc?: bool, reveal?: false }` | `{ columns: string[], rows: object[], total: number, ms: number }` | Rows are masked unless `reveal` |
 | `export` | `{ audience, label, columns?: string[], max_identifiers?: 3, path?: string }` | `{ rows, path, seconds }` | Emits `export_progress` events `{ done, total }`; default path `exports/<label>-<date>.csv`. `columns`: base column names plus `emails`, `phones` and (people) `employer`, in that output order; omitted = every column. `path` may be a file ending in `.csv` or a folder (the default file name is used inside it) |
 | `optout_add` | `{ entity, kind: "email"\|"phone", value }` | `{ matched: number }` | Takes effect for every later call immediately |

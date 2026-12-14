@@ -280,7 +280,7 @@ export function ExportLog() {
   }, []);
   return (
     <section className="panel">
-      <h2>Export log</h2>
+      <h2>Export history</h2>
       <p className="muted">Every export from this drive, newest first (<code>logs/exports.log</code>). Exported files are not encrypted: delete them once used.</p>
       {error && <p className="error">{error}</p>}
       {entries === null ? <p className="muted">Loading…</p> : (

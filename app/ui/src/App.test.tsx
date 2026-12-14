@@ -14,7 +14,7 @@ async function unlock() {
   expect((screen.getByLabelText("Passphrase") as HTMLInputElement).value).toBe(""); // cleared
   fireEvent.change(screen.getByLabelText("Passphrase"), { target: { value: "demo" } });
   fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
-  await screen.findByText("Build an audience", {}, slow);
+  await screen.findByRole("heading", { name: "Build an audience" }, slow);
 }
 
 function bigNumber() {
@@ -58,7 +58,7 @@ test("location picker adds places to a location group", async () => {
   const ohio = await within(picker).findByRole("button", { name: /^State: OH/ }, slow);
   fireEvent.click(ohio);
   await waitFor(() => expect(bigNumber()).toBeLessThan(4000), slow);
-  expect(screen.getByText("In any of these places")).toBeInTheDocument();
+  expect(screen.getByText("Located in")).toBeInTheDocument();
   expect(within(picker).getByRole("button", { name: /^State: OH/ })).toBeDisabled(); // already chosen
   // Drill into a state: its counties are listed.
   fireEvent.click(within(picker).getByRole("button", { name: "Places in State: TX" }));
@@ -72,7 +72,7 @@ test("save, reopen as groups with labels, and the advanced editor round-trips", 
   fireEvent.mouseDown(await screen.findByRole("option", { name: /Homeowner/ }, slow));
   await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
 
-  fireEvent.click(screen.getByRole("button", { name: "Save this audience" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   const dialog = await screen.findByRole("dialog", { name: "Save audience" });
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Owners" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -90,18 +90,18 @@ test("save, reopen as groups with labels, and the advanced editor round-trips", 
   expect(await screen.findByText("The expression ends too early")).toBeInTheDocument();
   fireEvent.change(raw, { target: { value: "household.is_home_owner=true OR (geo.state=OH AND geo.state=TX)" } });
   fireEvent.click(screen.getByLabelText(/Advanced/));
-  expect(await screen.findByText(/can't be shown as groups/)).toBeInTheDocument();
+  expect(await screen.findByText(/can't be shown as rules/)).toBeInTheDocument();
   fireEvent.change(raw, { target: { value: "geo.state=OH AND NOT household.is_home_owner=true" } });
   fireEvent.click(screen.getByLabelText(/Advanced/));
   expect(await screen.findByText("Homeowner", { selector: ".chip" }, slow)).toBeInTheDocument();
-  expect(screen.getByText("Exclude anyone with any of")).toBeInTheDocument();
+  expect(screen.getByText("But not")).toBeInTheDocument();
 });
 
 test("export with chosen columns, then see it in the export log", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
   await screen.findByRole("table", {}, slow);
-  fireEvent.click(await screen.findByRole("button", { name: "Export…" }, slow));
+  fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
   const dialog = await screen.findByRole("dialog", { name: "Export" });
   fireEvent.change(within(dialog).getByLabelText("File label"), { target: { value: "Everyone test" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "None" }));
@@ -112,7 +112,7 @@ test("export with chosen columns, then see it in the export log", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: /Export 4,000 rows/ }));
   expect(await within(dialog).findByText(/This CSV is not encrypted/, {}, { timeout: 6000 })).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
-  fireEvent.click(screen.getByRole("button", { name: "Export log" }));
+  fireEvent.click(screen.getByRole("button", { name: "Export history" }));
   expect(await screen.findByText("Everyone-test-2026-12-13.csv", {}, slow)).toBeInTheDocument();
   expect(screen.getByText("4,000")).toBeInTheDocument();
 }, 15000);
@@ -170,3 +170,36 @@ test("Ctrl+E opens the export dialog and Enter in the file label exports", async
   fireEvent.keyDown(label, { key: "Enter" });
   expect(await within(dialog).findByText(/This CSV is not encrypted/, {}, { timeout: 6000 })).toBeInTheDocument();
 }, 15000);
+
+test("rules: the search adds AND rows, + Or adds to a row, exclusions, and reach tiles", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow);
+  const everyone = bigNumber();
+  const hero = screen.getByRole("region", { name: "Live count" });
+  await waitFor(() => expect(within(hero).getByText("With email").nextSibling!.textContent).toMatch(/^\d[\d,]*$/), slow);
+
+  const box = screen.getByPlaceholderText(/Describe who you're looking for/);
+  fireEvent.change(box, { target: { value: "homeowner" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: /Homeowner/ }, slow));
+  await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
+  await waitFor(() => expect(bigNumber()).toBeLessThan(everyone), slow);
+  const owners = bigNumber();
+
+  // "+ Or" widens the same row.
+  fireEvent.click(screen.getByRole("button", { name: "+ Or" }));
+  fireEvent.change(screen.getByLabelText("Search traits for this rule"), { target: { value: "renter" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: /Renter/ }, slow));
+  await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner or Renter"), slow);
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(owners), slow);
+  expect(screen.getByText("or")).toBeInTheDocument();
+
+  // "+ Leave some out" adds a "But not" row.
+  fireEvent.click(screen.getByRole("button", { name: "+ Leave some out" }));
+  expect(screen.getByText("But not")).toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText("Who to leave out…"), { target: { value: "renter" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: /Renter/ }, slow));
+  await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toMatch(/, excluding Renter$/), slow);
+  await waitFor(() => expect(bigNumber()).toBe(owners), slow); // (owners OR renters) AND NOT renters = owners
+  const reach = within(hero).getByText("With email").nextSibling!.textContent!.replace(/,/g, "");
+  expect(Number(reach)).toBeLessThanOrEqual(owners);
+}, 20000);

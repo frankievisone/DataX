@@ -298,6 +298,25 @@ class AudienceStore:
     def count(self, aud: Audience) -> int:
         return len(self.resolve(aud))
 
+    def reach_bitmap(self, entity: str, kind: str) -> Optional[BitMap]:
+        """Everyone of `entity` with at least one contact of `kind` ("email" or "phone").
+        None on drives built before these bitmaps existed."""
+        if not hasattr(self, "_reach"):
+            has = one(self.con, """SELECT count(*) FROM duckdb_tables()
+                WHERE database_name = 'aud' AND table_name = 'reach_bitmaps'""")[0]
+            rows = self.con.execute("SELECT entity, kind, bitmap FROM aud.reach_bitmaps").fetchall() if has else []
+            self._reach = {(e, k): BitMap.deserialize(b) for e, k, b in rows}
+        return self._reach.get((entity, kind))
+
+    def reach(self, aud: Audience, keys: Optional[BitMap] = None) -> Optional[dict]:
+        """How many of the audience have an email and how many a phone (opt-outs already
+        removed, as in the count). None on older drives. Pass `keys` to reuse a resolve."""
+        email, phone = self.reach_bitmap(aud.entity, "email"), self.reach_bitmap(aud.entity, "phone")
+        if email is None or phone is None:
+            return None
+        keys = self.resolve(aud) if keys is None else keys
+        return {"email": keys.intersection_cardinality(email), "phone": keys.intersection_cardinality(phone)}
+
     # ------------------------------------------------------------ rows
     def _rows_sql(self, aud: Audience, columns, k: int, sort: Optional[str], desc: bool,
                   limit: Optional[int], offset: int) -> str:

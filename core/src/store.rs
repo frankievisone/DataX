@@ -208,6 +208,16 @@ pub struct Store {
     /// The drive's embedding model (data/models/), loaded on the first search that needs it.
     /// None inside: no model, no trait vectors, or the model failed to load (keyword search).
     embedder: std::sync::OnceLock<Option<crate::embed::Embedder>>,
+    /// "With email" / "with phone" bitmaps per entity (aud.reach_bitmaps), loaded on first use.
+    /// Empty on drives built before they existed.
+    reach: Option<HashMap<(Entity, String), RoaringBitmap>>,
+}
+
+/// How many of an audience have at least one email, and at least one phone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reach {
+    pub email: u64,
+    pub phone: u64,
 }
 
 fn sql_str(s: &str) -> String {
@@ -262,6 +272,7 @@ impl Store {
             counts,
             traits: HashMap::new(),
             embedder: std::sync::OnceLock::new(),
+            reach: None,
             cache: BitmapCache::new((ram as f64 * if low { 0.05 } else { 0.25 }) as usize),
             optout_key: keys.optout_key,
             optouts: Vec::new(),
@@ -451,6 +462,45 @@ impl Store {
 
     pub fn count(&mut self, aud: &Audience) -> Result<u64> {
         Ok(self.resolve(aud)?.len())
+    }
+
+    fn reach_bitmaps(&mut self) -> Result<&HashMap<(Entity, String), RoaringBitmap>> {
+        if self.reach.is_none() {
+            let has: i64 = self.con.query_row(
+                "SELECT count(*) FROM duckdb_tables() WHERE database_name = 'aud' AND table_name = 'reach_bitmaps'",
+                [],
+                |r| r.get(0),
+            )?;
+            let mut map = HashMap::new();
+            if has > 0 {
+                let mut stmt = self.con.prepare("SELECT entity, kind, bitmap FROM aud.reach_bitmaps")?;
+                let rows: Vec<(String, String, Vec<u8>)> = stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                    .collect::<std::result::Result<_, _>>()?;
+                for (e, kind, blob) in rows {
+                    map.insert((Entity::parse(&e)?, kind), RoaringBitmap::deserialize_from(&blob[..])?);
+                }
+            }
+            self.reach = Some(map);
+        }
+        Ok(self.reach.as_ref().unwrap())
+    }
+
+    /// How many of `keys` (an audience already resolved, so opt-outs are removed) have an
+    /// email and a phone. None on drives built before the reach bitmaps existed.
+    pub fn reach_of(&mut self, e: Entity, keys: &RoaringBitmap) -> Result<Option<Reach>> {
+        let map = self.reach_bitmaps()?;
+        Ok(match (map.get(&(e, "email".to_string())), map.get(&(e, "phone".to_string()))) {
+            (Some(em), Some(ph)) => Some(Reach { email: keys.intersection_len(em), phone: keys.intersection_len(ph) }),
+            _ => None,
+        })
+    }
+
+    /// Count plus reach in one resolve, for the live count in the app.
+    pub fn count_with_reach(&mut self, aud: &Audience) -> Result<(u64, Option<Reach>)> {
+        let keys = self.resolve(aud)?;
+        let reach = self.reach_of(aud.entity, &keys)?;
+        Ok((keys.len(), reach))
     }
 
     /// Same SQL as Python's `_rows_sql` (default columns, contacts as email_1.., phone_1..).

@@ -66,7 +66,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let t0 = Instant::now();
     match cmd.as_str() {
         "info" => println!("{}", serde_json::to_string_pretty(&store.meta)?),
-        "count" => println!("{}\n{} ({:.3}s)", aud.describe()?, store.count(&aud)?, t0.elapsed().as_secs_f64()),
+        "count" => {
+            let (n, reach) = store.count_with_reach(&aud)?;
+            println!("{}\n{} ({:.3}s)", aud.describe()?, n, t0.elapsed().as_secs_f64());
+            if let Some(r) = reach {
+                println!("with email {} · with phone {}", r.email, r.phone);
+            }
+        }
         "preview" => {
             let limit = opts.get("limit").map(|v| v.parse()).transpose()?.unwrap_or(20);
             let offset = opts.get("offset").map(|v| v.parse()).transpose()?.unwrap_or(0);

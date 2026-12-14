@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type CountResult, type Entity, type PlaceLevel, type TraitHit } from "../api";
-import { compileGroups, describeGroups, type Group } from "../lib/builder";
+import { api, type CountResult, type Entity, type Info, type PlaceLevel, type TraitHit } from "../api";
+import { compileGroups, type Group } from "../lib/builder";
 import { parse } from "../lib/expr";
 import { compact, full } from "../lib/format";
 import { groupsFor, modKey, newGroup, toAudience, useDebounced, withLabels, type BuilderState, type Mode } from "../state";
@@ -11,11 +11,104 @@ const MODES: { id: Mode; label: string }[] = [
   { id: "people_at_business", label: "People at businesses" },
 ];
 
-export function Builder({ state, setState, count }: {
+/** Page header for the builder: title, synthetic badge, and who we're searching for. */
+export function BuilderHeader({ state, setState, synthetic }: { state: BuilderState; setState: (s: BuilderState) => void; synthetic: boolean }) {
+  return (
+    <header className="page-head">
+      <h1>Build an audience</h1>
+      {synthetic && <span className="pill">Synthetic data</span>}
+      <span className="spacer" />
+      <div className="tabs" role="tablist" aria-label="Search for">
+        {MODES.map((m) => (
+          <button key={m.id} role="tab" aria-selected={state.mode === m.id} className={state.mode === m.id ? "on" : ""}
+                  onClick={() => state.mode !== m.id && setState({ ...state, mode: m.id, groups: [newGroup()], employerGroups: [newGroup()],
+                                                                   rawExpr: "", rawEmployerExpr: "" })}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+    </header>
+  );
+}
+
+/** The rows as a plain sentence: OR inside a row, "and" between rows, "excluding" for exclusions. */
+export function sentence(groups: Group[]): string {
+  const row = (g: Group) => [...new Map(g.traits.map((t) => [t.code, t.label])).values()].join(" or ");
+  const inc = groups.filter((g) => !g.exclude && g.traits.length).map((g) => (g.location ? `in ${row(g)}` : row(g)));
+  const exc = groups.filter((g) => g.exclude && g.traits.length).map(row);
+  const head = inc.length ? inc.join(", and ") : "Everyone";
+  return exc.length ? `${head}, excluding ${exc.join(" and ")}` : head;
+}
+
+function percent(n: number, of: number): string {
+  if (!of) return "";
+  const p = (100 * n) / of;
+  if (p === 0 || p === 100) return `${p}%`;
+  if (p < 0.01) return "under 0.01%";
+  return `${p < 1 ? p.toFixed(2) : p < 10 ? p.toFixed(1) : Math.round(p)}%`;
+}
+
+/** The live count: how many match, how many can be reached, and the two main actions. */
+export function CountCard({ state, count, info, onSave, onExport }: {
   state: BuilderState;
-  setState: (s: BuilderState) => void;
   count: { data?: CountResult; error?: Error; loading: boolean };
+  info: Info;
+  onSave: () => void;
+  onExport: () => void;
 }) {
+  const business = state.mode === "business";
+  const pab = state.mode === "people_at_business";
+  const noun = business ? "businesses" : "people";
+  const all = business ? info.businesses : info.people;
+  const ok = !!count.data && !count.error;
+  const description = !count.data
+    ? ""
+    : state.advanced
+      ? count.data.description
+      : pab
+        ? `${sentence(state.groups)}, working at: ${sentence(state.employerGroups).replace(/^Everyone$/, "any business")}`
+        : sentence(state.groups);
+  const reach = count.data?.reach;
+  return (
+    <section className="hero count" aria-label="Live count" aria-live="polite">
+      <div className="hero-main">
+        <div className="hero-label">Matching {noun}</div>
+        <div className="hero-num">
+          <span className={`big ${count.error ? "stale" : ""}`}>{count.data ? full(count.data.count) : "…"}</span>
+          <span className="hero-meta">
+            {count.loading
+              ? "counting…"
+              : ok
+                ? [percent(count.data!.count, all) && `${percent(count.data!.count, all)} of all ${noun}`, `${count.data!.ms} ms`].filter(Boolean).join(" · ")
+                : ""}
+          </span>
+        </div>
+        {count.error && <p className="error">{count.error.message}{count.data ? " (showing the last valid count)" : ""}</p>}
+        {count.data && <p className="description" title={count.data.description}>{description}</p>}
+        {ok && count.data!.count > 0 && count.data!.count < 200 && (
+          <p className="hint">
+            Small audience. Try a wider location, put similar traits in the same row (any of), or add a
+            decision-maker trait such as job level.
+          </p>
+        )}
+      </div>
+      <div className="hero-side">
+        {reach && (
+          <div className="reach">
+            <div className="tile email"><div>With email</div><strong>{ok ? full(reach.email) : "…"}</strong></div>
+            <div className="tile phone"><div>With phone</div><strong>{ok ? full(reach.phone) : "…"}</strong></div>
+          </div>
+        )}
+        <div className="hero-actions">
+          <button className="ghost" onClick={onSave} title={`${modKey}S`}>Save</button>
+          <button className="primary" disabled={!ok || count.data!.count === 0} onClick={onExport} title={`${modKey}E`}>Export audience</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function Builder({ state, setState }: { state: BuilderState; setState: (s: BuilderState) => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const set = (patch: Partial<BuilderState>) => setState({ ...state, ...patch });
   const mainEntity: Entity = state.mode === "business" ? "business" : "person";
@@ -31,7 +124,7 @@ export function Builder({ state, setState, count }: {
     const groups = groupsFor(state.rawExpr.trim() || null);
     const employerGroups = pab ? groupsFor(state.rawEmployerExpr.trim() || null) : [newGroup()];
     if (!groups || !employerGroups) {
-      setProblem("This expression can't be shown as groups (it nests AND inside OR, or similar). Keep editing it here, or clear it to start over.");
+      setProblem("This expression can't be shown as rules (it nests AND inside OR, or similar). Keep editing it here, or clear it to start over.");
       return;
     }
     setState({
@@ -42,72 +135,49 @@ export function Builder({ state, setState, count }: {
     });
   };
 
-  const description = !count.data
-    ? ""
-    : state.advanced
-      ? count.data.description
-      : pab
-        ? `${describeGroups(state.groups)}, working at a business with ${describeGroups(state.employerGroups)}`
-        : describeGroups(state.groups);
+  const advanced = (
+    <div className="card-foot">
+      <label className="advanced-toggle">
+        <input type="checkbox" checked={state.advanced} onChange={(e) => toggleAdvanced(e.target.checked)} />
+        Advanced: edit the expression
+      </label>
+      {problem && <p className="error">{problem}</p>}
+    </div>
+  );
 
-  return (
-    <section className="builder">
-      <div className="modes" role="tablist">
-        {MODES.map((m) => (
-          <button key={m.id} role="tab" aria-selected={state.mode === m.id} className={state.mode === m.id ? "on" : ""}
-                  onClick={() => state.mode !== m.id && setState({ ...state, mode: m.id, groups: [newGroup()], employerGroups: [newGroup()],
-                                                                   rawExpr: "", rawEmployerExpr: "" })}>
-            {m.label}
-          </button>
-        ))}
-      </div>
-
-      {!state.advanced ? (
-        <>
+  if (state.advanced) {
+    return (
+      <section className="rules-card" aria-label="Audience">
+        <div className="raw-area">
           {pab && (
-            <>
-              <h3>The business</h3>
-              <Groups entity="business" groups={state.employerGroups} onChange={(g) => set({ employerGroups: g })} />
-              <h3>The person</h3>
-            </>
-          )}
-          <Groups entity={mainEntity} groups={state.groups} onChange={(g) => set({ groups: g })} first />
-        </>
-      ) : (
-        <>
-          {pab && (
-            <RawEditor label="The business (employer traits)" value={state.rawEmployerExpr}
-                       onChange={(v) => set({ rawEmployerExpr: v })} />
+            <RawEditor label="The business (employer traits)" value={state.rawEmployerExpr} onChange={(v) => set({ rawEmployerExpr: v })} />
           )}
           <RawEditor label={pab ? "The person" : "Expression"} value={state.rawExpr} onChange={(v) => set({ rawExpr: v })} />
           <p className="muted small">
             Traits by code, combined with AND, OR, NOT and brackets. Quote codes with spaces:{" "}
             <code>"intent.Home&gt;Solar Energy"</code>. Empty means everyone.
           </p>
-        </>
+        </div>
+        {advanced}
+      </section>
+    );
+  }
+  return (
+    <>
+      {pab && (
+        <section className="rules-card" aria-label="The business">
+          <div className="card-title">The business they work at</div>
+          <Rules entity="business" groups={state.employerGroups} onChange={(g) => set({ employerGroups: g })}
+                 placeholder="Describe the business, e.g. software companies using Salesforce" />
+        </section>
       )}
-
-      <label className="advanced-toggle">
-        <input type="checkbox" checked={state.advanced} onChange={(e) => toggleAdvanced(e.target.checked)} />
-        Advanced: edit the expression
-      </label>
-      {problem && <p className="error">{problem}</p>}
-
-      <div className="count" aria-live="polite">
-        <span className={`big ${count.error ? "stale" : ""}`}>{count.data ? full(count.data.count) : "…"}</span>
-        <span className="muted">
-          {count.loading ? " counting…" : count.data && !count.error ? ` in ${count.data.ms} ms` : ""}
-        </span>
-        {count.error && <p className="error">{count.error.message}{count.data ? " (showing the last valid count)" : ""}</p>}
-        {count.data && <p className="description" title={count.data.description}>{description}</p>}
-        {count.data && !count.error && count.data.count > 0 && count.data.count < 200 && (
-          <p className="hint">
-            Small audience. Try a wider location, put similar traits in the same group (any of), or add a
-            decision-maker trait such as job level.
-          </p>
-        )}
-      </div>
-    </section>
+      <section className="rules-card" aria-label={pab ? "The person" : "Audience"}>
+        {pab && <div className="card-title">The person</div>}
+        <Rules entity={mainEntity} groups={state.groups} onChange={(g) => set({ groups: g })} searchId="trait-search"
+               placeholder={mainEntity === "person" ? "Describe who you're looking for, e.g. new movers in Texas" : "Describe the business, e.g. software companies in Ohio"} />
+        {advanced}
+      </section>
+    </>
   );
 }
 
@@ -129,62 +199,138 @@ function RawEditor({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-function Groups({ entity, groups, onChange, first }: { entity: Entity; groups: Group[]; onChange: (g: Group[]) => void; first?: boolean }) {
+const isPlace = (t: TraitHit) => t.domain === "geo" || t.code.startsWith("geo.");
+
+/** A row's heading: AND between rows, OR between the chips inside a row, NOT for exclusions. */
+function rowLabel(g: Group, firstInclude: boolean): string {
+  if (g.exclude) return "But not";
+  if (g.location) return "Located in";
+  return firstInclude ? "Must be" : "And any of";
+}
+
+function Rules({ entity, groups, onChange, searchId, placeholder }: {
+  entity: Entity;
+  groups: Group[];
+  onChange: (g: Group[]) => void;
+  searchId?: string;
+  placeholder: string;
+}) {
   const [picking, setPicking] = useState(false);
+  const [orOpen, setOrOpen] = useState<string | null>(null);
   const update = (id: string, patch: Partial<Group>) => onChange(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)));
-  const addTrait = (g: Group, t: TraitHit) =>
+  const addTo = (g: Group, t: TraitHit) =>
     !g.traits.some((x) => x.code === t.code) && update(g.id, { traits: [...g.traits, { code: t.code, label: t.label }] });
+  const chip = (t: TraitHit) => ({ code: t.code, label: t.label });
+  const used = new Set(groups.flatMap((g) => g.traits.map((t) => t.code)));
+  // Drop rows left empty (except one, so there is always somewhere to add).
+  const tidy = (gs: Group[]) => {
+    const kept = gs.filter((g) => g.traits.length);
+    return kept.length ? kept : [newGroup()];
+  };
+
+  /** The big search adds a new rule: places to the location row, anything else as a new AND row. */
+  const addRule = (t: TraitHit) => {
+    if (used.has(t.code)) return;
+    if (isPlace(t)) {
+      const loc = groups.find((g) => g.location && !g.exclude);
+      if (loc) return addTo(loc, t);
+      return onChange(tidy([...groups, { ...newGroup(false, true), traits: [chip(t)] }]));
+    }
+    const empty = groups.find((g) => !g.exclude && !g.location && !g.traits.length);
+    if (empty) return addTo(empty, t);
+    onChange([...groups, { ...newGroup(), traits: [chip(t)] }]);
+  };
   const addPlace = (t: TraitHit) => {
     const loc = groups.find((g) => g.location && !g.exclude);
-    if (loc) return addTrait(loc, t);
-    const g = { ...newGroup(false, true), traits: [{ code: t.code, label: t.label }] };
-    // Replace a single empty group rather than leaving it dangling.
-    const rest = groups.filter((x) => x.traits.length || x.location || groups.length > 1);
-    onChange([...rest, g]);
+    if (loc) return addTo(loc, t);
+    onChange(tidy([...groups, { ...newGroup(false, true), traits: [chip(t)] }]));
   };
+  const remove = (id: string) => onChange(tidy(groups.filter((x) => x.id !== id)));
+  const removeChip = (g: Group, code: string) => {
+    const traits = g.traits.filter((x) => x.code !== code);
+    onChange(traits.length || g.id === orOpen ? groups.map((x) => (x.id === g.id ? { ...x, traits } : x)) : tidy(groups.map((x) => (x.id === g.id ? { ...x, traits } : x))));
+  };
+  const addEmpty = (exclude: boolean) => {
+    const g = newGroup(exclude);
+    onChange([...groups.filter((x) => x.traits.length || x.exclude || x.location), g]);
+    setOrOpen(g.id);
+  };
+
+  // Rows to draw: every group with traits, plus an empty one the user is filling in.
+  const shown = groups.filter((g) => g.traits.length || g.id === orOpen || (g.exclude && !g.traits.length));
   let firstInclude = true;
   return (
-    <div className="groups">
-      {groups.map((g) => {
-        const head = g.exclude
-          ? "Exclude anyone with any of"
-          : g.location
-            ? (firstInclude ? "In any of these places" : "And in any of these places")
-            : (firstInclude ? "Must have any of" : "And any of");
-        if (!g.exclude) firstInclude = false;
+    <div className="rules">
+      <div className="search-row">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={placeholder} big
+                     hint={searchId ? `${modKey}K to search` : undefined} />
+      </div>
+      {shown.map((g) => {
+        const label = rowLabel(g, firstInclude);
+        if (!g.exclude && !g.location) firstInclude = false;
+        const kind = g.exclude ? "exclude" : g.location ? "location" : label === "Must be" ? "must" : "and";
+        const searching = orOpen === g.id || !g.traits.length;
         return (
-          <div key={g.id} className={`group ${g.exclude ? "exclude" : ""} ${g.location ? "location" : ""}`}>
-            <div className="group-head">
-              <span>{head}</span>
-              <span className="spacer" />
-              <label><input type="checkbox" checked={!!g.exclude} onChange={(e) => update(g.id, { exclude: e.target.checked })} /> Exclude</label>
-              {groups.length > 1 && <button className="link" onClick={() => onChange(groups.filter((x) => x.id !== g.id))}>Remove</button>}
+          <div key={g.id} className={`rule ${kind}`}>
+            <span className="rule-label">{label}</span>
+            <div className="rule-body">
+              <div className="chips">
+                {g.traits.map((t, i) => (
+                  <span key={t.code} className="chip-wrap">
+                    {i > 0 && <span className="or">or</span>}
+                    <span className="chip" title={t.code}>
+                      {t.label}
+                      <button aria-label={`Remove ${t.label}`} onClick={() => removeChip(g, t.code)}>×</button>
+                    </span>
+                  </span>
+                ))}
+                {!searching && !g.location && (
+                  <button className="add-or" onClick={() => setOrOpen(g.id)}>+ Or</button>
+                )}
+                {g.location && (
+                  <button className="add-or" onClick={() => setPicking(true)} aria-expanded={picking}>+ Place</button>
+                )}
+              </div>
+              {searching && !g.location && (
+                <TraitSearch entity={entity} autoFocus={orOpen === g.id} onPick={(t) => { addTo(g, t); setOrOpen(null); }}
+                             onDone={() => setOrOpen(null)}
+                             placeholder={g.exclude ? "Who to leave out…" : g.traits.length ? "Or…" : "Search traits for this rule…"} />
+              )}
             </div>
-            <div className="chips">
-              {g.traits.map((t) => (
-                <span key={t.code} className="chip" title={t.code}>
-                  {t.label}
-                  <button aria-label={`Remove ${t.label}`} onClick={() => update(g.id, { traits: g.traits.filter((x) => x.code !== t.code) })}>×</button>
-                </span>
-              ))}
+            <div className="rule-actions">
+              {!g.location && (
+                <button className="quiet" onClick={() => update(g.id, { exclude: !g.exclude })}>{g.exclude ? "Include" : "Exclude"}</button>
+              )}
+              {(groups.length > 1 || g.traits.length > 0) && (
+                <button className="quiet" aria-label={`Remove rule: ${label}`} onClick={() => remove(g.id)}>Remove</button>
+              )}
             </div>
-            <TraitSearch entity={entity} id={first && g === groups[0] ? "trait-search" : undefined} onPick={(t) => addTrait(g, t)}
-                         placeholder={g.location ? "Type a place: state, county, ZIP…" : undefined} />
           </div>
         );
       })}
-      <div className="row">
-        <button className="link" onClick={() => onChange([...groups, newGroup()])}>+ Add a group</button>
-        <button className="link" onClick={() => setPicking(!picking)} aria-expanded={picking}>
+      <div className="rules-foot">
+        <button className="link strong" onClick={() => addEmpty(false)}>+ Add a rule</button>
+        <button className="link strong" onClick={() => addEmpty(true)}>+ Leave some out</button>
+        <button className="link strong" onClick={() => setPicking(!picking)} aria-expanded={picking}>
           {picking ? "Close the location picker" : "+ Add a location"}
         </button>
       </div>
-      {picking && <LocationPicker entity={entity} chosen={new Set(groups.flatMap((g) => g.traits.map((t) => t.code)))} onPick={addPlace} />}
+      {picking && <LocationPicker entity={entity} chosen={used} onPick={addPlace} />}
     </div>
   );
 }
 
-function TraitSearch({ entity, onPick, id, placeholder: ph }: { entity: Entity; onPick: (t: TraitHit) => void; id?: string; placeholder?: string }) {
+function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone }: {
+  entity: Entity;
+  onPick: (t: TraitHit) => void;
+  id?: string;
+  placeholder: string;
+  big?: boolean;
+  hint?: string;
+  autoFocus?: boolean;
+  onDone?: () => void;
+}) {
   const [q, setQ] = useState("");
   const dq = useDebounced(q, 200);
   const [hits, setHits] = useState<TraitHit[]>([]);
@@ -205,26 +351,26 @@ function TraitSearch({ entity, onPick, id, placeholder: ph }: { entity: Entity; 
     setQ("");
     setHits([]);
   };
-  const placeholder = ph ?? (entity === "person" ? "Describe who you're looking for…" : "Describe the business…");
   return (
-    <div className="search">
-      <input id={id} placeholder={id ? `${placeholder}  (${modKey}K)` : placeholder} value={q}
-             aria-label={entity === "person" ? "Search person traits" : "Search business traits"}
+    <div className={`search ${big ? "big" : ""}`}>
+      <input id={id} placeholder={placeholder} value={q} autoFocus={autoFocus}
+             aria-label={big ? (entity === "person" ? "Describe who you're looking for" : "Describe the business") : "Search traits for this rule"}
              onChange={(e) => setQ(e.target.value)}
-             onBlur={() => setTimeout(() => setHits([]), 150)}
+             onBlur={() => setTimeout(() => { setHits([]); if (!q) onDone?.(); }, 150)}
              onKeyDown={(e) => {
                if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, hits.length - 1));
                if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
                if (e.key === "Enter" && hits[active]) pick(hits[active]);
-               if (e.key === "Escape") setHits([]);
+               if (e.key === "Escape") { setHits([]); onDone?.(); }
              }} />
+      {hint && !q && <span className="kbd-hint">{hint}</span>}
       {hits.length > 0 && (
         <ul className="dropdown" role="listbox">
           {hits.map((h, i) => (
             <li key={h.code} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
                 onMouseDown={() => pick(h)}>
               <span className="label">{h.label}</span>
-              <span className="tag">{h.domain}</span>
+              <span className="tag">{isPlace(h) ? "place" : h.domain}</span>
               <span className="size">{compact(h.size)}</span>
               {h.availability_note && <span className="note">{h.availability_note}</span>}
             </li>
@@ -276,11 +422,12 @@ export function LocationPicker({ entity, chosen, onPick }: { entity: Entity; cho
     return (places ?? []).filter((p) => !f || p.label.toLowerCase().includes(f) || p.code.toLowerCase().includes(f));
   }, [places, filter]);
   const stateCode = (t: TraitHit) => t.code.slice("geo.state=".length);
+  const levelName = LEVELS.find((l) => l.id === level)!.label;
 
   return (
     <div className="picker" role="region" aria-label="Location picker">
       <div className="row">
-        <div className="modes small" role="tablist" aria-label="Place type">
+        <div className="tabs small" role="tablist" aria-label="Place type">
           {LEVELS.map((l) => (
             <button key={l.id} role="tab" aria-selected={level === l.id} className={level === l.id ? "on" : ""}
                     onClick={() => { setLevel(l.id); setFilter(""); }}>{l.label}</button>
@@ -296,7 +443,7 @@ export function LocationPicker({ entity, chosen, onPick }: { entity: Entity; cho
       </div>
       {error && <p className="error">{error}</p>}
       {level !== "state" && !parent ? (
-        <p className="muted">Choose a state to list its {LEVELS.find((l) => l.id === level)!.label === "ZIP" ? "ZIP codes" : `${LEVELS.find((l) => l.id === level)!.label}s`}.</p>
+        <p className="muted">Choose a state to list its {levelName === "ZIP" ? "ZIP codes" : `${levelName}s`}.</p>
       ) : places === null ? (
         <p className="muted">Loading…</p>
       ) : (

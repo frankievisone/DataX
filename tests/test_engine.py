@@ -28,6 +28,7 @@ class Oracle:
         sup = set(c.execute(f"SELECT kind, CASE WHEN kind='email' THEN lower(trim(value)) ELSE right(regexp_replace(value,'[^0-9]','','g'),10) END FROM {rp('suppression.parquet')}").fetchall())
         pcont = c.execute(f"SELECT source_person_id, kind, value FROM {rp('person_contacts.parquet')}").fetchall()
         bad_people = {pid for pid, k, v in pcont if (k, v.lower() if k == 'email' else v) in sup}
+        self.pcontact_kinds = {(pid, k) for pid, k, v in pcont}
         self.state = {}
         self.people = set()
         for pid, st, z, by in people:
@@ -45,6 +46,7 @@ class Oracle:
             self.ptraits.setdefault(f"geo.state={st}", set()).add(pid)
         bcont = c.execute(f"SELECT source_business_id, kind, value FROM {rp('business_contacts.parquet')}").fetchall()
         bad_biz = {b for b, k, v in bcont if (k, v.lower() if k == 'email' else v) in sup}
+        self.bcontact_kinds = {(b, k) for b, k, v in bcont}
         self.biz = {b for (b,) in c.execute(f"SELECT source_business_id FROM {rp('businesses.parquet')}").fetchall()} - bad_biz
         self.btraits = {}
         for b, code in c.execute(f"SELECT source_business_id, trait_code FROM {rp('business_traits.parquet')}").fetchall():
@@ -96,6 +98,22 @@ def test_random_combinations_match_oracle(store, oracle):
 def test_everyone_count(store, oracle):
     assert store.count(Audience("person")) == len(oracle.people)
     assert store.count(Audience("business")) == len(oracle.biz)
+
+
+def test_reach_matches_oracle(store, oracle):
+    """'With email' / 'with phone' counts equal a count straight from the raw contact files."""
+    st = "OH"
+    exp = oracle.ptraits.get(f"geo.state={st}", set())
+    assert store.reach(Audience("person", f"geo.state={st}")) == {
+        "email": sum((p, "email") in oracle.pcontact_kinds for p in exp),
+        "phone": sum((p, "phone") in oracle.pcontact_kinds for p in exp)}
+    assert store.reach(Audience("person")) == {
+        "email": sum((p, "email") in oracle.pcontact_kinds for p in oracle.people),
+        "phone": sum((p, "phone") in oracle.pcontact_kinds for p in oracle.people)}
+    bexp = oracle.btraits["techstack.Salesforce"]
+    assert store.reach(Audience("business", "techstack.Salesforce")) == {
+        "email": sum((b, "email") in oracle.bcontact_kinds for b in bexp),
+        "phone": sum((b, "phone") in oracle.bcontact_kinds for b in bexp)}
 
 
 def test_business_queries_match_oracle(store, oracle):

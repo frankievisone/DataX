@@ -192,8 +192,10 @@ export const mockApi: Api = {
   count: async (a) => {
     need();
     const t0 = performance.now();
-    const n = resolve(a).length;
-    return delay({ count: n, ms: Math.round(performance.now() - t0), description: describe(a) }, 80);
+    const recs = resolve(a);
+    // Mock reach: a fixed share of records "have" an email / a phone (real drives use bitmaps).
+    const reach = { email: recs.filter((r) => r.key % 7 !== 0).length, phone: recs.filter((r) => r.key % 4 !== 0).length };
+    return delay({ count: recs.length, ms: Math.round(performance.now() - t0), description: describe(a), reach }, 80);
   },
   preview: async (a, { limit, offset, sort, desc, reveal }) => {
     need();

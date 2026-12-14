@@ -321,6 +321,25 @@ def step_memberships(con, rules, log, work, rows_per_bucket):
     return buckets
 
 
+def step_reach_bitmaps(con, log):
+    """Who can be reached: one bitmap per entity and contact kind (people with at least one
+    email, with at least one phone; same for businesses), so the app shows "with email" /
+    "with phone" next to every count instantly, whatever the audience size."""
+    con.execute("CREATE TABLE tgt.reach_bitmaps (entity VARCHAR, kind VARCHAR, cardinality BIGINT, bitmap BLOB)")
+    sizes = {}
+    for entity, table, key in [("person", "tgt.contacts", "person_key"), ("business", "tgt.business_contacts", "business_key")]:
+        for kind in ("email", "phone"):
+            stream = con.cursor()
+            bm = BitMap()
+            for batch in arrow_reader(stream, f"SELECT DISTINCT {key} FROM {table} WHERE kind = '{kind}'"):
+                bm.update(batch.column(0).to_numpy().astype(np.uint32))
+            stream.close()
+            bm.run_optimize()
+            con.execute("INSERT INTO tgt.reach_bitmaps VALUES (?, ?, ?, ?)", [entity, kind, len(bm), bm.serialize()])
+            sizes[f"{entity}_{kind}"] = len(bm)
+    log.step("reach", **sizes)
+
+
 def step_bitmaps(con, entity, key_col, bucket_info, log, flush_every=256):
     table = f"tgt.{'trait' if entity == 'person' else 'business'}_bitmaps"
     con.execute(f"CREATE TABLE {table} (trait_id INTEGER, cardinality BIGINT, bitmap BLOB)")
@@ -437,6 +456,13 @@ def step_verify(con, rules, raw, log, sample=1000):
             WHERE m.n IS DISTINCT FROM b.cardinality""")
         if bad:
             problems.append(f"{entity}: {bad} traits whose bitmap count differs from memberships")
+    # 1b. reach bitmaps match the contacts they were built from
+    for entity, table, key in [("person", "contacts", "person_key"), ("business", "business_contacts", "business_key")]:
+        for kind in ("email", "phone"):
+            want = scalar(con, f"SELECT count(DISTINCT {key}) FROM tgt.{table} WHERE kind = '{kind}'")
+            got = scalar(con, "SELECT cardinality FROM tgt.reach_bitmaps WHERE entity = ? AND kind = ?", [entity, kind])
+            if got != want:
+                problems.append(f"{entity}: 'with {kind}' bitmap holds {got}, contacts say {want}")
     # 2. nobody under age
     extra = ",".join(str(y) for y in rules["extra_years"]) or "NULL"
     minors = scalar(con, f"SELECT count(*) FROM tgt.people WHERE birth_year >= {rules['birth_cutoff']} OR birth_year IN ({extra})")
@@ -489,7 +515,7 @@ def step_verify(con, rules, raw, log, sample=1000):
                    OR t.birth_year IS DISTINCT FROM r.birth_year)""", [ids])
         if mism:
             problems.append(f"{mism} of {len(ids)} sampled people differ from the raw file")
-    log.step("verify", checks=7, problems=len(problems))
+    log.step("verify", checks=8, problems=len(problems))
     if problems:
         raise BuildError("Verification failed:\n  - " + "\n  - ".join(problems))
 
@@ -604,6 +630,7 @@ def main(argv=None):
     buckets = step_memberships(con, rules, log, work, a.rows_per_bucket)
     step_bitmaps(con, "person", "person_key", buckets["person"], log)
     step_bitmaps(con, "business", "business_key", buckets["business"], log)
+    step_reach_bitmaps(con, log)
     step_catalog_tables(con)
     log.step("catalog", person_traits=scalar(con, "SELECT count(*) FROM tgt.traits"),
              business_traits=scalar(con, "SELECT count(*) FROM tgt.business_traits"))

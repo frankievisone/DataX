@@ -104,6 +104,8 @@ fn golden_answers_through_the_app_commands() {
         let c = api::count(&st, &aud).unwrap();
         assert_eq!(c.count, a["count"].as_u64().unwrap(), "{}", a["description"]);
         assert_eq!(c.description, a["description"].as_str().unwrap());
+        let r = c.reach.expect("reach on a current drive");
+        assert_eq!(serde_json::json!({"email": r.email, "phone": r.phone}), a["reach"], "{} reach", a["description"]);
         // Preview: masked by default, total matches, column order kept.
         let p = api::preview(&st, &aud, &PreviewOpts { limit: Some(10), ..Default::default() }).unwrap();
         assert_eq!(p.total, c.count);

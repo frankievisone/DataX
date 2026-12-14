@@ -36,7 +36,12 @@ export function Unlock({ onUnlocked, lockedReason }: { onUnlocked: (info: Info) 
   return (
     <div className="unlock">
       <form className="card" onSubmit={submit}>
-        <h1>Audience Search</h1>
+        <h1>
+          <span className="mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          </span>
+          Audience Search
+        </h1>
         {lockedReason && <p className="notice">{lockedReason}</p>}
         {drives === null ? (
           <p>Looking for the drive…</p>

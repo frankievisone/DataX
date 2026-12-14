@@ -101,7 +101,7 @@ def answers(drive):
             first = list(keys[:10]) if len(keys) else []
             rows = s.preview(aud, limit=3, reveal=True)
             out.append({"entity": entity, "expr": expr, "employer_expr": emp,
-                        "description": aud.describe(), "count": len(keys),
+                        "description": aud.describe(), "count": len(keys), "reach": s.reach(aud, keys),
                         "first_keys": [int(k) for k in first], "first_rows": rows})
         # "searches": keywords only; "model_searches": blended with the drive's model (what the
         # app does when a model is on the drive).

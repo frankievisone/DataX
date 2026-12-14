@@ -15,23 +15,40 @@ dense, fast: this is a work tool used by one person, not a consumer app.
 
 ## 2. Audience builder (main screen)
 
-Layout: left column builds the audience; right column shows the live count and preview.
+Follows the chosen design direction, **Light** (`project/Light.dc.html` in the "Audience
+Search: three design directions" design canvas): white cards on a pale grey page, Manrope
+(bundled), indigo accent `#4C5BD4`, rounded 20-24 px cards.
 
-**Top switch:** People | Businesses | People at businesses.
+**Sidebar:** brand mark, Build an audience · Opt-outs · Export history, saved audiences
+(click to reopen, × then "Delete?" to remove), New audience, a Dataset card (people,
+businesses, build date; click for Data info), keyboard hints and Lock.
 
-**Search box:** "Describe who you're looking for". As you type (debounced), a dropdown of
-`TraitHit`s: label, size (e.g. "2.1M"), domain tag, and the availability note in small
-type when present. Click or Enter adds the trait to the current group.
+**Header:** "Build an audience", a "Synthetic data" pill on test drives, and the tabs
+People | Businesses | People at businesses on the right.
 
-**Groups:** the audience is a list of groups combined with AND. Inside a group, traits
-combine with OR. Each trait chip can be flipped to "exclude" (AND NOT). This covers what
-people actually build without exposing raw boolean syntax:
+**Live count card:** "Matching people" (or businesses), the count in 64 px, then "x% of
+all people · n ms". Under it the audience as a plain sentence ("Homeowner or Renter, and
+in Ohio, excluding Renter"; the exact expression is the tooltip). On the right: **With
+email** and **With phone** tiles (`count.reach`, how many of the count have at least one;
+hidden on drives built before session six), **Save** and **Export audience**. Under 200, the
+small-audience suggestions from SPEC.md.
+
+**Rules card:**
+- One search box, "Describe who you're looking for" (⌘/Ctrl K). Each pick adds a **new
+  rule** (AND); a place goes into the location rule. The dropdown shows label, kind
+  ("place" or the trait's domain), size and any availability note.
+- Rows, each a label then chips: **Must be** (first rule, indigo), **And any of** (green),
+  **Located in** (amber), **But not** (red row). Chips in one row are alternatives, shown
+  with "or" between them; **+ Or** opens a small search that adds to that row; **+ Place**
+  opens the location picker. Hovering a row shows Exclude/Include and Remove.
+- Under the rows: **+ Add a rule**, **+ Leave some out** (a "But not" row) and **+ Add a
+  location**.
 
 ```
-Group 1 (any of):   Homeowner
-Group 2 (any of):   Researching solar panels  |  Researching electric vehicles
-Location:           Ohio  |  Pennsylvania
-Exclude:            Renter
+Must be      Homeowner
+And any of   Researching solar panels  or  Researching electric vehicles
+Located in   Ohio  or  Pennsylvania
+But not      Renter
 ```
 
 compiles to
@@ -41,25 +58,16 @@ household.is_home_owner=true AND ("intent.Home>Solar Energy" OR "intent.Auto>Ele
   AND (geo.state=OH OR geo.state=PA) AND NOT household.is_home_owner=false
 ```
 
-The plain-words line (`count.description`) is always shown under the builder. An
-"Advanced" toggle reveals the raw expression for editing; invalid input shows the parser's
-message inline and keeps the last valid count (shown dimmed as "last valid"). Turning
-Advanced off rebuilds the groups from the expression when it is a plain AND of any-of groups;
-otherwise it says so and stays in Advanced. People at businesses has a second raw field for
-the business part.
+**Advanced** (checkbox at the bottom of the card) swaps the rows for the raw expression;
+invalid input shows the parser's message inline and keeps the last valid count (dimmed).
+Turning it off rebuilds the rows when the expression is a plain AND of any-of groups;
+otherwise it says so and stays in Advanced. People at businesses has a second raw field.
 
-**Location picker:** "+ Add a location" makes a Location group and opens the picker: tabs
-for State, County, ZIP, DMA and CBSA, a state selector, a filter box, and "within ›" to
-drill from a state into its places (`list_places`). Lists stop at 300 entries; type to
-narrow. Places are just traits in a Location group, and the group's search box also finds
-places by name ("Type a place: state, county, ZIP…").
+**Location picker:** tabs for State, County, ZIP, DMA and CBSA, a state selector, a filter
+box, and "within ›" to drill from a state into its places (`list_places`). Lists stop at
+300 entries; type to narrow.
 
-**People at businesses:** two builders stacked: "The business" (business traits) and
-"The person" (person traits such as job level and function).
-
-**Live count:** large number, updates within ~1 s of any change, with the time taken in
-small type. If the count is under 200, show the suggestions from SPEC.md (widen the
-location, use OR within a group, add a decision-maker trait).
+**People at businesses:** two rule cards: "The business they work at" and "The person".
 
 ## 3. Results
 
@@ -70,7 +78,8 @@ location, use OR within a group, add a decision-maker trait).
   `preview` with `sort`).
 - Emails and phones masked; a "Reveal contacts" toggle with a one-line warning. Reveal
   turns itself off when leaving the screen.
-- Row count and "showing 1-100 of 52,341".
+- A "Preview" card: "Showing 1–39 of 52,341", the sort if any, Columns and Reveal contacts.
+  Export lives on the count card.
 
 ## 4. Export
 

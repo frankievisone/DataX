@@ -20,6 +20,10 @@
       "employer_expr": null,
       "description": "People: everyone",
       "count": 5572,
+      "reach": {
+        "email": 4746,
+        "phone": 4199
+      },
       "first_keys": [
         0,
         1,
@@ -98,6 +102,10 @@
       "employer_expr": null,
       "description": "People: geo.state=OH",
       "count": 195,
+      "reach": {
+        "email": 170,
+        "phone": 152
+      },
       "first_keys": [
         3816,
         3817,
@@ -176,6 +184,10 @@
       "employer_expr": null,
       "description": "People: geo.state=OH AND household.is_home_owner=true",
       "count": 114,
+      "reach": {
+        "email": 100,
+        "phone": 88
+      },
       "first_keys": [
         3816,
         3818,
@@ -254,6 +266,10 @@
       "employer_expr": null,
       "description": "People: household.is_home_owner=true AND (intent.Home>Solar Energy OR intent.Auto>Electric Vehicles)",
       "count": 317,
+      "reach": {
+        "email": 277,
+        "phone": 242
+      },
       "first_keys": [
         42,
         167,
@@ -332,6 +348,10 @@
       "employer_expr": null,
       "description": "People: affinity.Pets>Dog Owners AND NOT affinity.Pets>Cat Owners",
       "count": 1340,
+      "reach": {
+        "email": 1138,
+        "phone": 997
+      },
       "first_keys": [
         2,
         3,
@@ -410,6 +430,10 @@
       "employer_expr": null,
       "description": "People: NOT household.has_children_in_household=true",
       "count": 3617,
+      "reach": {
+        "email": 3089,
+        "phone": 2718
+      },
       "first_keys": [
         0,
         1,
@@ -488,6 +512,10 @@
       "employer_expr": null,
       "description": "People: religion.Christian",
       "count": 1537,
+      "reach": {
+        "email": 1306,
+        "phone": 1150
+      },
       "first_keys": [
         0,
         6,
@@ -566,6 +594,10 @@
       "employer_expr": null,
       "description": "People: religion.Christian AND affinity.News>Conservative Talk Radio",
       "count": 92,
+      "reach": {
+        "email": 75,
+        "phone": 71
+      },
       "first_keys": [
         94,
         100,
@@ -644,6 +676,10 @@
       "employer_expr": null,
       "description": "People: geo.state=TX AND religion.Christian",
       "count": 0,
+      "reach": {
+        "email": 0,
+        "phone": 0
+      },
       "first_keys": [],
       "first_rows": []
     },
@@ -653,6 +689,10 @@
       "employer_expr": "techstack.Salesforce",
       "description": "People: (employment.job_level=Director OR employment.job_level=VP) AND works at a business where techstack.Salesforce",
       "count": 26,
+      "reach": {
+        "email": 24,
+        "phone": 22
+      },
       "first_keys": [
         102,
         284,
@@ -734,6 +774,10 @@
       "employer_expr": "industry.Software AND NOT geo.state=CA",
       "description": "People: works at a business where industry.Software AND NOT geo.state=CA",
       "count": 180,
+      "reach": {
+        "email": 154,
+        "phone": 128
+      },
       "first_keys": [
         98,
         208,
@@ -815,6 +859,10 @@
       "employer_expr": null,
       "description": "Businesses: everyone",
       "count": 699,
+      "reach": {
+        "email": 699,
+        "phone": 699
+      },
       "first_keys": [
         0,
         1,
@@ -893,6 +941,10 @@
       "employer_expr": null,
       "description": "Businesses: techstack.Salesforce AND NOT industry.Software",
       "count": 52,
+      "reach": {
+        "email": 52,
+        "phone": 52
+      },
       "first_keys": [
         25,
         32,
@@ -971,6 +1023,10 @@
       "employer_expr": null,
       "description": "Businesses: (techstack.AWS OR techstack.Shopify) AND geo.state=CA",
       "count": 12,
+      "reach": {
+        "email": 12,
+        "phone": 12
+      },
       "first_keys": [
         51,
         58,

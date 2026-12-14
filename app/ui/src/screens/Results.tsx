@@ -15,7 +15,7 @@ const isContact = (c: string) => c.startsWith("email_") || c.startsWith("phone_"
 const sortable = (c: string) => !isContact(c) && c !== "employer";
 const pretty = (c: string) => c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
 
-export function Results({ audience, onExport, exportHint }: { audience: Audience; onExport: () => void; exportHint?: string }) {
+export function Results({ audience }: { audience: Audience }) {
   const [sort, setSort] = useState<{ col: string; desc: boolean } | null>(null);
   const [reveal, setReveal] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
@@ -98,17 +98,19 @@ export function Results({ audience, onExport, exportHint }: { audience: Audience
   const clickSort = (c: string) =>
     sortable(c) && setSort(sort?.col === c ? (sort.desc ? null : { col: c, desc: true }) : { col: c, desc: false });
 
-  if (error) return <section className="results"><p className="error">{error}</p></section>;
-  if (total === null) return <section className="results"><p className="muted">Loading…</p></section>;
+  if (error) return <section className="results" aria-label="Preview"><p className="error">{error}</p></section>;
+  if (total === null) return <section className="results" aria-label="Preview"><p className="muted pad">Loading…</p></section>;
   const padTop = items.length ? items[0].start : 0;
   const padBottom = items.length ? virt.getTotalSize() - items[items.length - 1].end : 0;
 
   return (
-    <section className="results">
+    <section className="results" aria-label="Preview">
       <div className="toolbar">
-        <span>
+        <span className="title">Preview</span>
+        <span className="muted">
           {total === 0 ? "No matching records" : `Showing ${full(firstIdx + 1)}–${full(Math.min(lastIdx + 1, total))} of ${full(total)}`}
-          {ms !== null && <span className="muted small"> · page in {ms} ms</span>}
+          {sort && ` · sorted by ${pretty(sort.col)}${sort.desc ? ", descending" : ""}`}
+          {ms !== null && <span className="small"> · page in {ms} ms</span>}
         </span>
         <span className="spacer" />
         <div className="colpick">
@@ -128,11 +130,10 @@ export function Results({ audience, onExport, exportHint }: { audience: Audience
         <label title="Shows full emails and phone numbers on screen">
           <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Reveal contacts
         </label>
-        <button className="primary" disabled={!total} onClick={onExport} title={exportHint}>Export…</button>
       </div>
-      {reveal && <p className="notice">Contacts are visible. Turn this off before sharing your screen.</p>}
+      {reveal && <p className="notice inset">Contacts are visible. Turn this off before sharing your screen.</p>}
       {total > MAX_SCROLL_ROWS && (
-        <p className="muted small">Scrolling shows the first {full(MAX_SCROLL_ROWS)} rows. Export includes all {full(total)}.</p>
+        <p className="muted small inset">Scrolling shows the first {full(MAX_SCROLL_ROWS)} rows. Export includes all {full(total)}.</p>
       )}
       <div className="table-wrap" ref={scroller}>
         <table>

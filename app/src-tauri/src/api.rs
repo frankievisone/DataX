@@ -184,13 +184,15 @@ pub struct CountResult {
     pub count: u64,
     pub ms: u64,
     pub description: String,
+    /// How many have an email / a phone; null on drives built before this existed.
+    pub reach: Option<audience_core::store::Reach>,
 }
 
 pub fn count(st: &AppState, audience: &Audience) -> ApiResult<CountResult> {
     let t0 = Instant::now();
     Ok(st.session().with_store(|s| {
-        let n = s.count(audience)?;
-        Ok(CountResult { count: n, ms: t0.elapsed().as_millis() as u64, description: audience.describe()? })
+        let (n, reach) = s.count_with_reach(audience)?;
+        Ok(CountResult { count: n, ms: t0.elapsed().as_millis() as u64, description: audience.describe()?, reach })
     })?)
 }
 

@@ -30,10 +30,17 @@ export interface TraitHit {
   score: number;
 }
 
+export interface Reach {
+  email: number;
+  phone: number;
+}
+
 export interface CountResult {
   count: number;
   ms: number;
   description: string;
+  /** How many have at least one email / phone; null on drives built before this existed. */
+  reach: Reach | null;
 }
 
 export type Row = Record<string, string | number | null>;
