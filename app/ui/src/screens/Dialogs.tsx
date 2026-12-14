@@ -69,7 +69,8 @@ export function ExportDialog({ audience, count, defaultLabel, onClose }: {
         <h2>Export {full(count)} {person ? "people" : "businesses"}</h2>
         {!result ? (
           <>
-            <label>File label <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={running} /></label>
+            <label>File label <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={running}
+              onKeyDown={(e) => { if (e.key === "Enter" && !running && columns.length > 0) { e.preventDefault(); run(); } }} /></label>
             <fieldset disabled={running}>
               <legend>Columns</legend>
               <div className="checks">

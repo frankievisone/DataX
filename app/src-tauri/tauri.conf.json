@@ -10,17 +10,7 @@
     "beforeBuildCommand": "npm --prefix ui run build"
   },
   "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Audience Search",
-        "width": 1320,
-        "height": 880,
-        "minWidth": 1100,
-        "minHeight": 700,
-        "center": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'",
       "freezePrototype": true

@@ -68,7 +68,10 @@ Then, from inside it:
      npm run build
      cd ../..
 
-2. The app and the command-line tool (uses vendor/ through .cargo/config.toml):
+2. The app and the command-line tool (uses vendor/ through .cargo/config.toml).
+   Set CARGO_TARGET_DIR to one folder first, so DuckDB is compiled once for both:
+     macOS/Linux:  export CARGO_TARGET_DIR="$PWD/target"
+     Windows:      set CARGO_TARGET_DIR=%CD%\target
 
      cd app/src-tauri
      cargo build --release --offline --locked --features custom-protocol
@@ -76,9 +79,10 @@ Then, from inside it:
      cargo build --release --offline --locked --features db --bin audience-core
      cd ..
 
-   The first build compiles DuckDB: allow 10-30 minutes.
-   The app is app/src-tauri/target/release/audience-search (.exe on Windows),
-   the command-line tool core/target/release/audience-core.
+   The first build compiles DuckDB: allow 10-30 minutes (it took 17 + 11 minutes on a
+   2-core cloud machine when this was tested with the network switched off).
+   The app is target/release/audience-search (.exe on Windows), the command-line tool
+   target/release/audience-core.
    To make the AppImage or Mac .app, see .github/workflows/package.yml: the bundlers
    download helper tools, so bundle on a computer that is online, or use the plain
    executable.

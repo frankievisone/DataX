@@ -16,5 +16,20 @@ fn main() {
             }
         }
     }
+    keep_webview_data_off_the_host();
     audience_search_app::run()
+}
+
+/// SPEC.md: "Nothing left on the host." The web view's own files go to the drive (see
+/// `api::webview_data_dir`). Linux: the Mesa graphics driver would also cache compiled
+/// shaders in ~/.cache; turn that off.
+fn keep_webview_data_off_the_host() {
+    #[cfg(target_os = "linux")]
+    for var in ["MESA_SHADER_CACHE_DISABLE", "MESA_GLSL_CACHE_DISABLE"] {
+        if std::env::var_os(var).is_none() {
+            #[allow(unused_unsafe)]
+            // SAFETY: single-threaded at this point, before any window or thread exists.
+            unsafe { std::env::set_var(var, "true") };
+        }
+    }
 }

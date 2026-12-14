@@ -62,6 +62,18 @@ impl AppState {
 }
 
 /// `--drive <path>` or `--drive=<path>` from the process arguments.
+/// Where the web view may keep its files: `tmp/webview/` on the drive, when the drive is
+/// known at startup (the `--drive` argument, or the app running from the drive). SPEC.md:
+/// nothing is left on the host. Locking empties only the files directly in `tmp/`, so this
+/// folder stays while the window is open. None: let the web view use its default place.
+pub fn webview_data_dir(drive_arg: Option<&Path>, app_dir: Option<&Path>) -> Option<PathBuf> {
+    let drive = match drive_arg {
+        Some(d) if d.join("data").join("audience.duckdb").is_file() => Some(d.to_path_buf()),
+        _ => app_dir.and_then(audience_core::drives::from_app_location),
+    }?;
+    Some(drive.join("tmp").join("webview"))
+}
+
 pub fn parse_drive_arg(args: &[String]) -> Option<PathBuf> {
     let mut it = args.iter();
     while let Some(a) = it.next() {

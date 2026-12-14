@@ -125,12 +125,28 @@ pub fn run() {
     let drive_arg = api::parse_drive_arg(&args);
     let app_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
 
+    let webview_dir = api::webview_data_dir(drive_arg.as_deref(), app_dir.as_deref());
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         // Used only from Rust (reveal_export); the UI is granted no opener permission.
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::new(Session::default(), drive_arg, app_dir))
-        .setup(|app| {
+        .setup(move |app| {
+            // The window is made here rather than in tauri.conf.json so that its web view
+            // keeps its files on the drive (incognito alone still leaves a profile folder
+            // with WebKitGTK and WebView2).
+            let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
+                .title("Audience Search")
+                .inner_size(1320.0, 880.0)
+                .min_inner_size(1100.0, 700.0)
+                .center()
+                .incognito(true);
+            if let Some(dir) = webview_dir.as_ref().filter(|d| std::fs::create_dir_all(d).is_ok()) {
+                window = window.data_directory(dir.clone());
+            }
+            window.build()?;
+
             // Auto-lock: every 30 s, lock if idle 15 min or the drive was removed, and tell the UI.
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {

@@ -159,3 +159,14 @@ test("keyboard shortcut locks the app", async () => {
   fireEvent.keyDown(window, { key: "l", ctrlKey: true });
   expect(await screen.findByText("Locked.", {}, slow)).toBeInTheDocument();
 });
+
+test("Ctrl+E opens the export dialog and Enter in the file label exports", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow); // earlier tests opt out a few
+  fireEvent.keyDown(window, { key: "e", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Export" });
+  const label = within(dialog).getByLabelText("File label");
+  fireEvent.change(label, { target: { value: "Keyboard" } });
+  fireEvent.keyDown(label, { key: "Enter" });
+  expect(await within(dialog).findByText(/This CSV is not encrypted/, {}, { timeout: 6000 })).toBeInTheDocument();
+}, 15000);

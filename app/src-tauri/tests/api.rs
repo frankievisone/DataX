@@ -228,3 +228,19 @@ fn optout_by_name_csv_import_export_log_and_reveal() {
     assert_eq!(api::check_reveal(&st, d.join("data").join("keyinfo.json").to_str().unwrap()).unwrap_err().code, "INVALID");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn webview_files_go_to_the_drive() {
+    use audience_search_app::api::webview_data_dir;
+    let root = std::env::temp_dir().join(format!("aud-webview-{}", std::process::id()));
+    let drive = root.join("T7").join("AUDIENCE");
+    std::fs::create_dir_all(drive.join("data")).unwrap();
+    std::fs::write(drive.join("data").join("audience.duckdb"), b"x").unwrap();
+    let app_dir = drive.join("app").join("windows");
+    std::fs::create_dir_all(&app_dir).unwrap();
+    let want = Some(drive.join("tmp").join("webview"));
+    assert_eq!(webview_data_dir(Some(&drive), None), want); // --drive
+    assert_eq!(webview_data_dir(None, Some(&app_dir)), want); // running from the drive
+    assert_eq!(webview_data_dir(Some(&root), Some(&root)), None); // neither: web view default
+    let _ = std::fs::remove_dir_all(&root);
+}
