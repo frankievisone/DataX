@@ -48,10 +48,11 @@ def q(s: str) -> str:
 class Report:
     def __init__(self):
         self.items = []
+        self.redact = lambda sql: sql
 
     def add(self, level, check, message, count=None, see=None):
         self.items.append({"level": level, "check": check, "message": message,
-                           "count": count, "see": see})
+                           "count": count, "see": see and self.redact(see)})
 
     @property
     def blocking(self):
@@ -63,7 +64,7 @@ class Report:
             n = f" ({i['count']:,})" if isinstance(i["count"], int) else ""
             print(f"{i['level']:<4}  {i['check']}: {i['message']}{n}", file=out)
             if i["see"] and i["level"] != INFO:
-                print(f"      to see them yourself: {i['see']}", file=out)
+                print(f"      to see them yourself (DuckDB, in the delivery folder): {i['see']}", file=out)
         f, w = len(self.blocking), sum(i["level"] == WARN for i in self.items)
         print(f"\n{f} blocking problem(s), {w} warning(s).", file=out)
         if f:
@@ -88,6 +89,15 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
     con = con or duckdb.connect()
     path = {n: os.path.join(raw, n) for n in RAW_FILES}
     src = {n: f"read_parquet({q(p)})" for n, p in path.items()}
+    # Queries printed in the report name files only (run them from the delivery folder), so
+    # the report carries no local paths either.
+    rel = {v: f"read_parquet({q(n)})" for n, v in src.items()}
+
+    def shown(sql):
+        for v, r in rel.items():
+            sql = sql.replace(v, r)
+        return sql
+    rep.redact = shown
 
     # --- manifest
     mpath = os.path.join(raw, "manifest.json")

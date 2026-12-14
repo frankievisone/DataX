@@ -120,6 +120,7 @@ def test_report_never_contains_values(raw_dir, tmp_path, capsys):
     leaked = [v for v in values if v in text]
     assert not leaked, leaked[:5]
     assert "'Health'" not in text and "-1234" not in text
+    assert str(d) not in text
 
 
 def test_build_refuses_blocking_problems(raw_dir, tmp_path):
