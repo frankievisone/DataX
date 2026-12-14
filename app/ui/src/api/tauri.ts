@@ -33,6 +33,8 @@ export const tauriApi: Api = {
       un?.();
     }
   },
+  insight: (audience) => call("insight", { audience }),
+  insightExport: (audience, label, path) => call("insight_export", { audience, label, path: path ?? null }),
   optoutAdd: (entity, kind, value) => call("optout_add", { entity, kind, value }),
   optoutAddPerson: (firstName, lastName, zip5) => call("optout_add_person", { firstName, lastName, zip5 }),
   optoutImport: (entity, csvPath) => call("optout_import", { entity, csvPath }),

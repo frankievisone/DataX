@@ -340,6 +340,40 @@ pub fn export_with<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label
     })?)
 }
 
+/// Breakdowns and trait profile of the audience (docs/app-api.md `insight`). Counts only.
+pub fn insight(st: &AppState, audience: &Audience) -> ApiResult<Value> {
+    Ok(st.session().with_store(|s| s.insight(audience))?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct InsightExport {
+    pub path: String,
+    pub rows: u64,
+}
+
+/// The insight as a CSV sheet: `exports/<label>-insight-<date>.csv` unless `path` is given
+/// (a `.csv` file, or a folder for the default name).
+pub fn insight_export(st: &AppState, audience: &Audience, label: &str, path: Option<&str>) -> ApiResult<InsightExport> {
+    Ok(st.session().with_store(|s| {
+        let name = format!("{}-insight-{}.csv", safe_label(label), today());
+        let target: PathBuf = match path {
+            Some(p) => {
+                let p = PathBuf::from(p);
+                if p.is_dir() { p.join(&name) } else { p }
+            }
+            None => s.root().join("exports").join(&name),
+        };
+        if target.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("csv")) != Some(true) {
+            return Err(StoreError::Invalid("The file name must end in .csv".into()));
+        }
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let rows = s.insight_csv(audience, &target)?;
+        Ok(InsightExport { path: target.display().to_string(), rows })
+    })?)
+}
+
 #[derive(Debug, Serialize)]
 pub struct Matched {
     pub matched: usize,

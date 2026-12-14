@@ -149,6 +149,14 @@ Partial updates need a drive built by this version or later (the drive keeps the
 suppression list, as hashes, so later updates apply it to everyone). An older drive
 needs one full refresh first; `update.py` says so.
 
+## Audience insight sample size
+
+The Insight tab profiles traits on a sample so it stays quick at 175 M people: the pipeline keeps
+every Nth record, N chosen so about `--profile-sample` records (default 2,000,000) are profiled.
+Breakdowns (state, age, gender, industry, size) always count everyone. Use `--profile-sample 0`
+to profile everyone (slower Insight, bigger drive). Sensitive traits are left out of the
+profile while `compliance.yaml` has `insight_leaves_out_sensitive_traits: true`.
+
 ## After
 
 - Store the backups in two places, one off-site.

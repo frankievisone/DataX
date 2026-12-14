@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
+import { quote } from "./lib/builder";
 import { Builder, BuilderHeader, CountCard, sentence } from "./screens/Builder";
 import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog } from "./screens/Dialogs";
 import { Results } from "./screens/Results";
 import { Unlock } from "./screens/Unlock";
 import {
-  builderFromSaved, emptyBuilder, modKey, toAudience, useDebounced, useLatest, withLabels, type BuilderState,
+  builderFromSaved, emptyBuilder, modKey, newGroup, toAudience, useDebounced, useLatest, withLabels, type BuilderState,
 } from "./state";
 
 const LOCK_TEXT: Record<LockReason, string> = {
@@ -63,6 +64,17 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
   const countOk = !!count.data && !count.error;
 
   const loadSaved = () => api.savedList().then(setSaved);
+
+  // "+ Add" on an Insight standout: AND the trait into the audience (its own rule row).
+  const addTrait = (code: string, label: string) => setBuilder((b) => {
+    if (b.advanced) return { ...b, rawExpr: b.rawExpr.trim() ? `(${b.rawExpr.trim()}) AND ${quote(code)}` : quote(code) };
+    if (b.groups.some((g) => g.traits.some((t) => t.code === code) && !g.exclude)) return b;
+    const empty = b.groups.findIndex((g) => !g.exclude && !g.location && g.traits.length === 0);
+    const groups = empty >= 0
+      ? b.groups.map((g, i) => (i === empty ? { ...g, traits: [{ code, label }] } : g))
+      : [...b.groups, { ...newGroup(), traits: [{ code, label }] }];
+    return { ...b, groups };
+  });
   useEffect(() => {
     loadSaved();
   }, []);
@@ -158,7 +170,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
             <BuilderHeader state={builder} setState={setBuilder} synthetic={info.synthetic} />
             <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
             <Builder state={builder} setState={(b) => setBuilder(b)} />
-            {countOk && <Results audience={audience} />}
+            {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait} />}
           </>
         )}
         {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}

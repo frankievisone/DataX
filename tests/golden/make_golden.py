@@ -84,6 +84,8 @@ LAYOUT_EXPORTS = [
     (12, "standard", 1, 6),
 ]
 
+INSIGHT_CSVS = [0, 2, 12]  # audiences whose insight CSV is fingerprinted
+
 
 def sheet_fingerprint(text):
     """The data sheet without its time stamp."""
@@ -101,7 +103,9 @@ def build(tmp):
     generate.main(GEN_ARGS + ["--out", raw])
     os.environ["AUD_PASSPHRASE"] = PASSPHRASE
     pipeline.main(["--raw", raw, "--out", out, "--build-date", BUILD_DATE,
-                   "--allow-unconfirmed-rules", "--insecure-test-crypto", "--test-kdf", "--model", MODEL])
+                   "--allow-unconfirmed-rules", "--insecure-test-crypto", "--test-kdf", "--model", MODEL,
+                   # a small trait-profile sample (every 3rd person), so the sampled path is checked
+                   "--profile-sample", "2000"])
     return out
 
 
@@ -169,12 +173,21 @@ def answers(drive):
             layout_exports.append({"audience_index": i, "layout": layout, "max_identifiers": k,
                                    "split_rows": split, "rows": r["rows"], "records": r["records"],
                                    "files": files, "data_sheet_sha256": sheet})
+        insights = [s.insight(Audience(entity, expr, emp)) for entity, expr, emp in AUDIENCES]
+        insight_csvs = []
+        for i in INSIGHT_CSVS:
+            entity, expr, emp = AUDIENCES[i]
+            with _tf.TemporaryDirectory() as d:
+                r = s.insight_csv(Audience(entity, expr, emp), os.path.join(d, "i.csv"))
+                with open(r["path"], "rb") as f:
+                    insight_csvs.append({"audience_index": i, "rows": r["rows"], "sha256": hashlib.sha256(f.read()).hexdigest()})
         people = s.preview(Audience("person"), limit=40, reveal=True)
     finally:
         s.close()
     return {"generator_args": GEN_ARGS, "build_date": BUILD_DATE, "passphrase": PASSPHRASE,
             "audiences": out, "searches": searches, "model_searches": model_searches, "places": places, "exports": exports,
-            "layout_exports": layout_exports, "optouts": optout_cases(drive, people)}
+            "layout_exports": layout_exports,
+            "insights": insights, "insight_csvs": insight_csvs, "optouts": optout_cases(drive, people)}
 
 
 def optout_cases(drive, people):

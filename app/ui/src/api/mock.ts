@@ -11,6 +11,8 @@ import {
   type Audience,
   type Entity,
   type ExportLogEntry,
+  type Insight,
+  type InsightTrait,
   type LockReason,
   type OptOutEntry,
   type PlaceLevel,
@@ -262,6 +264,17 @@ export const mockApi: Api = {
                      layout, records: total, files: paths.map(base), ...(sheet ? { data_sheet: base(sheet) } : {}) });
     return { rows, records: total, path: paths[0], paths, data_sheet: sheet, seconds: 0.8 };
   },
+  insight: async (a) => {
+    need();
+    return delay(mockInsight(a), 200);
+  },
+  insightExport: async (a, label, path) => {
+    need();
+    const i = mockInsight(a);
+    const safe = label.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/ /g, "-") || "audience";
+    const rows = i.breakdowns.reduce((n, b) => n + b.values.length, 0) + i.profile.standouts.length + i.profile.common.length;
+    return delay({ path: path ?? `/Volumes/T7/AUDIENCE/exports/${safe}-insight-2026-12-13.csv`, rows }, 120);
+  },
   exportLog: async (limit = 100) => {
     need();
     return delay([...exportLog].reverse().slice(0, limit), 40);
@@ -327,3 +340,60 @@ export const mockApi: Api = {
 };
 
 export const mockSummary = `${compact(DATA.person.length)} fake people, ${compact(DATA.business.length)} fake businesses`;
+
+// Insight, following the core's rules (docs/app-api.md, `insight`): state from place traits,
+// fixed bands for age and gender, a trait profile of standouts (index above 100, not part of
+// the definition) and the most common traits. The mock profiles everyone (sample_every 1).
+const AGE = ["18-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75+", "Unknown"];
+function ageBand(birth: unknown): string {
+  if (typeof birth !== "number") return "Unknown";
+  const age = 2026 - birth;
+  if (age < 18) return "Unknown";
+  if (age >= 75) return "75+";
+  return AGE.find((b) => { const [lo, hi] = b.split("-").map(Number); return age >= lo && age <= hi; }) ?? "Unknown";
+}
+function mockInsight(a: Audience): Insight {
+  const recs = resolve(a);
+  const all = DATA[a.entity];
+  const tally = (list: Rec[], f: (r: Rec) => string) => {
+    const m = new Map<string, number>();
+    for (const r of list) m.set(f(r), (m.get(f(r)) ?? 0) + 1);
+    return m;
+  };
+  const dim = (dimension: string, label: string, f: (r: Rec) => string, fixed?: string[]) => {
+    const inA = tally(recs, f);
+    const inAll = tally(all, f);
+    let values = (fixed ?? [...inAll.keys()]).map((value) => ({ value, count: inA.get(value) ?? 0, everyone: inAll.get(value) ?? 0 }));
+    if (!fixed) {
+      values = values.filter((v) => v.count > 0)
+        .sort((x, y) => (x.value === "Unknown" ? 1 : 0) - (y.value === "Unknown" ? 1 : 0) || y.count - x.count || x.value.localeCompare(y.value));
+    }
+    return { dimension, label, values };
+  };
+  const state = (r: Rec) => String(r.row.state ?? "Unknown");
+  const breakdowns = a.entity === "person"
+    ? [dim("state", "State", state), dim("age", "Age", (r) => ageBand(r.row.birth_year), AGE),
+       dim("gender", "Gender", (r) => (r.key % 23 === 0 ? "Other" : r.key % 2 ? "Female" : "Male"), ["Female", "Male", "Other", "Unknown"])
+         ]
+    : [dim("state", "State", state),
+       dim("industry", "Industry", (r) => [...r.traits].find((c) => c.startsWith("industry."))?.slice(9) ?? "Unknown")];
+  const na = recs.length;
+  const nb = all.length;
+  const minCount = Math.max(10, Math.floor(na / 50));
+  const defined = new Set([...(a.expr ? refs(parse(a.expr)) : [])]);
+  const traits = CATALOG[a.entity].filter((t) => t.domain !== "geo" && !t.availability_note);
+  const items: InsightTrait[] = [];
+  if (na >= 100) {
+    const inA = new Map<string, number>();
+    for (const r of recs) for (const c of r.traits) inA.set(c, (inA.get(c) ?? 0) + 1);
+    for (const t of traits) {
+      const c = inA.get(t.code) ?? 0;
+      if (c >= minCount) items.push({ code: t.code, label: t.label, domain: t.domain, count: c, everyone: t.size, in_definition: defined.has(t.code) });
+    }
+  }
+  const standouts = items.filter((t) => !t.in_definition && t.count * nb > t.everyone * na)
+    .sort((x, y) => y.count * x.everyone - x.count * y.everyone || y.count - x.count || x.code.localeCompare(y.code)).slice(0, 20);
+  const common = [...items].sort((x, y) => y.count - x.count || x.code.localeCompare(y.code)).slice(0, 10);
+  return { entity: a.entity, count: na, everyone: nb, breakdowns,
+           profile: { sample_every: 1, audience: na, everyone: nb, min_count: minCount, too_small: na < 100, standouts, common } };
+}

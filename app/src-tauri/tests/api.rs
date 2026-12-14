@@ -244,6 +244,13 @@ fn optout_by_name_csv_import_export_log_and_reveal() {
     let bad_layout = api::ExportArgs { layout: Some("fax".into()), ..Default::default() };
     assert_eq!(api::export_with(&st, &everyone, "x", None, &bad_layout, |_, _| {}).unwrap_err().code, "INVALID");
     assert!(api::check_reveal(&st, &r2.paths[1]).is_ok());
+
+    // Insight through the app: same as the answer key; the CSV sheet lands in exports/.
+    let a2 = audience(&ans["audiences"][2]);
+    assert_eq!(api::insight(&st, &a2).unwrap(), ans["insights"][2]);
+    let ie = api::insight_export(&st, &a2, "Ohio", None).unwrap();
+    assert!(ie.path.ends_with(&format!("Ohio-insight-{}.csv", api::today())) && ie.rows > 0, "{ie:?}");
+    assert!(api::check_reveal(&st, &ie.path).is_ok());
     assert!(api::check_reveal(&st, &r.path).is_ok());
     assert_eq!(api::check_reveal(&st, d.join("data").join("keyinfo.json").to_str().unwrap()).unwrap_err().code, "INVALID");
     let _ = std::fs::remove_dir_all(&d);

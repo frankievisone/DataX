@@ -17,6 +17,7 @@ import re
 import sys
 import time
 from collections import OrderedDict
+from fractions import Fraction
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -37,6 +38,56 @@ BUSINESS_COLUMNS = ["name", "street", "city", "state", "zip5", "county", "dma", 
 SAFE_FILE = re.compile(r"[^A-Za-z0-9 ._-]+")
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "export_layouts.json"), encoding="utf-8") as _f:
     LAYOUTS = json.load(_f)
+
+# Audience insight: dimensions per entity (dimension, label, order). "count": largest first,
+# zero rows left out; "fixed": the order below, every value; "number": by the first number in
+# the value (1-10, 11-50...). "Unknown" always last. core/src/store.rs uses the same.
+INSIGHT_DIMENSIONS = {
+    "person": [("state", "State", "count"), ("age", "Age", "fixed"), ("gender", "Gender", "fixed")],
+    "business": [("state", "State", "count"), ("industry", "Industry", "count"),
+                 ("employee_range", "Company size", "number")],
+}
+# A trait profile needs this many of the audience (in the sample, if any), and lists a
+# trait only if at least max(PROFILE_MIN_COUNT, audience / 50) of them have it.
+PROFILE_MIN_AUDIENCE = 100
+PROFILE_MIN_COUNT = 10
+FIXED_ORDER = ["18-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75+", "Female", "Male", "Other"]
+
+
+def _order_values(vals, order):
+    known = [v for v in vals if v[0] != "Unknown"]
+    unknown = [v for v in vals if v[0] == "Unknown"]
+    if order == "count":
+        known = sorted((v for v in known if v[1] > 0), key=lambda v: (-v[1], v[0]))
+        unknown = [v for v in unknown if v[1] > 0]
+    elif order == "fixed":
+        known = sorted(known, key=lambda v: (FIXED_ORDER.index(v[0]) if v[0] in FIXED_ORDER else len(FIXED_ORDER), v[0]))
+    else:
+        def first_number(s):
+            m = re.search(r"[0-9][0-9,]*", s)
+            return int(m.group(0).replace(",", "")) if m else 1 << 62
+        known = sorted(known, key=lambda v: (first_number(v[0]), v[0]))
+    return known + unknown
+
+
+def pct(c: int, t: int) -> str:
+    """c / t as a percentage with one decimal, rounded half up, in integers (no float drift)."""
+    if t <= 0:
+        return ""
+    q = (2000 * c + t) // (2 * t)
+    return f"{q // 10}.{q % 10}"
+
+
+def index_of(c: int, a: int, b: int, t: int) -> str:
+    """(c / a) / (b / t) x 100, rounded half up: 100 = same share as everyone."""
+    if a <= 0 or b <= 0:
+        return ""
+    return str((200 * c * t + a * b) // (2 * a * b))
+
+
+def csv_field(x: str) -> str:
+    return '"' + x.replace('"', '""') + '"' if any(ch in x for ch in ',"\r\n') else x
+
 
 
 class UnlockError(Exception):
@@ -632,6 +683,116 @@ class AudienceStore:
                     except ValueError:
                         continue
         return out[::-1][:limit]
+
+    # ------------------------------------------------------------ insight
+    def _breakdown_bitmaps(self) -> dict:
+        """{(entity, dimension): [(value, BitMap)]} from the build (empty on older drives)."""
+        if not hasattr(self, "_breakdowns"):
+            has = one(self.con, """SELECT count(*) FROM duckdb_tables()
+                WHERE database_name = 'aud' AND table_name = 'breakdown_bitmaps'""")[0]
+            out = {}
+            if has:
+                for e, d, v, blob in self.con.execute(
+                        "SELECT entity, dimension, value, bitmap FROM aud.breakdown_bitmaps ORDER BY entity, dimension, value").fetchall():
+                    out.setdefault((e, d), []).append((v, BitMap.deserialize(blob)))
+            self._breakdowns = out
+        return self._breakdowns
+
+    def _sample_bitmaps(self, entity: str) -> dict:
+        """{trait_id: BitMap} of the trait profile sample (only when the drive has one)."""
+        cache = self.__dict__.setdefault("_samples", {})
+        if entity not in cache:
+            has = one(self.con, """SELECT count(*) FROM duckdb_tables()
+                WHERE database_name = 'aud' AND table_name = 'sample_bitmaps'""")[0]
+            rows = self.con.execute("SELECT trait_id, bitmap FROM aud.sample_bitmaps WHERE entity = ?",
+                                    [entity]).fetchall() if has else []
+            cache[entity] = {tid: BitMap.deserialize(b) for tid, b in rows}
+        return cache[entity]
+
+    def insight(self, aud: Audience, standouts: int = 20, common: int = 10) -> dict:
+        """Who is in the audience compared with everyone: breakdowns (state, age, gender;
+        state, industry, size for businesses) and a trait profile (traits over-represented,
+        and the most common). Counts only. core/src/store.rs insight returns the same."""
+        e = aud.entity
+        keys = self.resolve(aud)
+        n, total = len(keys), self.n[e]
+        out = {"entity": e, "count": n, "everyone": total, "breakdowns": []}
+        idx = self.index[e]
+        for dim, label, order in INSIGHT_DIMENSIONS[e]:
+            if dim == "state":
+                vals = [(t.value, keys.intersection_cardinality(self.bitmap(e, t.code)), t.size)
+                        for t in idx.traits if t.domain == "geo" and t.name == "state"]
+                rest = (n - sum(v[1] for v in vals), total - sum(v[2] for v in vals))
+                if rest[0] > 0:
+                    vals.append(("Unknown", rest[0], rest[1]))
+            else:
+                bms = self._breakdown_bitmaps().get((e, dim))
+                if bms is None:
+                    continue
+                vals = [(v, keys.intersection_cardinality(bm), len(bm)) for v, bm in bms]
+            out["breakdowns"].append({"dimension": dim, "label": label,
+                                      "values": [{"value": v, "count": c, "everyone": b}
+                                                 for v, c, b in _order_values(vals, order)]})
+        # Trait profile, on the build's sample when there is one (profile_sample in meta).
+        rate = int((self.meta.get("profile_sample") or {}).get(e, 1))
+        samples = self._sample_bitmaps(e) if rate > 1 else None
+        if rate > 1 and not samples:
+            rate = 1  # (a drive whose sample table is missing: use the full bitmaps)
+        if rate > 1:
+            a = keys & BitMap(range(0, total, rate))
+            base_total = len(range(0, total, rate))
+        else:
+            a, base_total = keys, total
+        na = len(a)
+        defined = set(refs(parse(aud.expr))) if aud.expr else set()
+        excluded = set((self.meta.get("profile_excluded_traits") or {}).get(e, []))
+        prof = {"sample_every": rate, "audience": na, "everyone": base_total,
+                "min_count": max(PROFILE_MIN_COUNT, na // 50), "too_small": na < PROFILE_MIN_AUDIENCE,
+                "standouts": [], "common": []}
+        if not prof["too_small"]:
+            cands = []
+            for t in idx.traits:
+                if t.domain == "geo" or t.size == 0 or t.code in excluded:
+                    continue
+                bm = samples.get(t.trait_id, BitMap()) if rate > 1 else self.bitmap(e, t.code)
+                b = len(bm)
+                if b == 0 or b >= base_total:
+                    continue
+                c = a.intersection_cardinality(bm)
+                if c >= prof["min_count"]:
+                    cands.append((t, c, b))
+            item = lambda t, c, b: {"code": t.code, "label": t.label, "domain": t.domain, "count": c,
+                                    "everyone": b, "in_definition": t.code in defined}
+            # (traits of the audience's own definition over-index by construction)
+            over = [x for x in cands if x[1] * base_total > na * x[2] and x[0].code not in defined]
+            over.sort(key=lambda x: (-Fraction(x[1], x[2]), -x[1], x[0].code))
+            prof["standouts"] = [item(*x) for x in over[:standouts]]
+            cands.sort(key=lambda x: (-x[1], x[0].code))
+            prof["common"] = [item(*x) for x in cands[:common]]
+        out["profile"] = prof
+        return out
+
+    def insight_csv(self, aud: Audience, path: str) -> dict:
+        """The insight as a CSV sheet: section, value, audience and everyone counts and
+        shares, index. Aggregates only. Same bytes as core/src/store.rs insight_csv."""
+        r = self.insight(aud)
+        lines = [["section", "value", "audience", "audience_pct", "everyone", "everyone_pct", "index"]]
+        for b in r["breakdowns"]:
+            for v in b["values"]:
+                lines.append([b["label"], v["value"], str(v["count"]), pct(v["count"], r["count"]),
+                              str(v["everyone"]), pct(v["everyone"], r["everyone"]),
+                              index_of(v["count"], r["count"], v["everyone"], r["everyone"])])
+        p = r["profile"]
+        for name, items in (("Stands out", p["standouts"]), ("Most common", p["common"])):
+            for t in items:
+                lines.append([name, t["label"], str(t["count"]), pct(t["count"], p["audience"]),
+                              str(t["everyone"]), pct(t["everyone"], p["everyone"]),
+                              index_of(t["count"], p["audience"], t["everyone"], p["everyone"])])
+        text = "".join(",".join(csv_field(x) for x in row) + "\n" for row in lines)
+        partial = path + ".partial"
+        _fsync_write(partial, text.encode("utf-8"))
+        os.replace(partial, path)
+        return {"path": path, "rows": len(lines) - 1}
 
     # ------------------------------------------------------------ places
     PLACE_LEVELS = ("state", "county", "zip5", "dma", "cbsa")

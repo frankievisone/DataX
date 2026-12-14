@@ -77,6 +77,16 @@ fn export(app: tauri::AppHandle, st: State<'_, AppState>, audience: Audience, la
 }
 
 #[tauri::command(async)]
+fn insight(st: State<'_, AppState>, audience: Audience) -> ApiResult<serde_json::Value> {
+    api::insight(&st, &audience)
+}
+
+#[tauri::command(async)]
+fn insight_export(st: State<'_, AppState>, audience: Audience, label: String, path: Option<String>) -> ApiResult<api::InsightExport> {
+    api::insight_export(&st, &audience, &label, path.as_deref())
+}
+
+#[tauri::command(async)]
 fn optout_add(st: State<'_, AppState>, entity: String, kind: String, value: String) -> ApiResult<api::Matched> {
     api::optout_add(&st, &entity, &kind, &value)
 }
@@ -164,7 +174,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             find_drives, unlock, lock, info, search_traits, list_places, count, preview, export,
             optout_add, optout_add_person, optout_import, optout_list, saved_list, saved_put, saved_delete,
-            export_log, reveal_export
+            export_log, reveal_export, insight, insight_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audience Search");

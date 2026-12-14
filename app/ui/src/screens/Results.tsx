@@ -1,7 +1,8 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Audience, type Row } from "../api";
 import { full } from "../lib/format";
+import { InsightView } from "./Insight";
 
 const PAGE = 100;
 /** Scrolling stops here; the whole audience is always available through Export. Keeps
@@ -15,7 +16,31 @@ const isContact = (c: string) => c.startsWith("email_") || c.startsWith("phone_"
 const sortable = (c: string) => !isContact(c) && c !== "employer";
 const pretty = (c: string) => c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
 
-export function Results({ audience }: { audience: Audience }) {
+type Tab = "preview" | "insight";
+
+/** The audience's records (Preview) or who they are compared with everyone (Insight). */
+export function Results({ audience, label, onAddTrait }: {
+  audience: Audience; label: string; onAddTrait?: (code: string, label: string) => void;
+}) {
+  const [tab, setTab] = useState<Tab>("preview");
+  const tabs = (
+    <div className="tabs small" role="tablist" aria-label="Results">
+      {(["preview", "insight"] as Tab[]).map((t) => (
+        <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+          {t === "preview" ? "Preview" : "Insight"}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <section className="results" aria-label={tab === "preview" ? "Preview" : "Insight"}>
+      {tab === "preview" ? <Preview audience={audience} tabs={tabs} />
+        : <InsightView audience={audience} label={label} tabs={tabs} onAddTrait={onAddTrait} />}
+    </section>
+  );
+}
+
+function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
   const [sort, setSort] = useState<{ col: string; desc: boolean } | null>(null);
   const [reveal, setReveal] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
@@ -98,15 +123,15 @@ export function Results({ audience }: { audience: Audience }) {
   const clickSort = (c: string) =>
     sortable(c) && setSort(sort?.col === c ? (sort.desc ? null : { col: c, desc: true }) : { col: c, desc: false });
 
-  if (error) return <section className="results" aria-label="Preview"><p className="error">{error}</p></section>;
-  if (total === null) return <section className="results" aria-label="Preview"><p className="muted pad">Loading…</p></section>;
+  if (error) return <><div className="toolbar">{tabs}</div><p className="error pad">{error}</p></>;
+  if (total === null) return <><div className="toolbar">{tabs}</div><p className="muted pad">Loading…</p></>;
   const padTop = items.length ? items[0].start : 0;
   const padBottom = items.length ? virt.getTotalSize() - items[items.length - 1].end : 0;
 
   return (
-    <section className="results" aria-label="Preview">
+    <>
       <div className="toolbar">
-        <span className="title">Preview</span>
+        {tabs}
         <span className="muted">
           {total === 0 ? "No matching records" : `Showing ${full(firstIdx + 1)}–${full(Math.min(lastIdx + 1, total))} of ${full(total)}`}
           {sort && ` · sorted by ${pretty(sort.col)}${sort.desc ? ", descending" : ""}`}
@@ -161,6 +186,6 @@ export function Results({ audience }: { audience: Audience }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </>
   );
 }

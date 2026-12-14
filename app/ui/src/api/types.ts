@@ -153,6 +153,26 @@ export class ApiError extends Error {
 export type LockReason = "idle" | "drive_removed" | "user";
 
 /** Everything the UI can ask of the core. Implemented by tauri.ts (real) and mock.ts (dev). */
+/** One value of a breakdown: how many in the audience and in everyone have it. */
+export interface InsightValue { value: string; count: number; everyone: number }
+export interface InsightBreakdown { dimension: string; label: string; values: InsightValue[] }
+export interface InsightTrait {
+  code: string; label: string; domain: string;
+  /** In the audience (sample) and in everyone (sample). */
+  count: number; everyone: number;
+  /** Already part of the audience's own definition. */
+  in_definition: boolean;
+}
+/** docs/app-api.md, `insight`. Counts in `profile` are from a sample of every Nth record. */
+export interface Insight {
+  entity: Entity; count: number; everyone: number;
+  breakdowns: InsightBreakdown[];
+  profile: {
+    sample_every: number; audience: number; everyone: number; min_count: number; too_small: boolean;
+    standouts: InsightTrait[]; common: InsightTrait[];
+  };
+}
+
 export interface Api {
   findDrives(): Promise<{ path: string; label: string }[]>;
   unlock(drive: string, passphrase: string): Promise<Info>;
@@ -164,6 +184,9 @@ export interface Api {
   preview(audience: Audience, opts: { limit: number; offset: number; sort?: string; desc?: boolean; reveal?: boolean }): Promise<PreviewResult>;
   export(audience: Audience, opts: ExportOptions,
          onProgress?: (done: number, total: number) => void): Promise<ExportResult>;
+  insight(audience: Audience): Promise<Insight>;
+  /** Write the insight as a CSV (default: exports/<label>-insight-<date>.csv). */
+  insightExport(audience: Audience, label: string, path?: string): Promise<{ path: string; rows: number }>;
   optoutAdd(entity: Entity, kind: "email" | "phone", value: string): Promise<{ matched: number }>;
   optoutAddPerson(firstName: string, lastName: string, zip5: string): Promise<{ matched: number }>;
   optoutImport(entity: Entity, csvPath: string): Promise<{ matched: number; rows: number }>;

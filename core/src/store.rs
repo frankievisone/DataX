@@ -12,7 +12,7 @@ use duckdb::{params, Connection};
 use roaring::RoaringBitmap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -223,6 +223,9 @@ pub struct Store {
     /// "With email" / "with phone" bitmaps per entity (aud.reach_bitmaps), loaded on first use.
     /// Empty on drives built before they existed.
     reach: Option<HashMap<(Entity, String), RoaringBitmap>>,
+    /// Insight: breakdown bitmaps (aud.breakdown_bitmaps) and profile samples (aud.sample_bitmaps).
+    breakdowns: Option<HashMap<(Entity, String), Vec<(String, RoaringBitmap)>>>,
+    samples: HashMap<Entity, HashMap<i32, RoaringBitmap>>,
 }
 
 fn restored_warning(what: &str, copy: &str) -> String {
@@ -236,6 +239,70 @@ fn restored_warning(what: &str, copy: &str) -> String {
 pub struct Reach {
     pub email: u64,
     pub phone: u64,
+}
+
+
+/// Audience insight dimensions per entity: (dimension, label, order); see Python INSIGHT_DIMENSIONS.
+pub fn insight_dimensions(e: Entity) -> &'static [(&'static str, &'static str, &'static str)] {
+    match e {
+        Entity::Person => &[("state", "State", "count"), ("age", "Age", "fixed"), ("gender", "Gender", "fixed")],
+        Entity::Business => &[("state", "State", "count"), ("industry", "Industry", "count"), ("employee_range", "Company size", "number")],
+    }
+}
+pub const PROFILE_MIN_AUDIENCE: u64 = 100;
+pub const PROFILE_MIN_COUNT: u64 = 10;
+const FIXED_ORDER: [&str; 10] = ["18-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75+", "Female", "Male", "Other"];
+
+fn order_values(vals: Vec<(String, u64, u64)>, order: &str) -> Vec<(String, u64, u64)> {
+    let (mut known, mut unknown): (Vec<_>, Vec<_>) = vals.into_iter().partition(|v| v.0 != "Unknown");
+    match order {
+        "count" => {
+            known.retain(|v| v.1 > 0);
+            known.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            unknown.retain(|v| v.1 > 0);
+        }
+        "fixed" => {
+            let pos = |s: &str| FIXED_ORDER.iter().position(|x| *x == s).unwrap_or(FIXED_ORDER.len());
+            known.sort_by(|a, b| pos(&a.0).cmp(&pos(&b.0)).then(a.0.cmp(&b.0)));
+        }
+        _ => {
+            let first_number = |s: &str| -> u64 {
+                let start = s.find(|c: char| c.is_ascii_digit());
+                match start {
+                    Some(i) => {
+                        let digits: String = s[i..].chars().take_while(|c| c.is_ascii_digit() || *c == ',').filter(|c| *c != ',').collect();
+                        digits.parse().unwrap_or(1 << 62)
+                    }
+                    None => 1 << 62,
+                }
+            };
+            known.sort_by(|a, b| first_number(&a.0).cmp(&first_number(&b.0)).then(a.0.cmp(&b.0)));
+        }
+    }
+    known.extend(unknown);
+    known
+}
+
+/// c / t as a percentage with one decimal, rounded half up, in integers (Python `pct`).
+pub fn pct(c: u64, t: u64) -> String {
+    if t == 0 {
+        return String::new();
+    }
+    let q = (2000 * c as u128 + t as u128) / (2 * t as u128);
+    format!("{}.{}", q / 10, q % 10)
+}
+
+/// (c / a) / (b / t) x 100, rounded half up (Python `index_of`).
+pub fn index_of(c: u64, a: u64, b: u64, t: u64) -> String {
+    if a == 0 || b == 0 {
+        return String::new();
+    }
+    let (c, a, b, t) = (c as u128, a as u128, b as u128, t as u128);
+    ((200 * c * t + a * b) / (2 * a * b)).to_string()
+}
+
+fn csv_field(x: &str) -> String {
+    if x.contains([',', '"', '\r', '\n']) { format!("\"{}\"", x.replace('"', "\"\"")) } else { x.to_string() }
 }
 
 /// Export layouts shared with the Python engine (engine/audience_engine/export_layouts.json).
@@ -339,6 +406,8 @@ impl Store {
             traits: HashMap::new(),
             embedder: std::sync::OnceLock::new(),
             reach: None,
+            breakdowns: None,
+            samples: HashMap::new(),
             cache: BitmapCache::new((ram as f64 * if low { 0.05 } else { 0.25 }) as usize),
             optout_key: keys.optout_key,
             optouts: Vec::new(),
@@ -948,6 +1017,183 @@ impl Store {
             String::new(),
         ]);
         Ok(lines.join("\n"))
+    }
+
+    fn has_table(&self, name: &str) -> Result<bool> {
+        let n: i64 = self.con.query_row(
+            "SELECT count(*) FROM duckdb_tables() WHERE database_name = 'aud' AND table_name = ?",
+            params![name],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+
+    fn breakdown_bitmaps(&mut self) -> Result<&HashMap<(Entity, String), Vec<(String, RoaringBitmap)>>> {
+        if self.breakdowns.is_none() {
+            let mut map: HashMap<(Entity, String), Vec<(String, RoaringBitmap)>> = HashMap::new();
+            if self.has_table("breakdown_bitmaps")? {
+                let mut st = self.con.prepare("SELECT entity, dimension, value, bitmap FROM aud.breakdown_bitmaps ORDER BY entity, dimension, value")?;
+                let rows: Vec<(String, String, String, Vec<u8>)> =
+                    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<std::result::Result<_, _>>()?;
+                for (e, d, v, blob) in rows {
+                    map.entry((Entity::parse(&e)?, d)).or_default().push((v, RoaringBitmap::deserialize_from(&blob[..])?));
+                }
+            }
+            self.breakdowns = Some(map);
+        }
+        Ok(self.breakdowns.as_ref().unwrap())
+    }
+
+    fn sample_bitmaps(&mut self, e: Entity) -> Result<&HashMap<i32, RoaringBitmap>> {
+        if !self.samples.contains_key(&e) {
+            let mut map = HashMap::new();
+            if self.has_table("sample_bitmaps")? {
+                let mut st = self.con.prepare("SELECT trait_id, bitmap FROM aud.sample_bitmaps WHERE entity = ?")?;
+                let rows: Vec<(i32, Vec<u8>)> = st.query_map(params![e.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?;
+                for (id, blob) in rows {
+                    map.insert(id, RoaringBitmap::deserialize_from(&blob[..])?);
+                }
+            }
+            self.samples.insert(e, map);
+        }
+        Ok(&self.samples[&e])
+    }
+
+    /// Python `insight`: breakdowns and a trait profile of the audience against everyone.
+    pub fn insight(&mut self, aud: &Audience) -> Result<Value> {
+        self.insight_top(aud, 20, 10)
+    }
+
+    pub fn insight_top(&mut self, aud: &Audience, standouts: usize, common: usize) -> Result<Value> {
+        let e = aud.entity;
+        let keys = self.resolve(aud)?;
+        let n = keys.len();
+        let total = self.counts[&e] as u64;
+        let mut breakdowns = Vec::new();
+        for (dim, label, order) in insight_dimensions(e) {
+            let mut vals: Vec<(String, u64, u64)> = Vec::new();
+            if *dim == "state" {
+                let states: Vec<(String, String, u64)> = self.traits[&e].traits.iter()
+                    .filter(|t| t.domain == "geo" && t.name == "state")
+                    .map(|t| (t.value.clone(), t.code.clone(), t.size as u64)).collect();
+                for (v, code, size) in states {
+                    let bm = self.bitmap(e, &code)?;
+                    vals.push((v, keys.intersection_len(&bm), size));
+                }
+                let (sc, sb): (u64, u64) = vals.iter().fold((0, 0), |a, v| (a.0 + v.1, a.1 + v.2));
+                if n > sc {
+                    vals.push(("Unknown".into(), n - sc, total.saturating_sub(sb)));
+                }
+            } else {
+                let bms = self.breakdown_bitmaps()?;
+                let Some(list) = bms.get(&(e, dim.to_string())) else { continue };
+                vals = list.iter().map(|(v, bm)| (v.clone(), keys.intersection_len(bm), bm.len())).collect();
+            }
+            let values: Vec<Value> = order_values(vals, order).into_iter()
+                .map(|(v, c, b)| serde_json::json!({"value": v, "count": c, "everyone": b})).collect();
+            breakdowns.push(serde_json::json!({"dimension": dim, "label": label, "values": values}));
+        }
+        // Trait profile, on the build's sample when there is one (meta profile_sample).
+        let mut rate = self.meta.get("profile_sample").and_then(|p| p.get(e.as_str())).and_then(Value::as_u64).unwrap_or(1).max(1);
+        if rate > 1 && self.sample_bitmaps(e)?.is_empty() {
+            rate = 1;
+        }
+        let (a, base_total) = if rate > 1 {
+            let mut sample = RoaringBitmap::new();
+            let mut k = 0u64;
+            while k < total {
+                sample.insert(k as u32);
+                k += rate;
+            }
+            let bt = sample.len();
+            (&keys & &sample, bt)
+        } else {
+            (keys.clone(), total)
+        };
+        let na = a.len();
+        let defined: BTreeSet<String> = match &aud.expr {
+            Some(x) => refs(&parse(x)?),
+            None => BTreeSet::new(),
+        };
+        let excluded: HashSet<String> = self.meta.get("profile_excluded_traits").and_then(|p| p.get(e.as_str()))
+            .and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        let min_count = PROFILE_MIN_COUNT.max(na / 50);
+        let too_small = na < PROFILE_MIN_AUDIENCE;
+        let mut st_items: Vec<Value> = Vec::new();
+        let mut co_items: Vec<Value> = Vec::new();
+        if !too_small {
+            let candidates: Vec<(String, String, String, i32)> = self.traits[&e].traits.iter()
+                .filter(|t| t.domain != "geo" && t.size > 0 && !excluded.contains(&t.code))
+                .map(|t| (t.code.clone(), t.label.clone(), t.domain.clone(), t.trait_id)).collect();
+            let mut cands: Vec<(String, String, String, u64, u64)> = Vec::new();
+            for (code, label, domain, id) in candidates {
+                let bm = if rate > 1 {
+                    self.sample_bitmaps(e)?.get(&id).cloned().unwrap_or_default()
+                } else {
+                    self.bitmap(e, &code)?
+                };
+                let b = bm.len();
+                if b == 0 || b >= base_total {
+                    continue;
+                }
+                let c = a.intersection_len(&bm);
+                if c >= min_count {
+                    cands.push((code, label, domain, c, b));
+                }
+            }
+            let item = |x: &(String, String, String, u64, u64)| serde_json::json!({
+                "code": x.0, "label": x.1, "domain": x.2, "count": x.3, "everyone": x.4, "in_definition": defined.contains(&x.0)});
+            // (traits of the audience's own definition over-index by construction)
+            let mut over: Vec<&(String, String, String, u64, u64)> = cands.iter()
+                .filter(|x| (x.3 as u128) * (base_total as u128) > (na as u128) * (x.4 as u128) && !defined.contains(&x.0)).collect();
+            over.sort_by(|p, q| {
+                // c_q / b_q vs c_p / b_p, exactly
+                ((q.3 as u128) * (p.4 as u128)).cmp(&((p.3 as u128) * (q.4 as u128)))
+                    .then(q.3.cmp(&p.3)).then(p.0.cmp(&q.0))
+            });
+            st_items = over.iter().take(standouts).map(|x| item(x)).collect();
+            let mut all: Vec<&(String, String, String, u64, u64)> = cands.iter().collect();
+            all.sort_by(|p, q| q.3.cmp(&p.3).then(p.0.cmp(&q.0)));
+            co_items = all.iter().take(common).map(|x| item(x)).collect();
+        }
+        Ok(serde_json::json!({
+            "entity": e.as_str(), "count": n, "everyone": total, "breakdowns": breakdowns,
+            "profile": {"sample_every": rate, "audience": na, "everyone": base_total, "min_count": min_count,
+                        "too_small": too_small, "standouts": st_items, "common": co_items},
+        }))
+    }
+
+    /// Python `insight_csv`: the insight as a CSV sheet (aggregates only), same bytes.
+    pub fn insight_csv(&mut self, aud: &Audience, path: &Path) -> Result<u64> {
+        use std::io::Write;
+        let r = self.insight(aud)?;
+        let mut lines: Vec<Vec<String>> = vec![["section", "value", "audience", "audience_pct", "everyone", "everyone_pct", "index"].iter().map(|s| s.to_string()).collect()];
+        let u = |v: &Value| v.as_u64().unwrap_or(0);
+        let (count, everyone) = (u(&r["count"]), u(&r["everyone"]));
+        for b in r["breakdowns"].as_array().unwrap() {
+            for v in b["values"].as_array().unwrap() {
+                let (c, e) = (u(&v["count"]), u(&v["everyone"]));
+                lines.push(vec![b["label"].as_str().unwrap().into(), v["value"].as_str().unwrap().into(), c.to_string(), pct(c, count),
+                                e.to_string(), pct(e, everyone), index_of(c, count, e, everyone)]);
+            }
+        }
+        let p = &r["profile"];
+        let (pa, pe) = (u(&p["audience"]), u(&p["everyone"]));
+        for (name, key) in [("Stands out", "standouts"), ("Most common", "common")] {
+            for t in p[key].as_array().unwrap() {
+                let (c, e) = (u(&t["count"]), u(&t["everyone"]));
+                lines.push(vec![name.into(), t["label"].as_str().unwrap().into(), c.to_string(), pct(c, pa),
+                                e.to_string(), pct(e, pe), index_of(c, pa, e, pe)]);
+            }
+        }
+        let text: String = lines.iter().map(|row| row.iter().map(|x| csv_field(x)).collect::<Vec<_>>().join(",") + "\n").collect();
+        let partial = partial_path(path);
+        let mut f = fs::File::create(&partial)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(&partial, path)?;
+        Ok(lines.len() as u64 - 1)
     }
 
     /// Places for the location picker, largest first; `parent` = state code (see Python).

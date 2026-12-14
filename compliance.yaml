@@ -55,6 +55,10 @@ sensitive_categories_without_state_rules: []
 # a state rule, as if they lived in each listed state. false: keep their sensitive traits.
 withhold_sensitive_when_state_unknown: true
 
+# Audience insight (trait profile: traits an audience has more or less than everyone).
+# true (safe default): traits with any sensitive_category are never listed in a profile.
+insight_leaves_out_sensitive_traits: true
+
 suppression:
   # Remove any person or business whose email or phone matches suppression.parquet.
   enabled: true

@@ -80,6 +80,18 @@ box, and "within ›" to drill from a state into its places (`list_places`). Lis
   turns itself off when leaving the screen.
 - A "Preview" card: "Showing 1–39 of 52,341", the sort if any, Columns and Reveal contacts.
   Export lives on the count card.
+- **Preview | Insight** tabs on the results card. Insight (loaded when the tab is opened):
+  - A bar chart per breakdown (state, age, gender; for businesses state, industry, company
+    size): the audience's share as a bar in the accent colour, everyone's share as a dark tick.
+    Age and company size keep their natural order; state and industry show the top 8, then
+    "Other (n)", then Unknown. Hovering or focusing a row shows its count, both shares and
+    the index (100 = same as everyone). "Table view" shows every chart as a table.
+  - "Stands out": traits this audience has more often than everyone, highest index first, each
+    with "+ Add" (adds the trait as its own rule row; in Advanced mode, `AND` to the
+    expression). "Most common": the traits most of them hold, with "in the definition" on the
+    traits the audience was built from. A note says when traits are counted on a sample.
+  - Too small to profile (under 100 sampled): a plain message instead of the trait lists.
+  - "Export insight (CSV)" writes counts only (no contacts) to `exports/`, with Show in folder.
 
 ## 4. Export
 

@@ -2089,6 +2089,4148 @@
       "data_sheet_sha256": "d1c3874c521dd6373df6fd1a2579ae9fff51076a4c64f966986cf3857a810f05"
     }
   ],
+  "insights": [
+    {
+      "entity": "person",
+      "count": 5572,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 649,
+              "everyone": 649
+            },
+            {
+              "value": "TX",
+              "count": 510,
+              "everyone": 510
+            },
+            {
+              "value": "FL",
+              "count": 398,
+              "everyone": 398
+            },
+            {
+              "value": "NY",
+              "count": 338,
+              "everyone": 338
+            },
+            {
+              "value": "IL",
+              "count": 235,
+              "everyone": 235
+            },
+            {
+              "value": "PA",
+              "count": 201,
+              "everyone": 201
+            },
+            {
+              "value": "GA",
+              "count": 200,
+              "everyone": 200
+            },
+            {
+              "value": "OH",
+              "count": 195,
+              "everyone": 195
+            },
+            {
+              "value": "NC",
+              "count": 166,
+              "everyone": 166
+            },
+            {
+              "value": "MI",
+              "count": 160,
+              "everyone": 160
+            },
+            {
+              "value": "NJ",
+              "count": 153,
+              "everyone": 153
+            },
+            {
+              "value": "VA",
+              "count": 147,
+              "everyone": 147
+            },
+            {
+              "value": "AZ",
+              "count": 137,
+              "everyone": 137
+            },
+            {
+              "value": "WA",
+              "count": 129,
+              "everyone": 129
+            },
+            {
+              "value": "MA",
+              "count": 126,
+              "everyone": 126
+            },
+            {
+              "value": "IN",
+              "count": 119,
+              "everyone": 119
+            },
+            {
+              "value": "TN",
+              "count": 112,
+              "everyone": 112
+            },
+            {
+              "value": "WI",
+              "count": 110,
+              "everyone": 110
+            },
+            {
+              "value": "CO",
+              "count": 99,
+              "everyone": 99
+            },
+            {
+              "value": "MD",
+              "count": 92,
+              "everyone": 92
+            },
+            {
+              "value": "KY",
+              "count": 89,
+              "everyone": 89
+            },
+            {
+              "value": "MO",
+              "count": 86,
+              "everyone": 86
+            },
+            {
+              "value": "AL",
+              "count": 85,
+              "everyone": 85
+            },
+            {
+              "value": "SC",
+              "count": 85,
+              "everyone": 85
+            },
+            {
+              "value": "MN",
+              "count": 81,
+              "everyone": 81
+            },
+            {
+              "value": "OK",
+              "count": 72,
+              "everyone": 72
+            },
+            {
+              "value": "LA",
+              "count": 70,
+              "everyone": 70
+            },
+            {
+              "value": "CT",
+              "count": 68,
+              "everyone": 68
+            },
+            {
+              "value": "NV",
+              "count": 64,
+              "everyone": 64
+            },
+            {
+              "value": "UT",
+              "count": 57,
+              "everyone": 57
+            },
+            {
+              "value": "MS",
+              "count": 55,
+              "everyone": 55
+            },
+            {
+              "value": "OR",
+              "count": 48,
+              "everyone": 48
+            },
+            {
+              "value": "AR",
+              "count": 45,
+              "everyone": 45
+            },
+            {
+              "value": "IA",
+              "count": 45,
+              "everyone": 45
+            },
+            {
+              "value": "KS",
+              "count": 43,
+              "everyone": 43
+            },
+            {
+              "value": "WV",
+              "count": 36,
+              "everyone": 36
+            },
+            {
+              "value": "NM",
+              "count": 32,
+              "everyone": 32
+            },
+            {
+              "value": "NE",
+              "count": 31,
+              "everyone": 31
+            },
+            {
+              "value": "ID",
+              "count": 29,
+              "everyone": 29
+            },
+            {
+              "value": "HI",
+              "count": 26,
+              "everyone": 26
+            },
+            {
+              "value": "NH",
+              "count": 22,
+              "everyone": 22
+            },
+            {
+              "value": "SD",
+              "count": 21,
+              "everyone": 21
+            },
+            {
+              "value": "MT",
+              "count": 18,
+              "everyone": 18
+            },
+            {
+              "value": "ME",
+              "count": 15,
+              "everyone": 15
+            },
+            {
+              "value": "DE",
+              "count": 13,
+              "everyone": 13
+            },
+            {
+              "value": "RI",
+              "count": 13,
+              "everyone": 13
+            },
+            {
+              "value": "VT",
+              "count": 11,
+              "everyone": 11
+            },
+            {
+              "value": "DC",
+              "count": 10,
+              "everyone": 10
+            },
+            {
+              "value": "ND",
+              "count": 9,
+              "everyone": 9
+            },
+            {
+              "value": "WY",
+              "count": 9,
+              "everyone": 9
+            },
+            {
+              "value": "AK",
+              "count": 8,
+              "everyone": 8
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 377,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 694,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 703,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 738,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 686,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 638,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 1562,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 174,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 2787,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 2613,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 172,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 1858,
+        "everyone": 1858,
+        "min_count": 37,
+        "too_small": false,
+        "standouts": [],
+        "common": [
+          {
+            "code": "household.has_children_in_household=false",
+            "label": "No children in household",
+            "domain": "household",
+            "count": 1194,
+            "everyone": 1194,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=true",
+            "label": "Homeowner",
+            "domain": "household",
+            "count": 1156,
+            "everyone": 1156,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Unknown",
+            "label": "Job function: Unknown",
+            "domain": "employment",
+            "count": 734,
+            "everyone": 734,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=false",
+            "label": "Renter",
+            "domain": "household",
+            "count": 702,
+            "everyone": 702,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Unknown",
+            "label": "Job level: Unknown",
+            "domain": "employment",
+            "count": 671,
+            "everyone": 671,
+            "in_definition": false
+          },
+          {
+            "code": "household.has_children_in_household=true",
+            "label": "Children in household",
+            "domain": "household",
+            "count": 664,
+            "everyone": 664,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=Bachelor's Degree",
+            "label": "Bachelor's Degree",
+            "domain": "education",
+            "count": 581,
+            "everyone": 581,
+            "in_definition": false
+          },
+          {
+            "code": "affinity.Pets>Dog Owners",
+            "label": "Dog owner",
+            "domain": "affinity",
+            "count": 554,
+            "everyone": 554,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=High School",
+            "label": "High School",
+            "domain": "education",
+            "count": 543,
+            "everyone": 543,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Entry",
+            "label": "Job level: Entry",
+            "domain": "employment",
+            "count": 514,
+            "everyone": 514,
+            "in_definition": false
+          }
+        ]
+      }
+    },
+    {
+      "entity": "person",
+      "count": 195,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "OH",
+              "count": 195,
+              "everyone": 195
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 12,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 28,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 18,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 23,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 17,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 21,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 70,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 6,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 102,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 83,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 10,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 65,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "person",
+      "count": 114,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "OH",
+              "count": 114,
+              "everyone": 195
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 6,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 17,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 10,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 15,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 7,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 13,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 42,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 4,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 55,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 51,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 8,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 39,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "person",
+      "count": 317,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "TX",
+              "count": 40,
+              "everyone": 510
+            },
+            {
+              "value": "CA",
+              "count": 34,
+              "everyone": 649
+            },
+            {
+              "value": "FL",
+              "count": 25,
+              "everyone": 398
+            },
+            {
+              "value": "NY",
+              "count": 19,
+              "everyone": 338
+            },
+            {
+              "value": "OH",
+              "count": 15,
+              "everyone": 195
+            },
+            {
+              "value": "NC",
+              "count": 14,
+              "everyone": 166
+            },
+            {
+              "value": "GA",
+              "count": 13,
+              "everyone": 200
+            },
+            {
+              "value": "IL",
+              "count": 11,
+              "everyone": 235
+            },
+            {
+              "value": "NJ",
+              "count": 10,
+              "everyone": 153
+            },
+            {
+              "value": "PA",
+              "count": 10,
+              "everyone": 201
+            },
+            {
+              "value": "AZ",
+              "count": 9,
+              "everyone": 137
+            },
+            {
+              "value": "MA",
+              "count": 9,
+              "everyone": 126
+            },
+            {
+              "value": "SC",
+              "count": 9,
+              "everyone": 85
+            },
+            {
+              "value": "IN",
+              "count": 8,
+              "everyone": 119
+            },
+            {
+              "value": "WA",
+              "count": 7,
+              "everyone": 129
+            },
+            {
+              "value": "TN",
+              "count": 6,
+              "everyone": 112
+            },
+            {
+              "value": "IA",
+              "count": 5,
+              "everyone": 45
+            },
+            {
+              "value": "MI",
+              "count": 5,
+              "everyone": 160
+            },
+            {
+              "value": "MO",
+              "count": 5,
+              "everyone": 86
+            },
+            {
+              "value": "CO",
+              "count": 4,
+              "everyone": 99
+            },
+            {
+              "value": "LA",
+              "count": 4,
+              "everyone": 70
+            },
+            {
+              "value": "MD",
+              "count": 4,
+              "everyone": 92
+            },
+            {
+              "value": "MN",
+              "count": 4,
+              "everyone": 81
+            },
+            {
+              "value": "MS",
+              "count": 4,
+              "everyone": 55
+            },
+            {
+              "value": "NV",
+              "count": 4,
+              "everyone": 64
+            },
+            {
+              "value": "VA",
+              "count": 4,
+              "everyone": 147
+            },
+            {
+              "value": "WI",
+              "count": 4,
+              "everyone": 110
+            },
+            {
+              "value": "WV",
+              "count": 4,
+              "everyone": 36
+            },
+            {
+              "value": "CT",
+              "count": 3,
+              "everyone": 68
+            },
+            {
+              "value": "NH",
+              "count": 3,
+              "everyone": 22
+            },
+            {
+              "value": "NM",
+              "count": 3,
+              "everyone": 32
+            },
+            {
+              "value": "ID",
+              "count": 2,
+              "everyone": 29
+            },
+            {
+              "value": "KY",
+              "count": 2,
+              "everyone": 89
+            },
+            {
+              "value": "OK",
+              "count": 2,
+              "everyone": 72
+            },
+            {
+              "value": "OR",
+              "count": 2,
+              "everyone": 48
+            },
+            {
+              "value": "SD",
+              "count": 2,
+              "everyone": 21
+            },
+            {
+              "value": "AL",
+              "count": 1,
+              "everyone": 85
+            },
+            {
+              "value": "HI",
+              "count": 1,
+              "everyone": 26
+            },
+            {
+              "value": "KS",
+              "count": 1,
+              "everyone": 43
+            },
+            {
+              "value": "ME",
+              "count": 1,
+              "everyone": 15
+            },
+            {
+              "value": "ND",
+              "count": 1,
+              "everyone": 9
+            },
+            {
+              "value": "RI",
+              "count": 1,
+              "everyone": 13
+            },
+            {
+              "value": "UT",
+              "count": 1,
+              "everyone": 57
+            },
+            {
+              "value": "WY",
+              "count": 1,
+              "everyone": 9
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 22,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 40,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 44,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 39,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 27,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 41,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 93,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 11,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 149,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 157,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 11,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 96,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "person",
+      "count": 1340,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 160,
+              "everyone": 649
+            },
+            {
+              "value": "TX",
+              "count": 110,
+              "everyone": 510
+            },
+            {
+              "value": "NY",
+              "count": 100,
+              "everyone": 338
+            },
+            {
+              "value": "FL",
+              "count": 98,
+              "everyone": 398
+            },
+            {
+              "value": "PA",
+              "count": 49,
+              "everyone": 201
+            },
+            {
+              "value": "GA",
+              "count": 48,
+              "everyone": 200
+            },
+            {
+              "value": "IL",
+              "count": 48,
+              "everyone": 235
+            },
+            {
+              "value": "OH",
+              "count": 42,
+              "everyone": 195
+            },
+            {
+              "value": "MI",
+              "count": 40,
+              "everyone": 160
+            },
+            {
+              "value": "NJ",
+              "count": 40,
+              "everyone": 153
+            },
+            {
+              "value": "NC",
+              "count": 39,
+              "everyone": 166
+            },
+            {
+              "value": "VA",
+              "count": 39,
+              "everyone": 147
+            },
+            {
+              "value": "WI",
+              "count": 33,
+              "everyone": 110
+            },
+            {
+              "value": "CO",
+              "count": 31,
+              "everyone": 99
+            },
+            {
+              "value": "TN",
+              "count": 31,
+              "everyone": 112
+            },
+            {
+              "value": "AZ",
+              "count": 30,
+              "everyone": 137
+            },
+            {
+              "value": "IN",
+              "count": 29,
+              "everyone": 119
+            },
+            {
+              "value": "KY",
+              "count": 29,
+              "everyone": 89
+            },
+            {
+              "value": "WA",
+              "count": 27,
+              "everyone": 129
+            },
+            {
+              "value": "MA",
+              "count": 25,
+              "everyone": 126
+            },
+            {
+              "value": "MD",
+              "count": 24,
+              "everyone": 92
+            },
+            {
+              "value": "MO",
+              "count": 22,
+              "everyone": 86
+            },
+            {
+              "value": "AL",
+              "count": 21,
+              "everyone": 85
+            },
+            {
+              "value": "LA",
+              "count": 20,
+              "everyone": 70
+            },
+            {
+              "value": "NV",
+              "count": 17,
+              "everyone": 64
+            },
+            {
+              "value": "UT",
+              "count": 17,
+              "everyone": 57
+            },
+            {
+              "value": "OK",
+              "count": 16,
+              "everyone": 72
+            },
+            {
+              "value": "SC",
+              "count": 14,
+              "everyone": 85
+            },
+            {
+              "value": "IA",
+              "count": 13,
+              "everyone": 45
+            },
+            {
+              "value": "NE",
+              "count": 13,
+              "everyone": 31
+            },
+            {
+              "value": "MN",
+              "count": 12,
+              "everyone": 81
+            },
+            {
+              "value": "OR",
+              "count": 12,
+              "everyone": 48
+            },
+            {
+              "value": "KS",
+              "count": 11,
+              "everyone": 43
+            },
+            {
+              "value": "CT",
+              "count": 8,
+              "everyone": 68
+            },
+            {
+              "value": "ID",
+              "count": 8,
+              "everyone": 29
+            },
+            {
+              "value": "AR",
+              "count": 7,
+              "everyone": 45
+            },
+            {
+              "value": "MS",
+              "count": 7,
+              "everyone": 55
+            },
+            {
+              "value": "NM",
+              "count": 7,
+              "everyone": 32
+            },
+            {
+              "value": "SD",
+              "count": 6,
+              "everyone": 21
+            },
+            {
+              "value": "WV",
+              "count": 6,
+              "everyone": 36
+            },
+            {
+              "value": "MT",
+              "count": 4,
+              "everyone": 18
+            },
+            {
+              "value": "ND",
+              "count": 4,
+              "everyone": 9
+            },
+            {
+              "value": "NH",
+              "count": 4,
+              "everyone": 22
+            },
+            {
+              "value": "VT",
+              "count": 4,
+              "everyone": 11
+            },
+            {
+              "value": "DE",
+              "count": 3,
+              "everyone": 13
+            },
+            {
+              "value": "ME",
+              "count": 3,
+              "everyone": 15
+            },
+            {
+              "value": "AK",
+              "count": 2,
+              "everyone": 8
+            },
+            {
+              "value": "HI",
+              "count": 2,
+              "everyone": 26
+            },
+            {
+              "value": "RI",
+              "count": 2,
+              "everyone": 13
+            },
+            {
+              "value": "WY",
+              "count": 2,
+              "everyone": 9
+            },
+            {
+              "value": "DC",
+              "count": 1,
+              "everyone": 10
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 88,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 171,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 173,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 173,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 155,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 180,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 365,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 35,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 658,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 649,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 33,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 425,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": false,
+        "standouts": [
+          {
+            "code": "intent.Business>CRM Software",
+            "label": "Researching CRM software",
+            "domain": "intent",
+            "count": 14,
+            "everyone": 34,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0018",
+            "label": "Synthetic interest topic 0018",
+            "domain": "intent",
+            "count": 10,
+            "everyone": 26,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0016",
+            "label": "Synthetic interest topic 0016",
+            "domain": "intent",
+            "count": 20,
+            "everyone": 56,
+            "in_definition": false
+          },
+          {
+            "code": "affinity.News>Public Radio",
+            "label": "Listens to public radio",
+            "domain": "affinity",
+            "count": 45,
+            "everyone": 139,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0037",
+            "label": "Synthetic interest topic 0037",
+            "domain": "intent",
+            "count": 27,
+            "everyone": 87,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0004",
+            "label": "Synthetic interest topic 0004",
+            "domain": "intent",
+            "count": 13,
+            "everyone": 44,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Education",
+            "label": "Job function: Education",
+            "domain": "employment",
+            "count": 32,
+            "everyone": 109,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0006",
+            "label": "Synthetic interest topic 0006",
+            "domain": "intent",
+            "count": 21,
+            "everyone": 72,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=Some College",
+            "label": "Some College",
+            "domain": "education",
+            "count": 113,
+            "everyone": 392,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0035",
+            "label": "Synthetic interest topic 0035",
+            "domain": "intent",
+            "count": 25,
+            "everyone": 87,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Travel>Cruises",
+            "label": "Researching cruises",
+            "domain": "intent",
+            "count": 21,
+            "everyone": 75,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0030",
+            "label": "Synthetic interest topic 0030",
+            "domain": "intent",
+            "count": 22,
+            "everyone": 80,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0027",
+            "label": "Synthetic interest topic 0027",
+            "domain": "intent",
+            "count": 28,
+            "everyone": 103,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0009",
+            "label": "Synthetic interest topic 0009",
+            "domain": "intent",
+            "count": 28,
+            "everyone": 104,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0001",
+            "label": "Synthetic interest topic 0001",
+            "domain": "intent",
+            "count": 30,
+            "everyone": 112,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0022",
+            "label": "Synthetic interest topic 0022",
+            "domain": "intent",
+            "count": 29,
+            "everyone": 109,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Home>Remodeling",
+            "label": "Planning a home remodel",
+            "domain": "intent",
+            "count": 33,
+            "everyone": 126,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Insurance>Auto Insurance",
+            "label": "Shopping for auto insurance",
+            "domain": "intent",
+            "count": 22,
+            "everyone": 86,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Auto>Electric Vehicles",
+            "label": "Researching electric vehicles",
+            "domain": "intent",
+            "count": 26,
+            "everyone": 102,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0014",
+            "label": "Synthetic interest topic 0014",
+            "domain": "intent",
+            "count": 13,
+            "everyone": 51,
+            "in_definition": false
+          }
+        ],
+        "common": [
+          {
+            "code": "affinity.Pets>Dog Owners",
+            "label": "Dog owner",
+            "domain": "affinity",
+            "count": 425,
+            "everyone": 554,
+            "in_definition": true
+          },
+          {
+            "code": "household.has_children_in_household=false",
+            "label": "No children in household",
+            "domain": "household",
+            "count": 270,
+            "everyone": 1194,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=true",
+            "label": "Homeowner",
+            "domain": "household",
+            "count": 255,
+            "everyone": 1156,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Unknown",
+            "label": "Job function: Unknown",
+            "domain": "employment",
+            "count": 176,
+            "everyone": 734,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=false",
+            "label": "Renter",
+            "domain": "household",
+            "count": 170,
+            "everyone": 702,
+            "in_definition": false
+          },
+          {
+            "code": "household.has_children_in_household=true",
+            "label": "Children in household",
+            "domain": "household",
+            "count": 155,
+            "everyone": 664,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Unknown",
+            "label": "Job level: Unknown",
+            "domain": "employment",
+            "count": 154,
+            "everyone": 671,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Entry",
+            "label": "Job level: Entry",
+            "domain": "employment",
+            "count": 125,
+            "everyone": 514,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=Bachelor's Degree",
+            "label": "Bachelor's Degree",
+            "domain": "education",
+            "count": 118,
+            "everyone": 581,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=High School",
+            "label": "High School",
+            "domain": "education",
+            "count": 118,
+            "everyone": 543,
+            "in_definition": false
+          }
+        ]
+      }
+    },
+    {
+      "entity": "person",
+      "count": 3617,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 429,
+              "everyone": 649
+            },
+            {
+              "value": "TX",
+              "count": 333,
+              "everyone": 510
+            },
+            {
+              "value": "FL",
+              "count": 254,
+              "everyone": 398
+            },
+            {
+              "value": "NY",
+              "count": 221,
+              "everyone": 338
+            },
+            {
+              "value": "IL",
+              "count": 155,
+              "everyone": 235
+            },
+            {
+              "value": "PA",
+              "count": 140,
+              "everyone": 201
+            },
+            {
+              "value": "OH",
+              "count": 123,
+              "everyone": 195
+            },
+            {
+              "value": "GA",
+              "count": 119,
+              "everyone": 200
+            },
+            {
+              "value": "NC",
+              "count": 111,
+              "everyone": 166
+            },
+            {
+              "value": "MI",
+              "count": 108,
+              "everyone": 160
+            },
+            {
+              "value": "VA",
+              "count": 96,
+              "everyone": 147
+            },
+            {
+              "value": "NJ",
+              "count": 95,
+              "everyone": 153
+            },
+            {
+              "value": "WA",
+              "count": 85,
+              "everyone": 129
+            },
+            {
+              "value": "AZ",
+              "count": 83,
+              "everyone": 137
+            },
+            {
+              "value": "MA",
+              "count": 78,
+              "everyone": 126
+            },
+            {
+              "value": "WI",
+              "count": 78,
+              "everyone": 110
+            },
+            {
+              "value": "TN",
+              "count": 75,
+              "everyone": 112
+            },
+            {
+              "value": "IN",
+              "count": 74,
+              "everyone": 119
+            },
+            {
+              "value": "AL",
+              "count": 62,
+              "everyone": 85
+            },
+            {
+              "value": "CO",
+              "count": 62,
+              "everyone": 99
+            },
+            {
+              "value": "MD",
+              "count": 62,
+              "everyone": 92
+            },
+            {
+              "value": "SC",
+              "count": 60,
+              "everyone": 85
+            },
+            {
+              "value": "KY",
+              "count": 59,
+              "everyone": 89
+            },
+            {
+              "value": "MN",
+              "count": 56,
+              "everyone": 81
+            },
+            {
+              "value": "MO",
+              "count": 53,
+              "everyone": 86
+            },
+            {
+              "value": "CT",
+              "count": 52,
+              "everyone": 68
+            },
+            {
+              "value": "LA",
+              "count": 45,
+              "everyone": 70
+            },
+            {
+              "value": "NV",
+              "count": 39,
+              "everyone": 64
+            },
+            {
+              "value": "UT",
+              "count": 39,
+              "everyone": 57
+            },
+            {
+              "value": "OK",
+              "count": 38,
+              "everyone": 72
+            },
+            {
+              "value": "MS",
+              "count": 32,
+              "everyone": 55
+            },
+            {
+              "value": "OR",
+              "count": 30,
+              "everyone": 48
+            },
+            {
+              "value": "AR",
+              "count": 29,
+              "everyone": 45
+            },
+            {
+              "value": "KS",
+              "count": 29,
+              "everyone": 43
+            },
+            {
+              "value": "IA",
+              "count": 23,
+              "everyone": 45
+            },
+            {
+              "value": "NM",
+              "count": 22,
+              "everyone": 32
+            },
+            {
+              "value": "NE",
+              "count": 21,
+              "everyone": 31
+            },
+            {
+              "value": "ID",
+              "count": 20,
+              "everyone": 29
+            },
+            {
+              "value": "WV",
+              "count": 20,
+              "everyone": 36
+            },
+            {
+              "value": "HI",
+              "count": 18,
+              "everyone": 26
+            },
+            {
+              "value": "NH",
+              "count": 13,
+              "everyone": 22
+            },
+            {
+              "value": "SD",
+              "count": 11,
+              "everyone": 21
+            },
+            {
+              "value": "MT",
+              "count": 10,
+              "everyone": 18
+            },
+            {
+              "value": "DC",
+              "count": 9,
+              "everyone": 10
+            },
+            {
+              "value": "DE",
+              "count": 9,
+              "everyone": 13
+            },
+            {
+              "value": "ME",
+              "count": 9,
+              "everyone": 15
+            },
+            {
+              "value": "VT",
+              "count": 8,
+              "everyone": 11
+            },
+            {
+              "value": "RI",
+              "count": 7,
+              "everyone": 13
+            },
+            {
+              "value": "ND",
+              "count": 5,
+              "everyone": 9
+            },
+            {
+              "value": "AK",
+              "count": 4,
+              "everyone": 8
+            },
+            {
+              "value": "WY",
+              "count": 4,
+              "everyone": 9
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 254,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 454,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 452,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 470,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 430,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 404,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 1043,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 110,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 1783,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 1714,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 120,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 1194,
+        "everyone": 1858,
+        "min_count": 23,
+        "too_small": false,
+        "standouts": [
+          {
+            "code": "household.has_children_in_household=false",
+            "label": "No children in household",
+            "domain": "household",
+            "count": 1194,
+            "everyone": 1194,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0016",
+            "label": "Synthetic interest topic 0016",
+            "domain": "intent",
+            "count": 45,
+            "everyone": 56,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0014",
+            "label": "Synthetic interest topic 0014",
+            "domain": "intent",
+            "count": 40,
+            "everyone": 51,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0029",
+            "label": "Synthetic interest topic 0029",
+            "domain": "intent",
+            "count": 23,
+            "everyone": 30,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0026",
+            "label": "Synthetic interest topic 0026",
+            "domain": "intent",
+            "count": 62,
+            "everyone": 81,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0006",
+            "label": "Synthetic interest topic 0006",
+            "domain": "intent",
+            "count": 52,
+            "everyone": 72,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Finance>Mortgages",
+            "label": "Shopping for a mortgage",
+            "domain": "intent",
+            "count": 29,
+            "everyone": 41,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0001",
+            "label": "Synthetic interest topic 0001",
+            "domain": "intent",
+            "count": 79,
+            "everyone": 112,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Home>Solar Energy",
+            "label": "Researching solar panels",
+            "domain": "intent",
+            "count": 45,
+            "everyone": 64,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=Some College",
+            "label": "Some College",
+            "domain": "education",
+            "count": 272,
+            "everyone": 392,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Operations",
+            "label": "Job function: Operations",
+            "domain": "employment",
+            "count": 118,
+            "everyone": 171,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0017",
+            "label": "Synthetic interest topic 0017",
+            "domain": "intent",
+            "count": 80,
+            "everyone": 116,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Manager",
+            "label": "Job level: Manager",
+            "domain": "employment",
+            "count": 253,
+            "everyone": 374,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Business>CRM Software",
+            "label": "Researching CRM software",
+            "domain": "intent",
+            "count": 23,
+            "everyone": 34,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0023",
+            "label": "Synthetic interest topic 0023",
+            "domain": "intent",
+            "count": 71,
+            "everyone": 105,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Engineering",
+            "label": "Job function: Engineering",
+            "domain": "employment",
+            "count": 127,
+            "everyone": 188,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0008",
+            "label": "Synthetic interest topic 0008",
+            "domain": "intent",
+            "count": 74,
+            "everyone": 110,
+            "in_definition": false
+          },
+          {
+            "code": "affinity.News>Conservative Talk Radio",
+            "label": "Listens to conservative talk radio",
+            "domain": "affinity",
+            "count": 65,
+            "everyone": 97,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0022",
+            "label": "Synthetic interest topic 0022",
+            "domain": "intent",
+            "count": 73,
+            "everyone": 109,
+            "in_definition": false
+          },
+          {
+            "code": "purchase.Retail>Luxury Goods",
+            "label": "Buys luxury goods",
+            "domain": "purchase",
+            "count": 53,
+            "everyone": 80,
+            "in_definition": false
+          }
+        ],
+        "common": [
+          {
+            "code": "household.has_children_in_household=false",
+            "label": "No children in household",
+            "domain": "household",
+            "count": 1194,
+            "everyone": 1194,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=true",
+            "label": "Homeowner",
+            "domain": "household",
+            "count": 744,
+            "everyone": 1156,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Unknown",
+            "label": "Job function: Unknown",
+            "domain": "employment",
+            "count": 465,
+            "everyone": 734,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=false",
+            "label": "Renter",
+            "domain": "household",
+            "count": 450,
+            "everyone": 702,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Unknown",
+            "label": "Job level: Unknown",
+            "domain": "employment",
+            "count": 429,
+            "everyone": 671,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=Bachelor's Degree",
+            "label": "Bachelor's Degree",
+            "domain": "education",
+            "count": 364,
+            "everyone": 581,
+            "in_definition": false
+          },
+          {
+            "code": "affinity.Pets>Dog Owners",
+            "label": "Dog owner",
+            "domain": "affinity",
+            "count": 350,
+            "everyone": 554,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=High School",
+            "label": "High School",
+            "domain": "education",
+            "count": 334,
+            "everyone": 543,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Entry",
+            "label": "Job level: Entry",
+            "domain": "employment",
+            "count": 322,
+            "everyone": 514,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=Some College",
+            "label": "Some College",
+            "domain": "education",
+            "count": 272,
+            "everyone": 392,
+            "in_definition": false
+          }
+        ]
+      }
+    },
+    {
+      "entity": "person",
+      "count": 1537,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 260,
+              "everyone": 649
+            },
+            {
+              "value": "FL",
+              "count": 150,
+              "everyone": 398
+            },
+            {
+              "value": "NY",
+              "count": 125,
+              "everyone": 338
+            },
+            {
+              "value": "IL",
+              "count": 92,
+              "everyone": 235
+            },
+            {
+              "value": "GA",
+              "count": 80,
+              "everyone": 200
+            },
+            {
+              "value": "PA",
+              "count": 79,
+              "everyone": 201
+            },
+            {
+              "value": "OH",
+              "count": 67,
+              "everyone": 195
+            },
+            {
+              "value": "NC",
+              "count": 64,
+              "everyone": 166
+            },
+            {
+              "value": "MI",
+              "count": 61,
+              "everyone": 160
+            },
+            {
+              "value": "MA",
+              "count": 57,
+              "everyone": 126
+            },
+            {
+              "value": "WA",
+              "count": 53,
+              "everyone": 129
+            },
+            {
+              "value": "AZ",
+              "count": 51,
+              "everyone": 137
+            },
+            {
+              "value": "TN",
+              "count": 47,
+              "everyone": 112
+            },
+            {
+              "value": "WI",
+              "count": 45,
+              "everyone": 110
+            },
+            {
+              "value": "SC",
+              "count": 40,
+              "everyone": 85
+            },
+            {
+              "value": "MO",
+              "count": 36,
+              "everyone": 86
+            },
+            {
+              "value": "LA",
+              "count": 29,
+              "everyone": 70
+            },
+            {
+              "value": "NV",
+              "count": 25,
+              "everyone": 64
+            },
+            {
+              "value": "KS",
+              "count": 21,
+              "everyone": 43
+            },
+            {
+              "value": "UT",
+              "count": 21,
+              "everyone": 57
+            },
+            {
+              "value": "MS",
+              "count": 20,
+              "everyone": 55
+            },
+            {
+              "value": "WV",
+              "count": 19,
+              "everyone": 36
+            },
+            {
+              "value": "AR",
+              "count": 18,
+              "everyone": 45
+            },
+            {
+              "value": "IA",
+              "count": 16,
+              "everyone": 45
+            },
+            {
+              "value": "ID",
+              "count": 13,
+              "everyone": 29
+            },
+            {
+              "value": "HI",
+              "count": 11,
+              "everyone": 26
+            },
+            {
+              "value": "SD",
+              "count": 8,
+              "everyone": 21
+            },
+            {
+              "value": "NM",
+              "count": 7,
+              "everyone": 32
+            },
+            {
+              "value": "ME",
+              "count": 6,
+              "everyone": 15
+            },
+            {
+              "value": "ND",
+              "count": 5,
+              "everyone": 9
+            },
+            {
+              "value": "VT",
+              "count": 5,
+              "everyone": 11
+            },
+            {
+              "value": "AK",
+              "count": 2,
+              "everyone": 8
+            },
+            {
+              "value": "DC",
+              "count": 2,
+              "everyone": 10
+            },
+            {
+              "value": "WY",
+              "count": 2,
+              "everyone": 9
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 91,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 206,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 183,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 199,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 189,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 178,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 454,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 37,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 753,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 738,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 46,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 513,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": false,
+        "standouts": [
+          {
+            "code": "intent.Filler>Topic 0007",
+            "label": "Synthetic interest topic 0007",
+            "domain": "intent",
+            "count": 12,
+            "everyone": 21,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0018",
+            "label": "Synthetic interest topic 0018",
+            "domain": "intent",
+            "count": 13,
+            "everyone": 26,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0033",
+            "label": "Synthetic interest topic 0033",
+            "domain": "intent",
+            "count": 11,
+            "everyone": 27,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0016",
+            "label": "Synthetic interest topic 0016",
+            "domain": "intent",
+            "count": 22,
+            "everyone": 56,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0005",
+            "label": "Synthetic interest topic 0005",
+            "domain": "intent",
+            "count": 11,
+            "everyone": 28,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0015",
+            "label": "Synthetic interest topic 0015",
+            "domain": "intent",
+            "count": 19,
+            "everyone": 49,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0014",
+            "label": "Synthetic interest topic 0014",
+            "domain": "intent",
+            "count": 19,
+            "everyone": 51,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0029",
+            "label": "Synthetic interest topic 0029",
+            "domain": "intent",
+            "count": 11,
+            "everyone": 30,
+            "in_definition": false
+          },
+          {
+            "code": "affinity.Outdoors>Fishing",
+            "label": "Fishing enthusiast",
+            "domain": "affinity",
+            "count": 56,
+            "everyone": 156,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Finance",
+            "label": "Job function: Finance",
+            "domain": "employment",
+            "count": 52,
+            "everyone": 154,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0032",
+            "label": "Synthetic interest topic 0032",
+            "domain": "intent",
+            "count": 35,
+            "everyone": 106,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Engineering",
+            "label": "Job function: Engineering",
+            "domain": "employment",
+            "count": 61,
+            "everyone": 188,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0006",
+            "label": "Synthetic interest topic 0006",
+            "domain": "intent",
+            "count": 23,
+            "everyone": 72,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Auto>Electric Vehicles",
+            "label": "Researching electric vehicles",
+            "domain": "intent",
+            "count": 31,
+            "everyone": 102,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0001",
+            "label": "Synthetic interest topic 0001",
+            "domain": "intent",
+            "count": 34,
+            "everyone": 112,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0017",
+            "label": "Synthetic interest topic 0017",
+            "domain": "intent",
+            "count": 35,
+            "everyone": 116,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0030",
+            "label": "Synthetic interest topic 0030",
+            "domain": "intent",
+            "count": 24,
+            "everyone": 80,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0021",
+            "label": "Synthetic interest topic 0021",
+            "domain": "intent",
+            "count": 31,
+            "everyone": 104,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Home>Solar Energy",
+            "label": "Researching solar panels",
+            "domain": "intent",
+            "count": 19,
+            "everyone": 64,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Unknown",
+            "label": "Job level: Unknown",
+            "domain": "employment",
+            "count": 199,
+            "everyone": 671,
+            "in_definition": false
+          }
+        ],
+        "common": [
+          {
+            "code": "household.has_children_in_household=false",
+            "label": "No children in household",
+            "domain": "household",
+            "count": 330,
+            "everyone": 1194,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=true",
+            "label": "Homeowner",
+            "domain": "household",
+            "count": 307,
+            "everyone": 1156,
+            "in_definition": false
+          },
+          {
+            "code": "household.is_home_owner=false",
+            "label": "Renter",
+            "domain": "household",
+            "count": 206,
+            "everyone": 702,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Unknown",
+            "label": "Job level: Unknown",
+            "domain": "employment",
+            "count": 199,
+            "everyone": 671,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Unknown",
+            "label": "Job function: Unknown",
+            "domain": "employment",
+            "count": 192,
+            "everyone": 734,
+            "in_definition": false
+          },
+          {
+            "code": "household.has_children_in_household=true",
+            "label": "Children in household",
+            "domain": "household",
+            "count": 183,
+            "everyone": 664,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=High School",
+            "label": "High School",
+            "domain": "education",
+            "count": 160,
+            "everyone": 543,
+            "in_definition": false
+          },
+          {
+            "code": "affinity.Pets>Dog Owners",
+            "label": "Dog owner",
+            "domain": "affinity",
+            "count": 159,
+            "everyone": 554,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=Bachelor's Degree",
+            "label": "Bachelor's Degree",
+            "domain": "education",
+            "count": 151,
+            "everyone": 581,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_level=Entry",
+            "label": "Job level: Entry",
+            "domain": "employment",
+            "count": 134,
+            "everyone": 514,
+            "in_definition": false
+          }
+        ]
+      }
+    },
+    {
+      "entity": "person",
+      "count": 92,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 20,
+              "everyone": 649
+            },
+            {
+              "value": "WA",
+              "count": 9,
+              "everyone": 129
+            },
+            {
+              "value": "NY",
+              "count": 8,
+              "everyone": 338
+            },
+            {
+              "value": "IL",
+              "count": 7,
+              "everyone": 235
+            },
+            {
+              "value": "FL",
+              "count": 6,
+              "everyone": 398
+            },
+            {
+              "value": "MI",
+              "count": 5,
+              "everyone": 160
+            },
+            {
+              "value": "AR",
+              "count": 4,
+              "everyone": 45
+            },
+            {
+              "value": "LA",
+              "count": 4,
+              "everyone": 70
+            },
+            {
+              "value": "MA",
+              "count": 4,
+              "everyone": 126
+            },
+            {
+              "value": "NC",
+              "count": 4,
+              "everyone": 166
+            },
+            {
+              "value": "MS",
+              "count": 3,
+              "everyone": 55
+            },
+            {
+              "value": "SC",
+              "count": 3,
+              "everyone": 85
+            },
+            {
+              "value": "WI",
+              "count": 3,
+              "everyone": 110
+            },
+            {
+              "value": "GA",
+              "count": 2,
+              "everyone": 200
+            },
+            {
+              "value": "KS",
+              "count": 2,
+              "everyone": 43
+            },
+            {
+              "value": "OH",
+              "count": 2,
+              "everyone": 195
+            },
+            {
+              "value": "AZ",
+              "count": 1,
+              "everyone": 137
+            },
+            {
+              "value": "HI",
+              "count": 1,
+              "everyone": 26
+            },
+            {
+              "value": "MO",
+              "count": 1,
+              "everyone": 86
+            },
+            {
+              "value": "NV",
+              "count": 1,
+              "everyone": 64
+            },
+            {
+              "value": "UT",
+              "count": 1,
+              "everyone": 57
+            },
+            {
+              "value": "WV",
+              "count": 1,
+              "everyone": 36
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 3,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 11,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 19,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 16,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 10,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 9,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 21,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 3,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 47,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 43,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 2,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 26,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "person",
+      "count": 0,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": []
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 0,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 0,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 0,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 0,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 0,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 0,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 0,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 0,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 0,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 0,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 0,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 0,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "person",
+      "count": 26,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 3,
+              "everyone": 649
+            },
+            {
+              "value": "FL",
+              "count": 2,
+              "everyone": 398
+            },
+            {
+              "value": "IL",
+              "count": 2,
+              "everyone": 235
+            },
+            {
+              "value": "TX",
+              "count": 2,
+              "everyone": 510
+            },
+            {
+              "value": "AR",
+              "count": 1,
+              "everyone": 45
+            },
+            {
+              "value": "CO",
+              "count": 1,
+              "everyone": 99
+            },
+            {
+              "value": "DE",
+              "count": 1,
+              "everyone": 13
+            },
+            {
+              "value": "IA",
+              "count": 1,
+              "everyone": 45
+            },
+            {
+              "value": "MA",
+              "count": 1,
+              "everyone": 126
+            },
+            {
+              "value": "MD",
+              "count": 1,
+              "everyone": 92
+            },
+            {
+              "value": "MN",
+              "count": 1,
+              "everyone": 81
+            },
+            {
+              "value": "NC",
+              "count": 1,
+              "everyone": 166
+            },
+            {
+              "value": "NJ",
+              "count": 1,
+              "everyone": 153
+            },
+            {
+              "value": "NY",
+              "count": 1,
+              "everyone": 338
+            },
+            {
+              "value": "OH",
+              "count": 1,
+              "everyone": 195
+            },
+            {
+              "value": "OR",
+              "count": 1,
+              "everyone": 48
+            },
+            {
+              "value": "PA",
+              "count": 1,
+              "everyone": 201
+            },
+            {
+              "value": "SD",
+              "count": 1,
+              "everyone": 21
+            },
+            {
+              "value": "TN",
+              "count": 1,
+              "everyone": 112
+            },
+            {
+              "value": "WI",
+              "count": 1,
+              "everyone": 110
+            },
+            {
+              "value": "WV",
+              "count": 1,
+              "everyone": 36
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 2,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 3,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 2,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 3,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 5,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 4,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 6,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 1,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 15,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 9,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 2,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 10,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "person",
+      "count": 180,
+      "everyone": 5572,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 21,
+              "everyone": 649
+            },
+            {
+              "value": "FL",
+              "count": 13,
+              "everyone": 398
+            },
+            {
+              "value": "NY",
+              "count": 12,
+              "everyone": 338
+            },
+            {
+              "value": "TX",
+              "count": 12,
+              "everyone": 510
+            },
+            {
+              "value": "OH",
+              "count": 11,
+              "everyone": 195
+            },
+            {
+              "value": "VA",
+              "count": 9,
+              "everyone": 147
+            },
+            {
+              "value": "NC",
+              "count": 8,
+              "everyone": 166
+            },
+            {
+              "value": "PA",
+              "count": 8,
+              "everyone": 201
+            },
+            {
+              "value": "MO",
+              "count": 7,
+              "everyone": 86
+            },
+            {
+              "value": "GA",
+              "count": 6,
+              "everyone": 200
+            },
+            {
+              "value": "NJ",
+              "count": 6,
+              "everyone": 153
+            },
+            {
+              "value": "TN",
+              "count": 6,
+              "everyone": 112
+            },
+            {
+              "value": "WA",
+              "count": 6,
+              "everyone": 129
+            },
+            {
+              "value": "IL",
+              "count": 4,
+              "everyone": 235
+            },
+            {
+              "value": "IN",
+              "count": 4,
+              "everyone": 119
+            },
+            {
+              "value": "KY",
+              "count": 4,
+              "everyone": 89
+            },
+            {
+              "value": "OK",
+              "count": 4,
+              "everyone": 72
+            },
+            {
+              "value": "AZ",
+              "count": 3,
+              "everyone": 137
+            },
+            {
+              "value": "MA",
+              "count": 3,
+              "everyone": 126
+            },
+            {
+              "value": "MD",
+              "count": 3,
+              "everyone": 92
+            },
+            {
+              "value": "CT",
+              "count": 2,
+              "everyone": 68
+            },
+            {
+              "value": "IA",
+              "count": 2,
+              "everyone": 45
+            },
+            {
+              "value": "KS",
+              "count": 2,
+              "everyone": 43
+            },
+            {
+              "value": "LA",
+              "count": 2,
+              "everyone": 70
+            },
+            {
+              "value": "MI",
+              "count": 2,
+              "everyone": 160
+            },
+            {
+              "value": "MN",
+              "count": 2,
+              "everyone": 81
+            },
+            {
+              "value": "MT",
+              "count": 2,
+              "everyone": 18
+            },
+            {
+              "value": "NE",
+              "count": 2,
+              "everyone": 31
+            },
+            {
+              "value": "NV",
+              "count": 2,
+              "everyone": 64
+            },
+            {
+              "value": "OR",
+              "count": 2,
+              "everyone": 48
+            },
+            {
+              "value": "SC",
+              "count": 2,
+              "everyone": 85
+            },
+            {
+              "value": "UT",
+              "count": 2,
+              "everyone": 57
+            },
+            {
+              "value": "AR",
+              "count": 1,
+              "everyone": 45
+            },
+            {
+              "value": "DE",
+              "count": 1,
+              "everyone": 13
+            },
+            {
+              "value": "HI",
+              "count": 1,
+              "everyone": 26
+            },
+            {
+              "value": "ID",
+              "count": 1,
+              "everyone": 29
+            },
+            {
+              "value": "SD",
+              "count": 1,
+              "everyone": 21
+            },
+            {
+              "value": "WI",
+              "count": 1,
+              "everyone": 110
+            }
+          ]
+        },
+        {
+          "dimension": "age",
+          "label": "Age",
+          "values": [
+            {
+              "value": "18-24",
+              "count": 17,
+              "everyone": 377
+            },
+            {
+              "value": "25-34",
+              "count": 26,
+              "everyone": 694
+            },
+            {
+              "value": "35-44",
+              "count": 18,
+              "everyone": 703
+            },
+            {
+              "value": "45-54",
+              "count": 31,
+              "everyone": 738
+            },
+            {
+              "value": "55-64",
+              "count": 19,
+              "everyone": 686
+            },
+            {
+              "value": "65-74",
+              "count": 21,
+              "everyone": 638
+            },
+            {
+              "value": "75+",
+              "count": 43,
+              "everyone": 1562
+            },
+            {
+              "value": "Unknown",
+              "count": 5,
+              "everyone": 174
+            }
+          ]
+        },
+        {
+          "dimension": "gender",
+          "label": "Gender",
+          "values": [
+            {
+              "value": "Female",
+              "count": 92,
+              "everyone": 2787
+            },
+            {
+              "value": "Male",
+              "count": 82,
+              "everyone": 2613
+            },
+            {
+              "value": "Other",
+              "count": 6,
+              "everyone": 172
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 3,
+        "audience": 60,
+        "everyone": 1858,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "business",
+      "count": 699,
+      "everyone": 699,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 73,
+              "everyone": 73
+            },
+            {
+              "value": "TX",
+              "count": 67,
+              "everyone": 67
+            },
+            {
+              "value": "FL",
+              "count": 50,
+              "everyone": 50
+            },
+            {
+              "value": "NY",
+              "count": 41,
+              "everyone": 41
+            },
+            {
+              "value": "OH",
+              "count": 31,
+              "everyone": 31
+            },
+            {
+              "value": "MI",
+              "count": 30,
+              "everyone": 30
+            },
+            {
+              "value": "PA",
+              "count": 30,
+              "everyone": 30
+            },
+            {
+              "value": "VA",
+              "count": 30,
+              "everyone": 30
+            },
+            {
+              "value": "AZ",
+              "count": 26,
+              "everyone": 26
+            },
+            {
+              "value": "NC",
+              "count": 24,
+              "everyone": 24
+            },
+            {
+              "value": "GA",
+              "count": 22,
+              "everyone": 22
+            },
+            {
+              "value": "IL",
+              "count": 21,
+              "everyone": 21
+            },
+            {
+              "value": "NJ",
+              "count": 20,
+              "everyone": 20
+            },
+            {
+              "value": "AL",
+              "count": 16,
+              "everyone": 16
+            },
+            {
+              "value": "MN",
+              "count": 16,
+              "everyone": 16
+            },
+            {
+              "value": "WI",
+              "count": 15,
+              "everyone": 15
+            },
+            {
+              "value": "IN",
+              "count": 14,
+              "everyone": 14
+            },
+            {
+              "value": "LA",
+              "count": 11,
+              "everyone": 11
+            },
+            {
+              "value": "OR",
+              "count": 11,
+              "everyone": 11
+            },
+            {
+              "value": "MO",
+              "count": 10,
+              "everyone": 10
+            },
+            {
+              "value": "WA",
+              "count": 10,
+              "everyone": 10
+            },
+            {
+              "value": "IA",
+              "count": 9,
+              "everyone": 9
+            },
+            {
+              "value": "KY",
+              "count": 9,
+              "everyone": 9
+            },
+            {
+              "value": "MA",
+              "count": 9,
+              "everyone": 9
+            },
+            {
+              "value": "OK",
+              "count": 9,
+              "everyone": 9
+            },
+            {
+              "value": "CO",
+              "count": 8,
+              "everyone": 8
+            },
+            {
+              "value": "TN",
+              "count": 8,
+              "everyone": 8
+            },
+            {
+              "value": "CT",
+              "count": 7,
+              "everyone": 7
+            },
+            {
+              "value": "MD",
+              "count": 7,
+              "everyone": 7
+            },
+            {
+              "value": "UT",
+              "count": 7,
+              "everyone": 7
+            },
+            {
+              "value": "KS",
+              "count": 6,
+              "everyone": 6
+            },
+            {
+              "value": "SC",
+              "count": 6,
+              "everyone": 6
+            },
+            {
+              "value": "AR",
+              "count": 5,
+              "everyone": 5
+            },
+            {
+              "value": "ME",
+              "count": 5,
+              "everyone": 5
+            },
+            {
+              "value": "NV",
+              "count": 5,
+              "everyone": 5
+            },
+            {
+              "value": "DE",
+              "count": 4,
+              "everyone": 4
+            },
+            {
+              "value": "NM",
+              "count": 4,
+              "everyone": 4
+            },
+            {
+              "value": "MS",
+              "count": 3,
+              "everyone": 3
+            },
+            {
+              "value": "NE",
+              "count": 3,
+              "everyone": 3
+            },
+            {
+              "value": "NH",
+              "count": 3,
+              "everyone": 3
+            },
+            {
+              "value": "RI",
+              "count": 3,
+              "everyone": 3
+            },
+            {
+              "value": "WY",
+              "count": 3,
+              "everyone": 3
+            },
+            {
+              "value": "ID",
+              "count": 2,
+              "everyone": 2
+            },
+            {
+              "value": "MT",
+              "count": 2,
+              "everyone": 2
+            },
+            {
+              "value": "AK",
+              "count": 1,
+              "everyone": 1
+            },
+            {
+              "value": "HI",
+              "count": 1,
+              "everyone": 1
+            },
+            {
+              "value": "ND",
+              "count": 1,
+              "everyone": 1
+            },
+            {
+              "value": "SD",
+              "count": 1,
+              "everyone": 1
+            }
+          ]
+        },
+        {
+          "dimension": "industry",
+          "label": "Industry",
+          "values": [
+            {
+              "value": "Restaurants",
+              "count": 70,
+              "everyone": 70
+            },
+            {
+              "value": "Accounting",
+              "count": 67,
+              "everyone": 67
+            },
+            {
+              "value": "Software",
+              "count": 64,
+              "everyone": 64
+            },
+            {
+              "value": "Construction",
+              "count": 63,
+              "everyone": 63
+            },
+            {
+              "value": "Logistics",
+              "count": 62,
+              "everyone": 62
+            },
+            {
+              "value": "Retail",
+              "count": 60,
+              "everyone": 60
+            },
+            {
+              "value": "Insurance",
+              "count": 59,
+              "everyone": 59
+            },
+            {
+              "value": "Education",
+              "count": 57,
+              "everyone": 57
+            },
+            {
+              "value": "Manufacturing",
+              "count": 54,
+              "everyone": 54
+            },
+            {
+              "value": "Healthcare",
+              "count": 52,
+              "everyone": 52
+            },
+            {
+              "value": "Legal Services",
+              "count": 52,
+              "everyone": 52
+            },
+            {
+              "value": "Real Estate",
+              "count": 39,
+              "everyone": 39
+            }
+          ]
+        },
+        {
+          "dimension": "employee_range",
+          "label": "Company size",
+          "values": [
+            {
+              "value": "1-9",
+              "count": 432,
+              "everyone": 432
+            },
+            {
+              "value": "10-49",
+              "count": 172,
+              "everyone": 172
+            },
+            {
+              "value": "50-199",
+              "count": 67,
+              "everyone": 67
+            },
+            {
+              "value": "200-999",
+              "count": 20,
+              "everyone": 20
+            },
+            {
+              "value": "1000+",
+              "count": 8,
+              "everyone": 8
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 1,
+        "audience": 699,
+        "everyone": 699,
+        "min_count": 13,
+        "too_small": false,
+        "standouts": [],
+        "common": [
+          {
+            "code": "techstack.Microsoft 365",
+            "label": "Uses Microsoft 365",
+            "domain": "techstack",
+            "count": 244,
+            "everyone": 244,
+            "in_definition": false
+          },
+          {
+            "code": "techstack.Google Workspace",
+            "label": "Uses Google Workspace",
+            "domain": "techstack",
+            "count": 209,
+            "everyone": 209,
+            "in_definition": false
+          },
+          {
+            "code": "techstack.QuickBooks",
+            "label": "Uses QuickBooks",
+            "domain": "techstack",
+            "count": 157,
+            "everyone": 157,
+            "in_definition": false
+          },
+          {
+            "code": "techstack.AWS",
+            "label": "Uses AWS",
+            "domain": "techstack",
+            "count": 112,
+            "everyone": 112,
+            "in_definition": false
+          },
+          {
+            "code": "industry.Restaurants",
+            "label": "Industry: Restaurants",
+            "domain": "industry",
+            "count": 70,
+            "everyone": 70,
+            "in_definition": false
+          },
+          {
+            "code": "digital.Has E-commerce Site",
+            "label": "Has E-commerce Site",
+            "domain": "digital",
+            "count": 69,
+            "everyone": 69,
+            "in_definition": false
+          },
+          {
+            "code": "industry.Accounting",
+            "label": "Industry: Accounting",
+            "domain": "industry",
+            "count": 67,
+            "everyone": 67,
+            "in_definition": false
+          },
+          {
+            "code": "techstack.HubSpot",
+            "label": "Uses HubSpot",
+            "domain": "techstack",
+            "count": 67,
+            "everyone": 67,
+            "in_definition": false
+          },
+          {
+            "code": "industry.Software",
+            "label": "Industry: Software",
+            "domain": "industry",
+            "count": 64,
+            "everyone": 64,
+            "in_definition": false
+          },
+          {
+            "code": "industry.Construction",
+            "label": "Industry: Construction",
+            "domain": "industry",
+            "count": 63,
+            "everyone": 63,
+            "in_definition": false
+          }
+        ]
+      }
+    },
+    {
+      "entity": "business",
+      "count": 52,
+      "everyone": 699,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "FL",
+              "count": 9,
+              "everyone": 50
+            },
+            {
+              "value": "CA",
+              "count": 8,
+              "everyone": 73
+            },
+            {
+              "value": "GA",
+              "count": 4,
+              "everyone": 22
+            },
+            {
+              "value": "LA",
+              "count": 3,
+              "everyone": 11
+            },
+            {
+              "value": "OH",
+              "count": 3,
+              "everyone": 31
+            },
+            {
+              "value": "PA",
+              "count": 3,
+              "everyone": 30
+            },
+            {
+              "value": "AZ",
+              "count": 2,
+              "everyone": 26
+            },
+            {
+              "value": "IL",
+              "count": 2,
+              "everyone": 21
+            },
+            {
+              "value": "NJ",
+              "count": 2,
+              "everyone": 20
+            },
+            {
+              "value": "NY",
+              "count": 2,
+              "everyone": 41
+            },
+            {
+              "value": "TX",
+              "count": 2,
+              "everyone": 67
+            },
+            {
+              "value": "WI",
+              "count": 2,
+              "everyone": 15
+            },
+            {
+              "value": "CT",
+              "count": 1,
+              "everyone": 7
+            },
+            {
+              "value": "IA",
+              "count": 1,
+              "everyone": 9
+            },
+            {
+              "value": "IN",
+              "count": 1,
+              "everyone": 14
+            },
+            {
+              "value": "MA",
+              "count": 1,
+              "everyone": 9
+            },
+            {
+              "value": "MD",
+              "count": 1,
+              "everyone": 7
+            },
+            {
+              "value": "ME",
+              "count": 1,
+              "everyone": 5
+            },
+            {
+              "value": "NC",
+              "count": 1,
+              "everyone": 24
+            },
+            {
+              "value": "NH",
+              "count": 1,
+              "everyone": 3
+            },
+            {
+              "value": "OR",
+              "count": 1,
+              "everyone": 11
+            },
+            {
+              "value": "VA",
+              "count": 1,
+              "everyone": 30
+            }
+          ]
+        },
+        {
+          "dimension": "industry",
+          "label": "Industry",
+          "values": [
+            {
+              "value": "Logistics",
+              "count": 8,
+              "everyone": 62
+            },
+            {
+              "value": "Education",
+              "count": 7,
+              "everyone": 57
+            },
+            {
+              "value": "Manufacturing",
+              "count": 6,
+              "everyone": 54
+            },
+            {
+              "value": "Retail",
+              "count": 6,
+              "everyone": 60
+            },
+            {
+              "value": "Restaurants",
+              "count": 5,
+              "everyone": 70
+            },
+            {
+              "value": "Construction",
+              "count": 4,
+              "everyone": 63
+            },
+            {
+              "value": "Insurance",
+              "count": 4,
+              "everyone": 59
+            },
+            {
+              "value": "Legal Services",
+              "count": 4,
+              "everyone": 52
+            },
+            {
+              "value": "Accounting",
+              "count": 3,
+              "everyone": 67
+            },
+            {
+              "value": "Real Estate",
+              "count": 3,
+              "everyone": 39
+            },
+            {
+              "value": "Healthcare",
+              "count": 2,
+              "everyone": 52
+            }
+          ]
+        },
+        {
+          "dimension": "employee_range",
+          "label": "Company size",
+          "values": [
+            {
+              "value": "1-9",
+              "count": 38,
+              "everyone": 432
+            },
+            {
+              "value": "10-49",
+              "count": 8,
+              "everyone": 172
+            },
+            {
+              "value": "50-199",
+              "count": 3,
+              "everyone": 67
+            },
+            {
+              "value": "200-999",
+              "count": 2,
+              "everyone": 20
+            },
+            {
+              "value": "1000+",
+              "count": 1,
+              "everyone": 8
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 1,
+        "audience": 52,
+        "everyone": 699,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    },
+    {
+      "entity": "business",
+      "count": 12,
+      "everyone": 699,
+      "breakdowns": [
+        {
+          "dimension": "state",
+          "label": "State",
+          "values": [
+            {
+              "value": "CA",
+              "count": 12,
+              "everyone": 73
+            }
+          ]
+        },
+        {
+          "dimension": "industry",
+          "label": "Industry",
+          "values": [
+            {
+              "value": "Real Estate",
+              "count": 3,
+              "everyone": 39
+            },
+            {
+              "value": "Insurance",
+              "count": 2,
+              "everyone": 59
+            },
+            {
+              "value": "Logistics",
+              "count": 2,
+              "everyone": 62
+            },
+            {
+              "value": "Accounting",
+              "count": 1,
+              "everyone": 67
+            },
+            {
+              "value": "Education",
+              "count": 1,
+              "everyone": 57
+            },
+            {
+              "value": "Healthcare",
+              "count": 1,
+              "everyone": 52
+            },
+            {
+              "value": "Restaurants",
+              "count": 1,
+              "everyone": 70
+            },
+            {
+              "value": "Retail",
+              "count": 1,
+              "everyone": 60
+            }
+          ]
+        },
+        {
+          "dimension": "employee_range",
+          "label": "Company size",
+          "values": [
+            {
+              "value": "1-9",
+              "count": 3,
+              "everyone": 432
+            },
+            {
+              "value": "10-49",
+              "count": 6,
+              "everyone": 172
+            },
+            {
+              "value": "50-199",
+              "count": 2,
+              "everyone": 67
+            },
+            {
+              "value": "200-999",
+              "count": 1,
+              "everyone": 20
+            },
+            {
+              "value": "1000+",
+              "count": 0,
+              "everyone": 8
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "sample_every": 1,
+        "audience": 12,
+        "everyone": 699,
+        "min_count": 10,
+        "too_small": true,
+        "standouts": [],
+        "common": []
+      }
+    }
+  ],
+  "insight_csvs": [
+    {
+      "audience_index": 0,
+      "rows": 72,
+      "sha256": "8e20a955dfbca79a809169f97b10393b772b6839d45812c4716f163bedfd31fb"
+    },
+    {
+      "audience_index": 2,
+      "rows": 12,
+      "sha256": "7d65199e6af59a47d3eab2a9613c5d14843ec206316605d6ffd84d797e2d37bb"
+    },
+    {
+      "audience_index": 12,
+      "rows": 38,
+      "sha256": "d0fb128129c101b50908de70171af490a7ea332ed792c2f2b35e7fc33b0182e3"
+    }
+  ],
   "optouts": [
     {
       "kind": "name",

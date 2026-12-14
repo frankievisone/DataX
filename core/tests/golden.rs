@@ -155,6 +155,29 @@ fn answer_key_matches() {
             assert!(left.is_empty(), "{what}: temporary files left");
         }
     }
+    // Audience insight: breakdowns and trait profiles (sampled for people on this drive).
+    let auds = answers["audiences"].as_array().unwrap();
+    for (a, want) in auds.iter().zip(answers["insights"].as_array().unwrap()) {
+        let aud = Audience {
+            entity: Entity::parse(a["entity"].as_str().unwrap()).unwrap(),
+            expr: a["expr"].as_str().map(String::from),
+            employer_expr: a["employer_expr"].as_str().map(String::from),
+        };
+        let got = store.insight(&aud).unwrap();
+        assert_eq!(&got, want, "insight of {}", a["description"]);
+    }
+    for x in answers["insight_csvs"].as_array().unwrap() {
+        let a = &auds[x["audience_index"].as_u64().unwrap() as usize];
+        let aud = Audience {
+            entity: Entity::parse(a["entity"].as_str().unwrap()).unwrap(),
+            expr: a["expr"].as_str().map(String::from),
+            employer_expr: a["employer_expr"].as_str().map(String::from),
+        };
+        let path = dir.join("insight.csv");
+        let rows = store.insight_csv(&aud, &path).unwrap();
+        assert_eq!(rows, x["rows"].as_u64().unwrap());
+        assert_eq!(hex::encode(Sha256::digest(fs::read(&path).unwrap())), x["sha256"].as_str().unwrap(), "insight csv {}", a["description"]);
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 

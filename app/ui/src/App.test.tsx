@@ -238,3 +238,35 @@ test("rules: the search adds AND rows, + Or adds to a row, exclusions, and reach
   const reach = within(hero).getByText("With email").nextSibling!.textContent!.replace(/,/g, "");
   expect(Number(reach)).toBeLessThanOrEqual(owners);
 }, 20000);
+
+test("insight: breakdowns with readout and table view, + Add a standout, export the insight", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow);
+  const box = screen.getByPlaceholderText(/Describe who you're looking for/);
+  fireEvent.change(box, { target: { value: "homeowner" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: /Homeowner/ }, slow));
+  await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
+  const before = bigNumber();
+
+  fireEvent.click(await screen.findByRole("tab", { name: "Insight" }, slow));
+  const panel = await screen.findByRole("region", { name: "Insight" });
+  const age = await within(panel).findByRole("region", { name: "Age" }, slow);
+  const bars = within(age).getAllByRole("listitem");
+  expect(bars.map((b) => b.querySelector(".bar-label")!.textContent)).toEqual(
+    ["18-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75+", "Unknown"]); // natural order
+  fireEvent.focus(bars[1]);
+  expect(within(age).getByText(/in this audience/).textContent).toMatch(/^25-34: [\d,]+ in this audience \(\d/);
+  fireEvent.click(within(panel).getByLabelText("Table view"));
+  expect(within(age).getByRole("table")).toBeInTheDocument();
+
+  // The homeowner trait is in the definition, so it is never a standout.
+  const add = within(panel).getAllByRole("button", { name: /^Add .* to the audience$/ });
+  expect(add.some((b) => /Homeowner/.test(b.getAttribute("aria-label")!))).toBe(false);
+  const name = add[0].getAttribute("aria-label")!.replace(/^Add (.*) to the audience$/, "$1");
+  fireEvent.click(add[0]);
+  await waitFor(() => expect(bigNumber()).toBeLessThan(before), slow);
+  expect(document.querySelector(".count .description")!.textContent).toMatch(new RegExp(`^Homeowner,? and ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+
+  fireEvent.click(within(screen.getByRole("region", { name: "Insight" })).getByRole("button", { name: "Export insight (CSV)" }));
+  expect(await screen.findByText(/-insight-2026-12-13\.csv/, {}, slow)).toBeInTheDocument();
+}, 20000);

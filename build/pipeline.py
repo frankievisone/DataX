@@ -146,6 +146,7 @@ def load_rules(path: str, build_date: dt.date):
         "notes": {k: sorted(v) for k, v in notes.items()},
         "suppression": bool(cfg.get("suppression", {}).get("enabled", True)),
         "unknown_state_withhold": bool(cfg.get("withhold_sensitive_when_state_unknown", True)),
+        "insight_no_sensitive": bool(cfg.get("insight_leaves_out_sensitive_traits", True)),
         "known_limits": known_limits(cfg, withheld),
     }
 
@@ -435,6 +436,89 @@ def step_reach_bitmaps(con, log):
     log.step("reach", **sizes)
 
 
+AGE_BANDS = [(18, 24), (25, 34), (35, 44), (45, 54), (55, 64), (65, 74), (75, None)]
+# Dimensions for audience insight, beyond state (which has place traits): SQL per entity
+# giving each record's value. Shared order and labels: engine/audience_engine/store.py.
+BREAKDOWNS = {
+    "person": {
+        "age": "CASE WHEN birth_year IS NULL THEN 'Unknown' "
+               + " ".join(f"WHEN {{year}} - birth_year {'BETWEEN ' + str(a) + ' AND ' + str(b) if b else '>= ' + str(a)} "
+                          f"THEN '{a}-{b}' " if b else f"WHEN {{year}} - birth_year >= {a} THEN '{a}+' "
+                          for a, b in AGE_BANDS)
+               + "ELSE 'Unknown' END",
+        "gender": "CASE upper(left(trim(coalesce(gender, '')), 1)) WHEN 'M' THEN 'Male' WHEN 'F' THEN 'Female' "
+                  "WHEN '' THEN 'Unknown' ELSE 'Other' END",
+    },
+    "business": {
+        "industry": "coalesce(nullif(trim(industry), ''), 'Unknown')",
+        "employee_range": "coalesce(nullif(trim(employee_range), ''), 'Unknown')",
+    },
+}
+
+
+def step_insight_bitmaps(con, build_date, sample_target, log):
+    """Audience insight, precomputed so it is instant at any size:
+    - breakdown_bitmaps: one bitmap per value of age band and gender (people) and industry
+      and employee range (businesses);
+    - sample_bitmaps: when there are more than `sample_target` records, every trait's
+      members among a systematic sample (every n-th key; keys run in state and ZIP order,
+      so the sample is spread like the data), so a trait profile reads ~1/n of the bitmaps.
+      meta profile_sample gives n per entity (1 = no sample: the full bitmaps are used)."""
+    con.execute("CREATE TABLE tgt.breakdown_bitmaps (entity VARCHAR, dimension VARCHAR, value VARCHAR, cardinality BIGINT, bitmap BLOB)")
+    for entity, dims in BREAKDOWNS.items():
+        table, key = ("tgt.people", "person_key") if entity == "person" else ("tgt.businesses", "business_key")
+        for dim, expr in dims.items():
+            expr = expr.format(year=build_date.year)
+            values = [r[0] for r in con.execute(f"SELECT DISTINCT {expr} FROM {table} ORDER BY 1").fetchall()]
+            groups = [BitMap() for _ in values]
+            stream = con.cursor()
+            # Value numbers instead of strings, so each batch is grouped with numpy.
+            con.execute("CREATE OR REPLACE TABLE dim_values (vid INTEGER, v VARCHAR)")
+            con.executemany("INSERT INTO dim_values VALUES (?, ?)", list(enumerate(values)))
+            sql = f"SELECT d.vid, t.{key} FROM {table} t JOIN dim_values d ON d.v = ({expr})"
+            for batch in arrow_reader(stream, sql):
+                vid = batch.column(0).to_numpy()
+                keys = batch.column(1).to_numpy().astype(np.uint32)
+                order = np.argsort(vid, kind="stable")
+                vid, keys = vid[order], keys[order]
+                cuts = np.flatnonzero(np.diff(vid)) + 1
+                for a, b in zip(np.concatenate([[0], cuts]), np.concatenate([cuts, [len(vid)]])):
+                    if b > a:
+                        groups[int(vid[a])].update(keys[a:b])
+            stream.close()
+            for v, bm in zip(values, groups):
+                bm.run_optimize()
+                con.execute("INSERT INTO tgt.breakdown_bitmaps VALUES (?, ?, ?, ?, ?)",
+                            [entity, dim, v, len(bm), bm.serialize()])
+    con.execute("CREATE TABLE tgt.sample_bitmaps (entity VARCHAR, trait_id INTEGER, cardinality BIGINT, bitmap BLOB)")
+    rates = {}
+    for entity, table, bm_table in [("person", "tgt.people", "tgt.trait_bitmaps"),
+                                    ("business", "tgt.businesses", "tgt.business_bitmaps")]:
+        n = scalar(con, f"SELECT count(*) FROM {table}")
+        rate = max(1, -(-n // sample_target)) if sample_target else 1
+        rates[entity] = rate
+        if rate == 1:
+            continue
+        sample = BitMap(range(0, n, rate))
+        stream = con.cursor()
+        rows = stream.execute(f"""SELECT b.trait_id, b.bitmap FROM {bm_table} b JOIN cat_{entity} c USING (trait_id)
+            WHERE c.domain <> 'geo' ORDER BY b.trait_id""")
+        while True:
+            chunk = rows.fetchmany(256)
+            if not chunk:
+                break
+            out = []
+            for tid, blob in chunk:
+                s_bm = BitMap.deserialize(blob) & sample
+                s_bm.run_optimize()
+                out.append((entity, tid, len(s_bm), s_bm.serialize()))
+            con.executemany("INSERT INTO tgt.sample_bitmaps VALUES (?, ?, ?, ?)", out)
+        stream.close()
+    log.step("insight", person_sample_every=rates["person"], business_sample_every=rates["business"],
+             breakdowns=scalar(con, "SELECT count(*) FROM tgt.breakdown_bitmaps"))
+    return rates
+
+
 def step_bitmaps(con, entity, key_col, bucket_info, log, flush_every=256):
     table = f"tgt.{'trait' if entity == 'person' else 'business'}_bitmaps"
     con.execute(f"CREATE TABLE {table} (trait_id INTEGER, cardinality BIGINT, bitmap BLOB)")
@@ -678,6 +762,8 @@ def main(argv=None):
     ap.add_argument("--force", action="store_true", help="overwrite an existing output database")
     ap.add_argument("--model", default=None,
                     help="embedding model folder (embedder.json, model.onnx, vocab.txt) for plain-words search")
+    ap.add_argument("--profile-sample", type=int, default=2_000_000,
+                    help="records sampled for trait profiles (insight); 0 = everyone")
     ap.add_argument("--rows-per-bucket", type=int, default=150_000_000,
                     help="memberships per bitmap-building bucket (lower = less RAM per sort)")
     a = ap.parse_args(argv)
@@ -741,6 +827,7 @@ def main(argv=None):
     step_bitmaps(con, "person", "person_key", buckets["person"], log)
     step_bitmaps(con, "business", "business_key", buckets["business"], log)
     step_reach_bitmaps(con, log)
+    profile_sample = step_insight_bitmaps(con, build_date, a.profile_sample, log)
     step_catalog_tables(con)
     log.step("catalog", person_traits=scalar(con, "SELECT count(*) FROM tgt.traits"),
              business_traits=scalar(con, "SELECT count(*) FROM tgt.business_traits"))
@@ -756,6 +843,12 @@ def main(argv=None):
         "insecure_test_crypto": bool(a.insecure_test_crypto),
         "embedding_model": model,
         "known_limits": rules["known_limits"],
+        "profile_sample": profile_sample,
+        # Traits a trait profile never lists (compliance.yaml insight_leaves_out_sensitive_traits).
+        "profile_excluded_traits": {
+            e: ([r[0] for r in con.execute(f"SELECT trait_code FROM cat_{e} WHERE sensitive_category IS NOT NULL ORDER BY 1").fetchall()]
+                if rules["insight_no_sensitive"] else [])
+            for e in ("person", "business")},
     }
     con.execute("CREATE TABLE tgt.meta (key VARCHAR, value VARCHAR)")
     con.executemany("INSERT INTO tgt.meta VALUES (?, ?)", [(k, json.dumps(v)) for k, v in meta.items()])
