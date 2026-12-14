@@ -1,0 +1,43 @@
+# Data day, one page
+
+The full steps, with the reasons, are in `docs/real-data-runbook.md`. This is the short
+version to keep open on the day. **No Claude or other AI tool on the data**: the only thing
+from the real data you may share is the `check_delivery.py` report (counts only).
+
+## Before the data arrives
+
+1. The data team has confirmed `compliance.yaml` (`confirmed_by_data_team: true`) and every
+   `sensitive_category` they use is named in it. You have the licence OK in writing.
+2. On the build machine (64 GB+ RAM, 2 TB+ free, disk encryption on), with internet:
+   ```bash
+   pip install -r requirements.txt
+   python -c "import duckdb; duckdb.connect().execute('INSTALL httpfs')"
+   python packaging/fetch_model.py --out ~/build/models/all-MiniLM-L6-v2
+   python scripts/ready.py --model ~/build/models/all-MiniLM-L6-v2 --work ~/build
+   ```
+   `ready.py` must end with **READY for data day.** (It rehearses the whole day on
+   synthetic data in a few minutes and deletes what it made.)
+3. The three app builds (`audience-search-<os>.tar.gz`) are downloaded from the latest
+   `package` run (GitHub, Actions tab).
+4. The T7 and two backup drives are formatted exFAT. The passphrase (5+ random words) is
+   written down twice, stored in two places.
+
+## On the day
+
+| Step | Command | Must say |
+| --- | --- | --- |
+| 1. Check the delivery | `python build/check_delivery.py --raw ~/build/raw` | `0 blocking problem(s)` |
+| 2. Build | `python build/pipeline.py --raw ~/build/raw --out ~/build/AUDIENCE --work ~/build/spill --memory-limit 48GB --model ~/build/models/all-MiniLM-L6-v2` | `verify: checks=8, problems=0` |
+| 3. Smoke test | `cd engine && AUD_DRIVE=~/build/AUDIENCE python -m audience_engine.cli count --expr 'geo.state=OH'` | a sensible count |
+| 4. Apps onto the drive | unpack the three `.tar.gz` builds with `tar -xzf`, then `python packaging/assemble_drive.py --drive ~/build/AUDIENCE ...` (runbook step 6 has the full command) | no errors |
+| 5. Copy to the T7, verify | `python build/verify_drive.py /Volumes/T7/AUDIENCE` | `All files match.` |
+| 6. Open the app from the T7 | double-click (Mac: right-click > Open the first time; Windows: More info > Run anyway) | unlocks, counts |
+| 7. Backups | copy to both, `verify_drive.py` on each | `All files match.` |
+| 8. Clean up | delete `~/build/raw`, `~/build/spill`, `~/build/AUDIENCE`, empty the trash | |
+
+Set `--memory-limit` to about 75% of the machine's RAM. At 175 M people expect the build to
+take roughly 30-60 minutes (a 10 M-person rehearsal took 89 s on a small machine).
+
+**If step 1 fails:** fix the delivery (or ask the data engineers), not the code. The report
+says what is wrong and gives a query to see the rows yourself. You may paste the report into
+Claude for help; never paste the rows.

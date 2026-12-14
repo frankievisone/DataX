@@ -189,8 +189,15 @@ jobs:
           $deps = & $dumpbin.FullName /dependents dist\windows\AudienceSearch.exe | Out-String
           if ($deps -match "VCRUNTIME|MSVCP") { Write-Error "The exe depends on the Visual C++ runtime:`n$deps"; exit 1 }
 
+      - name: Pack (tar keeps the run permissions and symlinks that artifact zips drop)
+        shell: bash
+        run: |
+          tar -czf "audience-search-${{ matrix.name }}.tar.gz" -C "dist/${{ matrix.name }}" .
+          tar -tzvf "audience-search-${{ matrix.name }}.tar.gz" | head -20
+
       - uses: actions/upload-artifact@v4
         with:
           name: audience-search-${{ matrix.name }}
-          path: dist/${{ matrix.name }}
+          path: audience-search-${{ matrix.name }}.tar.gz
           if-no-files-found: error
+          compression-level: 0

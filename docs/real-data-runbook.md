@@ -5,6 +5,10 @@ the data. Allow a full day the first time.
 
 ## Before the day
 
+Run `python scripts/ready.py --model ~/build/models/all-MiniLM-L6-v2 --work ~/build` once the
+model is fetched: it checks the machine and rehearses this whole day on synthetic data, and
+must end with **READY for data day.** One-page version of this runbook: `docs/DATA-DAY.md`.
+
 - [ ] Written confirmation that the data licences allow a full offline copy
 - [ ] `compliance.yaml` reviewed by the data engineers and set to `confirmed_by_data_team: true`
 - [ ] Delivery matches `docs/raw-format.md`, with `manifest.json` (and no `"synthetic"` key)
@@ -61,7 +65,21 @@ the data. Allow a full day the first time.
    (that is the search model working; the build log's `embeddings:` line names it).
    Compare a few counts with the Exact Match web app for the same snapshot (state totals,
    one common trait). Small differences from the compliance filters are expected.
-6. **Copy to the T7** as `/AUDIENCE`, then copy the app builds into `app/windows`, `app/mac` and `app/linux`, and `start-linux.sh` plus `START HERE.txt` to the drive root (docs/cross-platform.md). Run `build/verify_drive.py` on the drive and on each backup.
+6. **Put the apps on it, then copy to the T7.** Download the three artifacts of the latest
+   `package` run (GitHub, Actions tab) and unpack each into its own folder, e.g.
+   `mkdir -p ~/build/apps/mac && tar -xzf audience-search-mac.tar.gz -C ~/build/apps/mac`
+   (same for `linux` and `windows`; use `tar`, not a zip tool, so the apps stay runnable).
+   ```bash
+   A=~/build/apps
+   python packaging/assemble_drive.py --drive ~/build/AUDIENCE \
+       --mac-app $A/mac/AudienceSearch.app --mac-cli $A/mac/audience-core \
+       --windows-exe $A/windows/AudienceSearch.exe --windows-cli $A/windows/audience-core.exe \
+       --windows-webview2 $A/windows/webview2 \
+       --linux-appimage $A/linux/AudienceSearch.AppImage --linux-cli $A/linux/audience-core
+   ```
+   (Leave out `--windows-webview2` if that run's summary says the runtime was not included.)
+   It adds `START HERE.txt`, `start-linux.sh` and the apps to `MANIFEST.sha256`. Then copy
+   the whole `AUDIENCE` folder to the T7 (docs/cross-platform.md has the drive layout).
 7. **Verify the copy:** `python build/verify_drive.py /Volumes/T7/AUDIENCE` must print
    "All files match."
 8. **Benchmark on the T7:** `python bench/benchmark.py /Volumes/T7/AUDIENCE`, on the computer

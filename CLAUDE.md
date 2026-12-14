@@ -35,7 +35,7 @@ Tests (all passing at the end of session six; CI runs them on all three OSes):
 
 | Suite | Command | Count |
 | --- | --- | --- |
-| Python engine + pipeline | `python -m pytest -q tests` | 78 (adds reach counts, model drive, delivery check; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Python engine + pipeline | `python -m pytest -q tests` | 79 (adds reach counts, model drive, delivery check, readiness rehearsal; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
 | Rust, no DuckDB | `cd core && cargo test` | 15 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
 | Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 27 (adds reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
 | UI | `cd app/ui && npm install && npm test` | 42 (builder + masking + groups round-trip vs Python cases, 9 end-to-end flows on the mock) |
@@ -165,6 +165,8 @@ packaging/assemble_drive.py  put the built apps on a drive folder and extend MAN
 packaging/fetch_model.py   download the search model from huggingface.co, check pinned hashes
 packaging/make_source.py   build source/: project + vendored crates, npm cache, wheels (offline rebuild)
 scripts/cross-check.sh     type-check core + app for Windows and macOS from Linux
+scripts/ready.py           data-day readiness: checks the build machine, rehearses the day on synthetic data
+docs/DATA-DAY.md           one-page data-day card (full steps: docs/real-data-runbook.md)
 scripts/linux-session-audit.sh  prove a full app session leaves nothing on the host, no network
 .github/workflows/package.yml  release builds for the three OSes (signing when secrets exist)
 docs/app-api.md            contract between the Tauri UI and the Rust core
@@ -280,4 +282,4 @@ Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
 4. **Phase 5, packaging:** certificates (Apple Developer ID, Windows code signing),
    then the testing matrix
    in docs/cross-platform.md on real machines with the T7.
-5. **Phase 6, real data:** docs/real-data-runbook.md, outside Claude Code.
+5. **Phase 6, real data:** docs/DATA-DAY.md / docs/real-data-runbook.md, outside Claude Code.

@@ -54,27 +54,16 @@ older zips: an earlier zip was missing most of the working tree.
 
 ```bash
 unzip audience-search-handoff.zip && cd audience-search
-git log --oneline -5          # newest: the session-five commits
+git log --oneline -5          # newest: the session-six commits
 ```
 
-### Option A (recommended): put it on GitHub, then use Claude Code on the web
+### Option A: it is already on GitHub
 
-The owner has created **github.com/frankievisone/audience-explorer** (public) for this.
-Nothing has been pushed there yet: the cloud session had no GitHub account linked. Push
-`master` there (step 2 below, with that URL). It holds code only: data is git-ignored, and
-the test fixtures are synthetic.
-
-1. Create an **empty private** GitHub repo (no README/licence/.gitignore).
-2. From a computer with git, in the unzipped folder:
-   ```bash
-   git remote remove origin 2>/dev/null; git remote add origin git@github.com:OWNER/REPO.git
-   git push -u origin master
-   ```
-   (No computer handy? Start a Claude Code cloud session with GitHub connected at
-   https://claude.ai/connect-github, upload the zip, and ask Claude to push it.)
-3. CI (`ci.yml`) then runs on Linux, macOS and Windows on every push. Run the `package`
-   workflow by hand from the Actions tab for the three app builds.
-4. Start Claude Code sessions with that repo selected.
+**github.com/frankievisone/audience-explorer** (public, branch `main`) holds everything,
+code only (data is git-ignored, test fixtures are synthetic). CI runs on Linux, macOS and
+Windows on every push; run the `package` workflow from the Actions tab for the three app
+builds (`audience-search-<os>.tar.gz`; unpack with `tar -xzf`). Start Claude Code sessions
+with that repo selected, or clone it locally (Option B).
 
 ### Option B: Claude Code on your own computer
 
@@ -88,9 +77,13 @@ Install the pinned tools, then run the checks in section 5.
 
 ## 5. Check that everything works (all of this passed at handoff, on Linux)
 
+**Quickest check on the build machine:** `python scripts/ready.py --model <model folder>`
+checks Python, packages, httpfs, RAM, disk, the model and `compliance.yaml`, then rehearses
+data day on synthetic data. The full developer suites:
+
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 78 passed (1 more skipped without `tokenizers`)
+python -m pytest -q tests                                        # 79 passed (1 more skipped without `tokenizers`)
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 15 passed, no DuckDB
 AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 27 passed
@@ -132,7 +125,7 @@ Each item: what to do, then how you know it's done.
    13+, Ubuntu 22.04/24.04, Fedora; 16 GB and 32 GB+). Done by the owner. *Done when* a
    fresh machine of each OS with no internet runs the app from the drive and the
    benchmark meets SPEC.md targets.
-7. **Phase 6, real data:** `docs/real-data-runbook.md`, by the owner, **outside Claude**.
+7. **Phase 6, real data:** `docs/DATA-DAY.md` (one page) and `docs/real-data-runbook.md`, by the owner, **outside Claude**.
    First run `python build/check_delivery.py --raw <delivery>`: its report has only counts
    and column names, so it is the one thing from the real data that may be shared with
    Claude when something needs fixing.
