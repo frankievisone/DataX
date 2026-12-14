@@ -37,7 +37,7 @@ the same answers. Python also has the build pipeline and the synthetic data gene
 | --- | --- |
 | 0–2 Setup, synthetic data, build pipeline | Done |
 | 3 Query core (Python + Rust) | Done. Rust matches Python byte-for-byte on the answer key and on a 2 M-person drive |
-| 3c Plain-words search model | **All code done and tested with a stand-in model**: tokenizer, ONNX inference (Python + pure-Rust, identical), pipeline `--model`, blended search, answer key. Only the model choice is left: needs huggingface.co. Keyword baseline **61.8 % top-5** |
+| 3c Plain-words search model | **Done except one download**: all-MiniLM-L6-v2 chosen and tested, **98.2 % top-5** (keywords 61.8 %), Python = Rust. Fetch it with `packaging/fetch_model.py` where huggingface.co is reachable |
 | 4 Desktop app | Done and tested **on Linux**: all 18 commands, full UI; a whole session leaves nothing on the host and makes no network connection (audited). Windows and macOS **type-check cleanly** (`scripts/cross-check.sh`) but have never been built or run |
 | 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow for all 3 OSes written but **never run**. `source/` (vendored deps) done and an offline rebuild proven |
 | 6 Real data | Waiting on the data engineers; done by the owner, outside Claude |
@@ -118,11 +118,11 @@ Each item: what to do, then how you know it's done.
 2. **Run the `package` workflow** (manual trigger). *Done when* it produces the AppImage,
    the universal macOS .app and the portable Windows exe, plus `audience-core` for each.
    Unsigned is fine at first.
-3. **Phase 3c, choose the search model** (needs huggingface.co, so locally or with that
-   host allowed). All the code is done: docs/phase-plans.md, Phase 3c, lists the steps
-   (export to ONNX, `embedder.json`, rebuild with `--model`, tune the blend weight, keep
-   Python and Rust equal). *Done when* `bench/search_eval.py` beats 61.8 % top-5 and Rust
-   search stays under 100 ms.
+3. **Phase 3c, fetch the search model** (needs huggingface.co, so on your machine). The
+   model is chosen and tested (all-MiniLM-L6-v2: 98.2 % top-5 vs 61.8 %, 4 ms in Rust).
+   Run `python packaging/fetch_model.py --out models/all-MiniLM-L6-v2`; it stops unless
+   every file matches the pinned SHA-256. *Done when* it prints "Model folder ready" and
+   `bench/search_eval.py` on a drive built with `--model` shows 98.2 %.
 4. **Run `scripts/linux-session-audit.sh` again after any app change**, and do the same
    check by hand on Mac and Windows (nothing in the home folder / AppData after a session).
 5. **The owner's UI/UX pass.** The chosen design is a canvas called `Light.dc.html`,
@@ -144,7 +144,7 @@ Each item: what to do, then how you know it's done.
   `package.yml`: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
   `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`, `WINDOWS_CERTIFICATE`,
   `WINDOWS_CERTIFICATE_PASSWORD`.
-- huggingface.co access (or a local machine) for the search model.
+- One run of `packaging/fetch_model.py` on a machine that can reach huggingface.co.
 - The design canvas `Light.dc.html`.
 - Real data inputs (docs/data-request.md) and the T7 test machines.
 

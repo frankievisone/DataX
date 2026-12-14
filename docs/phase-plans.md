@@ -35,9 +35,18 @@ Before every session: "Read CLAUDE.md. We're on phase N. Follow docs/phase-plans
       traits a person would expect) and `bench/search_eval.py`. **Keyword baseline: 61.8%
       top-5 hit rate, 0.2 ms median** (34 of 55; the misses are paraphrases such as
       "anglers", "law firms", "npr listeners"). `tests/test_search_eval.py` guards it.
-- [ ] Choose a small sentence-embedding model with a permissive licence that runs on CPU
-      (candidates: all-MiniLM-L6-v2, Apache-2.0; bge-small-en-v1.5, MIT). Check the licence
-      file yourself before bundling. **This is the only step left in 3c.**
+- [x] **Model chosen and tested: all-MiniLM-L6-v2** (sentence-transformers, Apache-2.0; ONNX
+      export by Xenova, revision `751bff3`). On the evaluation set: **98.2% top-5** (keywords
+      alone 61.8%; 54 of 55 queries); Python 3 ms, Rust 4 ms median per search, model load
+      0.2 s; Python and Rust give identical rankings on all 66 test searches (scores within
+      1.4e-6; vectors within 4.2e-7); our tokenizer = Hugging Face's on 5,085 texts with its
+      30,522-token vocabulary. 90 MB on the drive. Tested in session six from a third-party
+      npm copy (huggingface.co was blocked), whose hashes are pinned in `packaging/fetch_model.py`.
+- [ ] **On your machine:** `python packaging/fetch_model.py --out models/all-MiniLM-L6-v2`.
+      It downloads from huggingface.co at the pinned revision and stops unless every file's
+      SHA-256 matches, which proves the tested copy was the official one. Then build drives
+      with `--model models/all-MiniLM-L6-v2`. (The Apache licence hash was already checked
+      against apache.org.)
 - [x] Tokenizer: BERT WordPiece, identical in Python (`engine/audience_engine/tokenizer.py`)
       and Rust (`core/src/tokenizer.rs`); 30 shared cases plus a 20,000-text fuzz run, and
       matches Hugging Face `tokenizers` on the shared cases
@@ -50,7 +59,7 @@ Before every session: "Read CLAUDE.md. We're on phase N. Follow docs/phase-plans
 - [x] All of it tested with a random-weight stand-in model (`tests/fixtures/standin-model`,
       made by `tests/golden/make_standin_model.py`)
 
-**To drop in the real model** (on a machine that can reach huggingface.co):
+**To try a different model** (on a machine that can reach huggingface.co):
 export it to ONNX with outputs `last_hidden_state` (e.g. `optimum-cli export onnx --model
 sentence-transformers/all-MiniLM-L6-v2 out/`), put `model.onnx`, `vocab.txt` and an
 `embedder.json` like the stand-in's (set `dim`, `max_len`, `pooling`, and `query_prefix` /
@@ -58,16 +67,17 @@ sentence-transformers/all-MiniLM-L6-v2 out/`), put `model.onnx`, `vocab.txt` and
 1. `pytest tests/test_tokenizer.py` with `tokenizers` installed (HF cross-check).
 2. Rebuild a synthetic drive with `--model` and run `bench/search_eval.py`; tune the blend
    weight (4.0 in `search.py` and `search.rs`, keep them equal) until it beats 61.8 %.
-3. Point `MODEL` in `tests/golden/make_golden.py` at it only if it is small enough to
-   commit; otherwise keep the stand-in for the answer key and check the real model's
-   Python/Rust agreement with `tests/golden/make_embed_cases.py` (edit its model path).
-4. Check Rust search time stays under 100 ms with the real model (tract, release build).
+3. Keep the stand-in for the answer key (a real model is too big to commit), and check the
+   new model's Python/Rust agreement and speed:
+   `python tests/golden/make_embed_cases.py --model DIR --out /tmp/e.json`,
+   `python tests/golden/make_model_search_cases.py --drive DRIVE --out /tmp/s.json`, then in
+   `core/`: `AUD_EMBED_MODEL=DIR AUD_EMBED_CASES=/tmp/e.json AUD_MODEL_DRIVE=DRIVE
+   AUD_MODEL_SEARCH_CASES=/tmp/s.json cargo test --release --features db --test embed --test model_search -- --nocapture`
+   (fails on any ranking difference or a median search over 100 ms).
 
 **Done when:** top-5 hit rate improves on the evaluation set and search stays under 100 ms.
 
-**Blocked in the cloud session:** the model download needs huggingface.co, which that
-environment's network did not allow. Do the model choice on your machine, or allow the host;
-everything else is ready.
+**Left:** one command on a machine that can reach huggingface.co (above).
 
 ---
 

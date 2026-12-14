@@ -2,10 +2,12 @@
 
     python tests/golden/make_embed_cases.py           # write (needs onnxruntime)
     python tests/golden/make_embed_cases.py --check   # compare, within 1e-5
+    python tests/golden/make_embed_cases.py --model DIR --out FILE   # any model (not committed)
 
 Vectors come from engine/audience_engine/embedder.py (onnxruntime) on the stand-in model in
 tests/fixtures/standin-model/. core/tests/embed.rs checks that the Rust embedder (tract)
-gives the same vectors within 1e-5 per component.
+gives the same vectors within 1e-5 per component. For another model, write its cases with
+--model/--out and run the Rust test with AUD_EMBED_MODEL=DIR AUD_EMBED_CASES=FILE.
 """
 import json
 import os
@@ -34,24 +36,31 @@ TEXTS = [
 ]
 
 
-def cases():
-    e = Embedder(MODEL)
+def cases(model=MODEL):
+    e = Embedder(model)
     return [{"kind": k, "text": t, "vector": [float(x) for x in e.embed_one(t, k)]} for k, t in TEXTS]
 
 
 def main(argv=None):
-    check = "--check" in (argv if argv is not None else sys.argv[1:])
-    got = cases()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--out", default=OUT)
+    a = ap.parse_args(argv)
+    check, out = a.check, a.out
+    got = cases(a.model)
     if check:
-        want = json.load(open(OUT, encoding="utf-8"))["cases"]
+        want = json.load(open(out, encoding="utf-8"))["cases"]
         worst = max(float(np.max(np.abs(np.array(g["vector"]) - np.array(w["vector"])))) for g, w in zip(got, want))
         ok = len(got) == len(want) and all(g["text"] == w["text"] for g, w in zip(got, want)) and worst <= TOL
         print(f"Embedding cases {'match' if ok else 'DIFFER'} (largest difference {worst:.2e}).")
         return 0 if ok else 1
-    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"model": "tests/fixtures/standin-model", "tolerance": TOL, "cases": got}, f, ensure_ascii=False)
+    model = os.path.relpath(a.model, ROOT).replace(os.sep, "/") if a.model == MODEL else os.path.abspath(a.model)
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"model": model, "tolerance": TOL, "cases": got}, f, ensure_ascii=False)
         f.write("\n")
-    print(f"Wrote {len(got)} cases to {OUT}")
+    print(f"Wrote {len(got)} cases to {out}")
     return 0
 
 

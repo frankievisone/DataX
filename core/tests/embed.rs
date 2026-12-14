@@ -1,5 +1,7 @@
 //! The Rust embedder (tract) must give the vectors Python (onnxruntime) wrote to
 //! tests/golden/embed_cases.json for the stand-in model, within the stated tolerance.
+//! Another model: AUD_EMBED_MODEL=<model dir> AUD_EMBED_CASES=<cases written by
+//! tests/golden/make_embed_cases.py --model DIR --out FILE>.
 #![cfg(feature = "embed")]
 
 use std::path::PathBuf;
@@ -13,9 +15,12 @@ fn root() -> PathBuf {
 
 #[test]
 fn matches_python_vectors() {
-    let e = Embedder::load(&root().join("tests/fixtures/standin-model")).unwrap();
-    let cases: Value =
-        serde_json::from_str(&std::fs::read_to_string(root().join("tests/golden/embed_cases.json")).unwrap()).unwrap();
+    let (model, cases) = match (std::env::var_os("AUD_EMBED_MODEL"), std::env::var_os("AUD_EMBED_CASES")) {
+        (Some(m), Some(c)) => (PathBuf::from(m), PathBuf::from(c)),
+        _ => (root().join("tests/fixtures/standin-model"), root().join("tests/golden/embed_cases.json")),
+    };
+    let e = Embedder::load(&model).unwrap();
+    let cases: Value = serde_json::from_str(&std::fs::read_to_string(cases).unwrap()).unwrap();
     let tol = cases["tolerance"].as_f64().unwrap();
     let mut worst = 0f64;
     for c in cases["cases"].as_array().unwrap() {

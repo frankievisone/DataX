@@ -86,3 +86,14 @@ def test_broken_model_falls_back_to_keywords(model_drive, tmp_path):
         assert [m.trait.code for m in s.search_traits("person", "solar")] == kw
     finally:
         s.close()
+
+
+def test_model_search_cases_script(model_drive, tmp_path):
+    out = tmp_path / "cases.json"
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "golden", "make_model_search_cases.py"),
+                        "--drive", model_drive, "--out", str(out), "--passphrase", PASSPHRASE],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert doc["model"]["folder"] == "standin-model" and len(doc["cases"]) > 55
+    assert all(c["codes"] for c in doc["cases"] if c["entity"] == "person")
