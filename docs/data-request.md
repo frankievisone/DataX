@@ -11,7 +11,8 @@ one-time snapshot of our people and business data. Details:
 
 1. People, businesses, their contacts, trait memberships, trait catalogs, employer-employee
    links and the suppression list, all from the same snapshot, in the format described in
-   the attached `raw-format.md` (Parquet files plus a `manifest.json` with row counts).
+   the attached `raw-format.md` (Parquet files plus a `manifest.json` with row counts;
+   a large table may be a folder of part files, as Spark or Snowflake write them).
 2. The **compliance rule table** filled into the attached `compliance.yaml`: the age rule,
    and which sensitive trait categories are withheld for residents of which states,
    including rules that start later (Oklahoma 2027-01-01, Alabama 2027-05-01). Please

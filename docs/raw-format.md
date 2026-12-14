@@ -7,6 +7,14 @@ data request.
 
 All files are Parquet, in one folder, with a `manifest.json`.
 
+A large table may come as a **folder of part files** instead of one file, as Spark,
+Databricks, Snowflake and BigQuery write them: `people.parquet/part-*.parquet` or
+`people/*.parquet` (subfolders are fine). Files starting with `_` or `.` (`_SUCCESS`,
+`.crc` checksums) are ignored. Parts are read together by column name, so their column
+order may differ, but every part must have every column, with the same types. Send a
+table either as a file or as a folder, not both. Row counts in `manifest.json` are for
+the whole table (all parts), under the table's file name (`people.parquet`).
+
 ## Files
 
 | File | One row per | Columns |

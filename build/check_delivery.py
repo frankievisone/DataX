@@ -28,6 +28,7 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from pipeline import RAW_FILES, GEO_COLUMNS  # noqa: E402
+import raw_files  # noqa: E402
 
 FAIL, WARN, INFO = "FAIL", "WARN", "INFO"
 
@@ -87,11 +88,18 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
     build_date = build_date or dt.date.today()
     rep = Report()
     con = con or duckdb.connect()
-    path = {n: os.path.join(raw, n) for n in RAW_FILES}
-    src = {n: f"read_parquet({q(p)})" for n, p in path.items()}
-    # Queries printed in the report name files only (run them from the delivery folder), so
-    # the report carries no local paths either.
-    rel = {v: f"read_parquet({q(n)})" for n, v in src.items()}
+    # A table is one file or a folder of part files (build/raw_files.py).
+    files, src, rel = {}, {}, {}
+    for n in RAW_FILES:
+        try:
+            files[n], shown = raw_files.locate(raw, n)
+        except raw_files.AmbiguousTable as e:
+            files[n], shown = "ambiguous", str(e)
+        if files[n] and files[n] != "ambiguous":
+            src[n] = raw_files.read_sql(files[n])
+            # Queries printed in the report name files only (run them from the delivery
+            # folder), so the report carries no local paths either.
+            rel[src[n]] = raw_files.shown_sql(shown)
 
     def shown(sql):
         for v, r in rel.items():
@@ -120,9 +128,17 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None):
     types = {}
     present = set()
     for name, cols in RAW_FILES.items():
-        if not os.path.exists(path[name]):
+        if files[name] is None:
             rep.add(FAIL, name, "file is missing")
             continue
+        if files[name] == "ambiguous":
+            rep.add(FAIL, name, "is in the delivery as both a file and a folder; send one")
+            continue
+        if not files[name]:
+            rep.add(FAIL, name, "folder has no .parquet part files")
+            continue
+        if len(files[name]) > 1:
+            rep.add(INFO, name, f"{len(files[name]):,} part files")
         try:
             desc = con.execute(f"DESCRIBE SELECT * FROM {src[name]}").fetchall()
         except duckdb.Error:

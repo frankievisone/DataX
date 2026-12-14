@@ -34,6 +34,7 @@ from pyroaring import BitMap
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import raw_files  # noqa: E402
 from audience_engine import SCHEMA_VERSION  # noqa: E402
 from audience_engine.compat import arrow_reader, one, scalar  # noqa: E402
 from audience_engine.crypto import derive_keys, new_keyinfo, save_keyinfo  # noqa: E402
@@ -132,6 +133,19 @@ def load_rules(path: str, build_date: dt.date):
 
 # ---------------------------------------------------------------- steps
 
+def raw_source(raw, name):
+    """read_parquet(...) over a table: one file or a folder of parts (build/raw_files.py)."""
+    try:
+        files, _ = raw_files.locate(raw, name)
+    except raw_files.AmbiguousTable as e:
+        raise BuildError(str(e))
+    if files is None:
+        raise BuildError(f"Missing file in delivery: {name}")
+    if not files:
+        raise BuildError(f"{name}: folder has no .parquet part files")
+    return raw_files.read_sql(files)
+
+
 def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None):
     if compliance_path:
         # Blocking format checks (build/check_delivery.py): types, state codes and sensitive
@@ -146,21 +160,18 @@ def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None
                              "build/check_delivery.py --raw <folder>):\n" + msgs)
     counts = manifest.get("row_counts", {})
     for name, cols in RAW_FILES.items():
-        path = os.path.join(raw, name)
-        if not os.path.exists(path):
-            raise BuildError(f"Missing file in delivery: {name}")
-        have = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet({q(path)})").fetchall()]
+        src = raw_source(raw, name)
+        have = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()]
         missing = [c for c in cols if c not in have]
         if missing:
             raise BuildError(f"{name} is missing columns: {missing}")
-        n = scalar(con, f"SELECT count(*) FROM read_parquet({q(path)})")
+        n = scalar(con, f"SELECT count(*) FROM {src}")
         if name in counts and int(counts[name]) != n:
             raise BuildError(f"{name}: manifest says {counts[name]:,} rows, file has {n:,}")
-        log.step("validate", file=name, rows=n)
+        log.step("validate", file=name, rows=n, parts=len(raw_files.locate(raw, name)[0]))
     for name, col in [("people.parquet", "source_person_id"),
                       ("businesses.parquet", "source_business_id")]:
-        path = q(os.path.join(raw, name))
-        dup = scalar(con, f"SELECT count(*) - count(DISTINCT {col}) FROM read_parquet({path})")
+        dup = scalar(con, f"SELECT count(*) - count(DISTINCT {col}) FROM {raw_source(raw, name)}")
         if dup:
             raise BuildError(f"{name}: {dup:,} duplicate {col} values")
 
@@ -168,7 +179,7 @@ def step_validate(con, raw, manifest, log, compliance_path=None, build_date=None
 def create_views(con, raw):
     for name in RAW_FILES:
         view = "raw_" + name.replace(".parquet", "")
-        con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM read_parquet({q(os.path.join(raw, name))})")
+        con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM {raw_source(raw, name)}")
     norm = ("CASE WHEN kind = 'email' THEN lower(trim(value)) "
             "ELSE right(regexp_replace(value, '[^0-9]', '', 'g'), 10) END")
     con.execute(f"CREATE OR REPLACE VIEW n_person_contacts AS SELECT source_person_id, kind, {norm} AS value, rank, phone_type FROM raw_person_contacts")
