@@ -17,10 +17,17 @@ one-time snapshot of our people and business data. Details:
    including rules that start later (Oklahoma 2027-01-01, Alabama 2027-05-01). Please
    confirm or correct the template and set `confirmed_by_data_team: true`.
 3. In each trait catalog, the `sensitive_category` column set for every sensitive trait,
-   using the category names in `compliance.yaml`.
-4. **Written confirmation that our data licences allow a full offline copy** held on an
+   using **exactly** the category names in `compliance.yaml` (lower case, same spelling).
+   If a category needs no state rule, list it under `sensitive_categories_without_state_rules`.
+   The build refuses any category it can't match, so nothing is skipped by a spelling
+   difference.
+4. Formats that the build checks before it starts: `state` as upper-case USPS codes,
+   `zip5`, `cbsa` and `dma` as text (not numbers), `birth_year` and `rank` as integers,
+   the same type for an ID in every file. A quick way to check the files before sending:
+   `python build/check_delivery.py --raw <folder>` from the project (I can share it).
+5. **Written confirmation that our data licences allow a full offline copy** held on an
    encrypted drive for internal use.
-5. The average number of traits per person and per business, so I can size the drive.
+6. The average number of traits per person and per business, so I can size the drive.
 
 **How it will be handled**
 
