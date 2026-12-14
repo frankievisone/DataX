@@ -199,8 +199,41 @@ class AudienceStore:
 
     def _load_index(self, table) -> TraitIndex:
         rows = self.con.execute(f"""SELECT trait_id, trait_code, domain, name, value, label,
-            description, availability_note, size, search_text FROM aud.{table} ORDER BY trait_id""").fetchall()
-        return TraitIndex([Trait(*r) for r in rows])
+            description, availability_note, size, search_text, embedding FROM aud.{table} ORDER BY trait_id""").fetchall()
+        traits = [Trait(*r[:10]) for r in rows]
+        vectors = [r[10] for r in rows]
+        dim = next((len(v) for v in vectors if v is not None), 0)
+        emb = None
+        if dim:
+            emb = np.zeros((len(rows), dim), dtype=np.float64)
+            for i, v in enumerate(vectors):
+                if v is not None:
+                    emb[i] = v
+        return TraitIndex(traits, emb)
+
+    def embedder(self):
+        """The drive's embedding model (data/models/), loaded on first use; None without one."""
+        if not hasattr(self, "_embedder"):
+            from .embedder import Embedder, find_model_dir
+            d = find_model_dir(os.path.join(self.root, "data", "models"))
+            has_vectors = any(ix.embeddings is not None for ix in self.index.values())
+            try:
+                self._embedder = Embedder(d) if d and has_vectors else None
+            except Exception:  # unreadable model folder: keyword search, as in Rust
+                self._embedder = None
+        return self._embedder
+
+    def search_traits(self, entity: str, query: str, limit: int = 15, include_geo: bool = True,
+                      use_model: bool = True):
+        """Plain-words trait search; blends in the embedding model when the drive has one."""
+        emb = self.embedder() if use_model else None
+        if emb is not None:
+            try:
+                vec = emb.embed_one(query, "query")
+                return self.index[entity].search(query, limit=limit, include_geo=include_geo, embed=lambda _q: vec)
+            except Exception:  # a broken model must not break search: keywords only (as in Rust)
+                pass
+        return self.index[entity].search(query, limit=limit, include_geo=include_geo)
 
     # ------------------------------------------------------------ bitmaps
     def trait(self, entity: str, code: str) -> Trait:

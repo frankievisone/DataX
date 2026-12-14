@@ -75,13 +75,17 @@ COLUMN_EXPORTS = [
 ]
 
 
+# The stand-in embedding model (random weights): exercises the model path end to end.
+MODEL = os.path.join(ROOT, "tests", "fixtures", "standin-model")
+
+
 def build(tmp):
     raw = os.path.join(tmp, "raw")
     out = os.path.join(tmp, "AUDIENCE")
     generate.main(GEN_ARGS + ["--out", raw])
     os.environ["AUD_PASSPHRASE"] = PASSPHRASE
     pipeline.main(["--raw", raw, "--out", out, "--build-date", BUILD_DATE,
-                   "--allow-unconfirmed-rules", "--insecure-test-crypto", "--test-kdf"])
+                   "--allow-unconfirmed-rules", "--insecure-test-crypto", "--test-kdf", "--model", MODEL])
     return out
 
 
@@ -99,10 +103,13 @@ def answers(drive):
             out.append({"entity": entity, "expr": expr, "employer_expr": emp,
                         "description": aud.describe(), "count": len(keys),
                         "first_keys": [int(k) for k in first], "first_rows": rows})
-        searches = []
+        # "searches": keywords only; "model_searches": blended with the drive's model (what the
+        # app does when a model is on the drive).
+        searches, model_searches = [], []
         for entity, query, include_geo in SEARCHES:
-            hits = s.index[entity].search(query, limit=10, include_geo=include_geo)
-            searches.append({"entity": entity, "query": query, "include_geo": include_geo,
+            for use_model, dest in ((False, searches), (True, model_searches)):
+                hits = s.search_traits(entity, query, limit=10, include_geo=include_geo, use_model=use_model)
+                dest.append({"entity": entity, "query": query, "include_geo": include_geo,
                              "codes": [m.trait.code for m in hits],
                              "scores": [round(m.score, 9) for m in hits]})
         places = []
@@ -133,7 +140,7 @@ def answers(drive):
     finally:
         s.close()
     return {"generator_args": GEN_ARGS, "build_date": BUILD_DATE, "passphrase": PASSPHRASE,
-            "audiences": out, "searches": searches, "places": places, "exports": exports,
+            "audiences": out, "searches": searches, "model_searches": model_searches, "places": places, "exports": exports,
             "optouts": optout_cases(drive, people)}
 
 

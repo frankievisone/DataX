@@ -114,8 +114,9 @@ fn golden_answers_through_the_app_commands() {
         }
     }
 
-    for s in ans["searches"].as_array().unwrap() {
-        let hits = api::search_traits(&st, s["entity"].as_str().unwrap(), s["query"].as_str().unwrap(), Some(s["codes"].as_array().unwrap().len()), s["include_geo"].as_bool()).unwrap();
+    // The app searches with the drive's embedding model (the answer-key drive has the stand-in).
+    for s in ans["model_searches"].as_array().unwrap() {
+        let hits = api::search_traits(&st, s["entity"].as_str().unwrap(), s["query"].as_str().unwrap(), Some(10), s["include_geo"].as_bool()).unwrap();
         let codes: Vec<&str> = hits.iter().map(|h| h.code.as_str()).collect();
         let want: Vec<&str> = s["codes"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
         assert_eq!(codes, want, "search {}", s["query"]);

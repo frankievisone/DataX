@@ -125,6 +125,9 @@ pub struct TraitIndex {
     by_code: HashMap<String, usize>,
     tokens: Vec<HashSet<String>>,
     idf: HashMap<String, f64>,
+    /// One row of `dim` values per trait (zeros for traits without a vector), f64 like the
+    /// Python reference, so blended scores agree far below the 0.001 rounding.
+    embeddings: Option<(usize, Vec<f64>)>,
 }
 
 impl TraitIndex {
@@ -140,7 +143,28 @@ impl TraitIndex {
         let n = traits.len().max(1) as f64;
         let idf = df.into_iter().map(|(w, c)| (w, (1.0 + n / c as f64).ln())).collect();
         let by_code = traits.iter().enumerate().map(|(i, t)| (t.code.clone(), i)).collect();
-        TraitIndex { traits, by_code, tokens, idf }
+        TraitIndex { traits, by_code, tokens, idf, embeddings: None }
+    }
+
+    /// Attach trait vectors (by trait_id; a missing or empty vector counts as zeros).
+    pub fn with_embeddings(mut self, dim: usize, by_id: &HashMap<i32, Vec<f32>>) -> Self {
+        if dim == 0 {
+            return self;
+        }
+        let mut flat = vec![0f64; self.traits.len() * dim];
+        for (i, t) in self.traits.iter().enumerate() {
+            if let Some(v) = by_id.get(&t.trait_id).filter(|v| v.len() == dim) {
+                for (d, x) in v.iter().enumerate() {
+                    flat[i * dim + d] = *x as f64;
+                }
+            }
+        }
+        self.embeddings = Some((dim, flat));
+        self
+    }
+
+    pub fn has_embeddings(&self) -> bool {
+        self.embeddings.is_some()
     }
 
     pub fn get(&self, code: &str) -> Option<&Trait> {
@@ -174,6 +198,11 @@ impl TraitIndex {
     }
 
     pub fn search(&self, query: &str, limit: usize, include_geo: bool) -> Vec<Match> {
+        self.search_with(query, limit, include_geo, None)
+    }
+
+    /// `query_vec`: the query embedded with the drive's model, if any (Python `embed=`).
+    pub fn search_with(&self, query: &str, limit: usize, include_geo: bool, query_vec: Option<&[f32]>) -> Vec<Match> {
         if let Some(t) = self.get(query) {
             return vec![Match { trait_: t.clone(), score: 100.0 }];
         }
@@ -199,6 +228,18 @@ impl TraitIndex {
                 s *= 0.3;
             }
             scores[i] = s;
+        }
+        if let (Some(v), Some((dim, emb))) = (query_vec, &self.embeddings) {
+            if v.len() == *dim {
+                let norm = v.iter().map(|x| (*x as f64) * (*x as f64)).sum::<f64>().sqrt();
+                let norm = if norm == 0.0 { 1.0 } else { norm };
+                let u: Vec<f64> = v.iter().map(|x| *x as f64 / norm).collect();
+                for (i, s) in scores.iter_mut().enumerate() {
+                    let row = &emb[i * dim..(i + 1) * dim];
+                    let sim: f64 = row.iter().zip(&u).map(|(a, b)| a * b).sum();
+                    *s += 4.0 * sim.max(0.0);
+                }
+            }
         }
         for code in geo_codes {
             if let Some(&i) = self.by_code.get(&code) {

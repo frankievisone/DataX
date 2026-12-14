@@ -5,6 +5,8 @@
 
 pub mod crypto;
 pub mod drives;
+#[cfg(feature = "embed")]
+pub mod embed;
 pub mod query;
 pub mod search;
 pub mod sysinfo;

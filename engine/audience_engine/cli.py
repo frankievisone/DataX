@@ -80,7 +80,7 @@ def main(argv=None):
         if a.cmd == "info":
             print(json.dumps(store.info(), indent=2))
         elif a.cmd == "traits":
-            for m in store.index[a.entity].search(a.query, limit=a.limit):
+            for m in store.search_traits(a.entity, a.query, limit=a.limit):
                 note = f"  [{m.trait.availability_note}]" if m.trait.availability_note else ""
                 print(f"{m.trait.size:>12,}  {m.trait.label}  ->  {m.trait.code}{note}")
         elif a.cmd in ("count", "preview", "export"):

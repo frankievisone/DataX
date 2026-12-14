@@ -1205,6 +1205,309 @@
       ]
     }
   ],
+  "model_searches": [
+    {
+      "entity": "person",
+      "query": "homeowners in ohio interested in solar",
+      "include_geo": true,
+      "codes": [
+        "geo.state=OH",
+        "intent.Home>Solar Energy",
+        "household.is_home_owner=true",
+        "affinity.Pets>Dog Owners",
+        "affinity.Pets>Cat Owners",
+        "iab.IAB>Technology & Computing",
+        "health.Diabetes Interest",
+        "purchase.Home>Pool Supplies",
+        "household.is_home_owner=false",
+        "intent.Home>Remodeling"
+      ],
+      "scores": [
+        50.0,
+        32.400296744,
+        21.721843618,
+        13.425132988,
+        13.423789368,
+        9.454696131,
+        8.675406038,
+        7.530312636,
+        6.525480925,
+        6.168773562
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "christian conservatives",
+      "include_geo": true,
+      "codes": [
+        "religion.Christian",
+        "affinity.News>Conservative Talk Radio",
+        "affinity.Outdoors>Fishing",
+        "affinity.News>Public Radio",
+        "affinity.Outdoors>Hunting",
+        "intent.Filler>Topic 0022",
+        "intent.Filler>Topic 0028",
+        "affinity.Sports>Golf",
+        "intent.Filler>Topic 0021",
+        "intent.Filler>Topic 0012"
+      ],
+      "scores": [
+        19.37546937,
+        18.893954551,
+        3.528185999,
+        3.244510729,
+        3.148131489,
+        3.106406008,
+        3.093006357,
+        3.088375919,
+        3.051154523,
+        3.051154523
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "decision makers",
+      "include_geo": true,
+      "codes": [
+        "employment.job_level=C-Team",
+        "employment.job_level=Director",
+        "employment.job_level=VP",
+        "affinity.Pets>Dog Owners",
+        "affinity.Pets>Cat Owners",
+        "employment.job_function=Operations",
+        "affinity.Sports>Golf",
+        "affinity.News>Public Radio",
+        "intent.Insurance>Auto Insurance",
+        "religion.Jewish"
+      ],
+      "scores": [
+        17.273795866,
+        10.259142899,
+        9.874102818,
+        3.16928975,
+        3.138337299,
+        2.96181586,
+        2.806405207,
+        2.766852118,
+        2.711489814,
+        2.698313664
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "dog owners in west virginia and new york",
+      "include_geo": true,
+      "codes": [
+        "geo.state=NY",
+        "geo.state=WV",
+        "affinity.Pets>Dog Owners",
+        "affinity.Pets>Cat Owners",
+        "education.education=Unknown",
+        "employment.job_function=Education",
+        "lifestyle.Food>Organic Shoppers",
+        "employment.job_function=Finance",
+        "ethnicity.Hispanic",
+        "religion.Christian"
+      ],
+      "scores": [
+        50.0,
+        50.0,
+        24.294090884,
+        15.847457329,
+        3.169206265,
+        3.023633649,
+        2.798808096,
+        2.716516716,
+        2.697975676,
+        2.647789757
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "renters with kids",
+      "include_geo": false,
+      "codes": [
+        "household.is_home_owner=false",
+        "household.has_children_in_household=true",
+        "household.has_children_in_household=false",
+        "affinity.Pets>Dog Owners",
+        "employment.job_function=Sales",
+        "purchase.Home>Pool Supplies",
+        "intent.Home>Solar Energy",
+        "employment.job_function=Unknown",
+        "affinity.News>Public Radio",
+        "education.education=High School"
+      ],
+      "scores": [
+        26.268674468,
+        9.496771018,
+        8.973777665,
+        2.70469611,
+        2.282223445,
+        2.152371167,
+        2.127977806,
+        2.072981746,
+        1.939969566,
+        1.89868789
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "electric vehicles",
+      "include_geo": true,
+      "codes": [
+        "intent.Auto>Electric Vehicles",
+        "affinity.Pets>Dog Owners",
+        "religion.Jewish",
+        "health.Diabetes Interest",
+        "affinity.News>Conservative Talk Radio",
+        "purchase.Home>Pool Supplies",
+        "intent.Insurance>Auto Insurance",
+        "affinity.Sports>Golf",
+        "affinity.Outdoors>Fishing",
+        "affinity.Religious Media"
+      ],
+      "scores": [
+        21.906690226,
+        2.404858866,
+        2.355933456,
+        2.163410754,
+        2.112602654,
+        1.863169654,
+        1.857252733,
+        1.828958123,
+        1.814340175,
+        1.81033633
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "household.is_home_owner=true",
+      "include_geo": true,
+      "codes": [
+        "household.is_home_owner=true"
+      ],
+      "scores": [
+        100.0
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "zzzz nothing matches",
+      "include_geo": true,
+      "codes": [
+        "affinity.News>Public Radio",
+        "affinity.News>Conservative Talk Radio",
+        "financial.Investing>Active Investors",
+        "intent.Filler>Topic 0022",
+        "intent.Filler>Topic 0029",
+        "intent.Filler>Topic 0023",
+        "intent.Filler>Topic 0032",
+        "intent.Filler>Topic 0026",
+        "intent.Filler>Topic 0025",
+        "intent.Filler>Topic 0021"
+      ],
+      "scores": [
+        3.38064611,
+        3.193618006,
+        3.121931916,
+        3.062446348,
+        3.030522038,
+        3.029512426,
+        3.029512426,
+        3.027527433,
+        2.997065229,
+        2.964883584
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "salesforce",
+      "include_geo": true,
+      "codes": [
+        "techstack.Salesforce",
+        "techstack.AWS",
+        "techstack.Shopify",
+        "hiring.Hiring Sales",
+        "funding.Series A",
+        "techstack.HubSpot",
+        "techstack.QuickBooks",
+        "hiring.Hiring Drivers",
+        "funding.Series B+",
+        "industry.Software"
+      ],
+      "scores": [
+        13.086895107,
+        2.549647052,
+        2.497707677,
+        2.196601577,
+        1.825695399,
+        1.825279189,
+        1.784562949,
+        1.624761383,
+        1.598712257,
+        1.561203412
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "companies hiring engineers in california",
+      "include_geo": true,
+      "codes": [
+        "geo.state=CA",
+        "hiring.Hiring Engineers",
+        "hiring.Hiring Drivers",
+        "hiring.Hiring Sales",
+        "digital.Runs Paid Search Ads",
+        "funding.Series A",
+        "funding.Series B+",
+        "industry.Education",
+        "industry.Manufacturing",
+        "industry.Legal Services"
+      ],
+      "scores": [
+        50.0,
+        16.398601293,
+        9.009808061,
+        8.115840708,
+        2.781234318,
+        2.663289647,
+        2.638097292,
+        2.403095951,
+        2.102041992,
+        1.962858132
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "software",
+      "include_geo": false,
+      "codes": [
+        "industry.Software",
+        "intent.Researching Payroll Software",
+        "techstack.Shopify",
+        "techstack.Google Workspace",
+        "industry.Healthcare",
+        "techstack.QuickBooks",
+        "techstack.AWS",
+        "industry.Real Estate",
+        "techstack.Microsoft 365",
+        "industry.Legal Services"
+      ],
+      "scores": [
+        13.045399497,
+        12.911364188,
+        3.274246522,
+        3.162628154,
+        3.039977284,
+        2.970329121,
+        2.90994862,
+        2.804147689,
+        2.670789726,
+        2.646795662
+      ]
+    }
+  ],
   "places": [
     {
       "entity": "person",

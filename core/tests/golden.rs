@@ -47,12 +47,25 @@ fn answer_key_matches() {
     for q in answers["searches"].as_array().unwrap() {
         let e = Entity::parse(q["entity"].as_str().unwrap()).unwrap();
         let query = q["query"].as_str().unwrap();
-        let hits = store.search_traits(e, query, 10, q["include_geo"].as_bool().unwrap());
+        let hits = store.search_traits_with(e, query, 10, q["include_geo"].as_bool().unwrap(), false);
         let codes: Vec<&str> = hits.iter().map(|m| m.trait_.code.as_str()).collect();
         let want: Vec<&str> = q["codes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
         assert_eq!(codes, want, "search {query:?}");
         for (m, w) in hits.iter().zip(q["scores"].as_array().unwrap()) {
             assert!((m.score - w.as_f64().unwrap()).abs() < 1e-6, "search {query:?} score");
+        }
+    }
+    // The same searches blended with the drive's stand-in embedding model (tract vs onnxruntime).
+    assert!(store.embedder().is_some(), "the answer-key drive carries the stand-in model");
+    for q in answers["model_searches"].as_array().unwrap() {
+        let e = Entity::parse(q["entity"].as_str().unwrap()).unwrap();
+        let query = q["query"].as_str().unwrap();
+        let hits = store.search_traits(e, query, 10, q["include_geo"].as_bool().unwrap());
+        let codes: Vec<&str> = hits.iter().map(|m| m.trait_.code.as_str()).collect();
+        let want: Vec<&str> = q["codes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(codes, want, "model search {query:?}");
+        for (m, w) in hits.iter().zip(q["scores"].as_array().unwrap()) {
+            assert!((m.score - w.as_f64().unwrap()).abs() < 1e-6, "model search {query:?} score");
         }
     }
     for p in answers["places"].as_array().unwrap() {

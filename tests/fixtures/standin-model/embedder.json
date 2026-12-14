@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "stand-in (random weights, for tests only)",
+  "model": "model.onnx",
+  "vocab": "vocab.txt",
+  "max_len": 64,
+  "dim": 32,
+  "pooling": "mean",
+  "normalize": true,
+  "query_prefix": "",
+  "passage_prefix": "",
+  "inputs": {
+    "input_ids": "input_ids",
+    "attention_mask": "attention_mask",
+    "token_type_ids": "token_type_ids"
+  },
+  "output": "last_hidden_state"
+}

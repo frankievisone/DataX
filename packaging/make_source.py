@@ -164,6 +164,11 @@ def requirements(project: str) -> list[str]:
         return [ln.split("#")[0].strip() for ln in f if ln.split("#")[0].strip()]
 
 
+# pip download --platform judges "sys_platform" markers by the machine it runs on, not the
+# target, so Windows-only requirements are fetched for Windows explicitly.
+EXTRA_WINDOWS = ["pyreadline3==3.5.6"]
+
+
 def vendor_python(project: str) -> list[str]:
     """Wheels for each platform. Returns "<platform>: <requirement>" for any that has none.
 
@@ -177,13 +182,15 @@ def vendor_python(project: str) -> list[str]:
                 "--python-version", PYTHON_VERSION, "--implementation", "cp"]
         for t in tags:
             base += ["--platform", t]
+        if os_name == "win32":
+            run(base + ["--no-deps"] + EXTRA_WINDOWS, project)
         try:
             run(base + ["-r", "requirements.txt"], project, quiet_fail=True)
             continue
         except RuntimeError:
             pass
         # Something has no wheel here: fetch each requirement on its own to find it.
-        for req in requirements(project):
+        for req in [r for r in requirements(project) if ";" not in r]:
             try:
                 run(base + [req], project, quiet_fail=True)
             except RuntimeError:

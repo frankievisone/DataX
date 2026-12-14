@@ -387,6 +387,46 @@ def step_catalog_tables(con):
         """)
 
 
+def embedding_text(label, description) -> str:
+    """What the model reads for a trait: its label, then its description if it adds anything."""
+    label = (label or "").strip()
+    desc = (description or "").strip()
+    return f"{label}. {desc}" if desc and desc.lower() != label.lower() else label
+
+
+def step_embeddings(con, model_dir, out, log):
+    """Phase 3c: put the model on the drive and store a vector for every non-place trait.
+
+    Places (domain geo) are found by name, so they get no vector (NULL), which keeps tens of
+    thousands of ZIP codes out of the model step. The app embeds the query with the same
+    model (core/src/embed.rs) and compares.
+    """
+    import pyarrow as pa
+    from audience_engine.embedder import CONFIG, Embedder
+
+    if not os.path.isfile(os.path.join(model_dir, CONFIG)):
+        raise BuildError(f"{model_dir}: no {CONFIG} (see engine/audience_engine/embedder.py)")
+    dest = os.path.join(out, "data", "models", os.path.basename(os.path.normpath(model_dir)))
+    if os.path.exists(dest):
+        shutil.rmtree(dest)
+    shutil.copytree(model_dir, dest)
+    emb = Embedder(dest)
+    counts = {}
+    for table in ("traits", "business_traits"):
+        rows = con.execute(f"SELECT trait_id, label, description FROM tgt.{table} "
+                           "WHERE domain <> 'geo' ORDER BY trait_id").fetchall()
+        vecs = emb.embed(embedding_text(r[1], r[2]) for r in rows)
+        arr = pa.table({"trait_id": pa.array([r[0] for r in rows], pa.int32()),
+                        "embedding": pa.array([v.tolist() for v in vecs], pa.list_(pa.float32()))})
+        con.register("emb_in", arr)
+        con.execute(f"UPDATE tgt.{table} SET embedding = e.embedding::FLOAT[] FROM emb_in e "
+                    f"WHERE tgt.{table}.trait_id = e.trait_id")
+        con.unregister("emb_in")
+        counts[table] = len(rows)
+    log.step("embeddings", model=emb.name, dim=emb.dim, **counts)
+    return {"name": emb.name, "folder": os.path.basename(dest), "dim": emb.dim}
+
+
 def step_verify(con, rules, raw, log, sample=1000):
     problems = []
     # 1. bitmap counts match membership counts
@@ -464,7 +504,12 @@ def sha256(path, buf=8 << 20):
 
 def write_manifest(out):
     lines = []
-    for rel in ["data/audience.duckdb", "data/keyinfo.json"]:
+    rels = ["data/audience.duckdb", "data/keyinfo.json"]
+    models = os.path.join(out, "data", "models")
+    for dirpath, _, files in sorted(os.walk(models)) if os.path.isdir(models) else []:
+        for name in sorted(files):
+            rels.append(os.path.relpath(os.path.join(dirpath, name), out).replace(os.sep, "/"))
+    for rel in rels:
         lines.append(f"{sha256(os.path.join(out, rel))}  {rel}")
     with open(os.path.join(out, "MANIFEST.sha256"), "w") as f:
         f.write("\n".join(lines) + "\n")
@@ -496,6 +541,8 @@ def main(argv=None):
                     help="TEST ONLY: encrypt without OpenSSL when httpfs is unavailable")
     ap.add_argument("--test-kdf", action="store_true", help="TEST ONLY: fast key derivation")
     ap.add_argument("--force", action="store_true", help="overwrite an existing output database")
+    ap.add_argument("--model", default=None,
+                    help="embedding model folder (embedder.json, model.onnx, vocab.txt) for plain-words search")
     ap.add_argument("--rows-per-bucket", type=int, default=150_000_000,
                     help="memberships per bitmap-building bucket (lower = less RAM per sort)")
     a = ap.parse_args(argv)
@@ -560,6 +607,7 @@ def main(argv=None):
     step_catalog_tables(con)
     log.step("catalog", person_traits=scalar(con, "SELECT count(*) FROM tgt.traits"),
              business_traits=scalar(con, "SELECT count(*) FROM tgt.business_traits"))
+    model = step_embeddings(con, a.model, out, log) if a.model else None
     step_verify(con, rules, a.raw, log)
 
     meta = {
@@ -569,6 +617,7 @@ def main(argv=None):
         "businesses": scalar(con, "SELECT count(*) FROM tgt.businesses"),
         "compliance_confirmed": rules["confirmed"], "duckdb_version": duckdb.__version__,
         "insecure_test_crypto": bool(a.insecure_test_crypto),
+        "embedding_model": model,
     }
     con.execute("CREATE TABLE tgt.meta (key VARCHAR, value VARCHAR)")
     con.executemany("INSERT INTO tgt.meta VALUES (?, ?)", [(k, json.dumps(v)) for k, v in meta.items()])

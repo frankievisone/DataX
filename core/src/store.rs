@@ -205,6 +205,9 @@ pub struct Store {
     optout_key: [u8; 32],
     pub optouts: Vec<OptOutEntry>,
     pub saved: Vec<SavedAudience>,
+    /// The drive's embedding model (data/models/), loaded on the first search that needs it.
+    /// None inside: no model, no trait vectors, or the model failed to load (keyword search).
+    embedder: std::sync::OnceLock<Option<crate::embed::Embedder>>,
 }
 
 fn sql_str(s: &str) -> String {
@@ -258,6 +261,7 @@ impl Store {
             meta,
             counts,
             traits: HashMap::new(),
+            embedder: std::sync::OnceLock::new(),
             cache: BitmapCache::new((ram as f64 * if low { 0.05 } else { 0.25 }) as usize),
             optout_key: keys.optout_key,
             optouts: Vec::new(),
@@ -300,7 +304,42 @@ impl Store {
             })
         })?;
         let traits = rows.collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(TraitIndex::new(traits))
+        // Trait vectors for plain-words search (NULL for places and on drives without a model).
+        let mut st = self.con.prepare(&format!(
+            "SELECT trait_id, embedding FROM {} WHERE embedding IS NOT NULL",
+            e.trait_table()
+        ))?;
+        let mut by_id: HashMap<i32, Vec<f32>> = HashMap::new();
+        let rows = st.query_map([], |r| Ok((r.get::<_, i32>(0)?, r.get::<_, duckdb::types::Value>(1)?)))?;
+        for row in rows {
+            let (id, v) = row?;
+            if let duckdb::types::Value::List(items) = v {
+                let vec: Vec<f32> = items
+                    .into_iter()
+                    .map(|x| match x {
+                        duckdb::types::Value::Float(f) => f,
+                        duckdb::types::Value::Double(f) => f as f32,
+                        _ => 0.0,
+                    })
+                    .collect();
+                by_id.insert(id, vec);
+            }
+        }
+        let dim = by_id.values().map(Vec::len).max().unwrap_or(0);
+        Ok(TraitIndex::new(traits).with_embeddings(dim, &by_id))
+    }
+
+    /// The drive's embedding model, if it has one and any trait vectors; loaded once.
+    pub fn embedder(&self) -> Option<&crate::embed::Embedder> {
+        self.embedder
+            .get_or_init(|| {
+                if !self.traits.values().any(TraitIndex::has_embeddings) {
+                    return None;
+                }
+                let dir = crate::embed::find_model_dir(&self.root.join("data").join("models"))?;
+                crate::embed::Embedder::load(&dir).ok()
+            })
+            .as_ref()
     }
 
     /// The AUDIENCE folder this store was opened from.
@@ -322,8 +361,18 @@ impl Store {
     }
 
     /// Plain-words trait suggestions (see search.rs). Nothing is added to an audience.
+    /// Uses the drive's embedding model when there is one (like Python `search_traits`).
     pub fn search_traits(&self, e: Entity, query: &str, limit: usize, include_geo: bool) -> Vec<Match> {
-        self.traits[&e].search(query, limit, include_geo)
+        self.search_traits_with(e, query, limit, include_geo, true)
+    }
+
+    pub fn search_traits_with(&self, e: Entity, query: &str, limit: usize, include_geo: bool, use_model: bool) -> Vec<Match> {
+        let qvec = if use_model {
+            self.embedder().and_then(|m| m.embed_one(query, crate::embed::Kind::Query).ok())
+        } else {
+            None
+        };
+        self.traits[&e].search_with(query, limit, include_geo, qvec.as_deref())
     }
 
     pub fn bitmap(&mut self, e: Entity, code: &str) -> Result<RoaringBitmap> {

@@ -15,13 +15,16 @@ roaring = "0.12.0"
 rpassword = { version = "7", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+tract-onnx = { version = "0.23.11", optional = true }
 unicode-general-category = "1.1.0"
 unicode-normalization = "0.1.26"
 
 [features]
 default = []
 # The database layer. Compiling bundled DuckDB takes 10-30 minutes the first time.
-db = ["dep:duckdb", "dep:rpassword"]
+db = ["dep:duckdb", "dep:rpassword", "embed"]
+# The offline embedding model for plain-words search (pure Rust ONNX inference, no native library).
+embed = ["dep:tract-onnx"]
 
 [[bin]]
 name = "audience-core"

@@ -87,7 +87,9 @@ class TraitIndex:
         n = max(len(traits), 1)
         self.idf = {w: math.log(1 + n / c) for w, c in df.items()}
         self.vocab = sorted(df)
-        self.embeddings = embeddings
+        # One row per trait (zeros where a trait has no vector, e.g. places). float64, so the
+        # similarities are the same in the Rust port to well below the 0.001 score rounding.
+        self.embeddings = None if embeddings is None else np.asarray(embeddings, dtype=np.float64)
 
     def _expand(self, query: str):
         q = query.lower()
@@ -126,8 +128,8 @@ class TraitIndex:
                 s *= 0.3  # places are matched by name below; keep loose geo hits low
             scores[i] = s
         if embed is not None and self.embeddings is not None:
-            v = embed(query)
-            sims = self.embeddings @ (v / (np.linalg.norm(v) or 1.0))
+            v = np.asarray(embed(query), dtype=np.float64)
+            sims = self.embeddings @ (v / (float(np.sqrt(np.sum(v * v))) or 1.0))
             scores = scores + 4.0 * np.clip(sims, 0, None)
         for code in geo_codes:
             t = self.by_code.get(code)

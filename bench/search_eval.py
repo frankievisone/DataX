@@ -6,6 +6,9 @@ Prints the top-5 hit rate (a query is a hit when any trait a person would expect
 the first five non-geographic suggestions) and the median search time. Run it before and
 after adding the offline embedding model: the model is worth bundling only if the hit
 rate goes up and search stays under 100 ms (docs/phase-plans.md, Phase 3c).
+If the drive was built with `--model`, both are printed: keywords alone and keywords +
+model. (The test stand-in model has random weights: its number means nothing, except that
+filling empty suggestion slots with anything already scores some hits.)
 Synthetic drives only.
 """
 import argparse
@@ -51,10 +54,18 @@ def main(argv=None):
     try:
         if not s.meta.get("synthetic"):
             sys.exit("Refusing: this drive is not marked synthetic.")
-        rate, ms, misses = evaluate(s.index)
+        runs = [("keywords", None)]
+        e = s.embedder()
+        if e is not None:
+            # The time includes embedding the query, as in the app.
+            runs.append((f"keywords + model {s.meta['embedding_model']['folder']}",
+                         lambda text: e.embed_one(text, kind="query")))
+        results = [(name, *evaluate(s.index, embed=fn)) for name, fn in runs]
     finally:
         s.close()
-    print(f"top-5 hit rate: {rate:.1%}   median search: {ms:.2f} ms   misses: {len(misses)}")
+    for name, rate, ms, misses in results:
+        print(f"{name:40s} top-5 hit rate: {rate:.1%}   median search: {ms:.2f} ms   misses: {len(misses)}")
+    rate, ms, misses = results[-1][1:]
     if a.show_misses:
         for q, want, got in misses:
             print(f"  MISS {q!r}: want one of {want}\n        got {got}")
