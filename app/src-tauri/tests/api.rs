@@ -227,6 +227,23 @@ fn optout_by_name_csv_import_export_log_and_reveal() {
     let log = api::export_log(&st, Some(1)).unwrap();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0]["rows"], r.rows);
+    assert!(r.data_sheet.as_deref().is_some_and(|p| p.ends_with("-datasheet.txt") && std::path::Path::new(p).is_file()));
+
+    // Layouts, split files, no data sheet; every layout listed in info.
+    let info = api::info(&st).unwrap();
+    let names: Vec<&str> = info.export_layouts.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["standard", "emails", "phones", "mailing", "meta", "google"]);
+    let split_dir = dir.join("split");
+    std::fs::create_dir_all(&split_dir).unwrap();
+    let args = api::ExportArgs { layout: Some("emails".into()), split_rows: Some(25), data_sheet: Some(false), ..Default::default() };
+    let r2 = api::export_with(&st, &audience(&ans["audiences"][2]), "Split", Some(split_dir.to_str().unwrap()), &args, |_, _| {}).unwrap();
+    assert!(r2.paths.len() > 1 && r2.data_sheet.is_none(), "{r2:?}");
+    assert!(r2.paths[0].ends_with(&format!("Split-{}-001.csv", api::today())));
+    let lines: usize = r2.paths.iter().map(|p| std::fs::read_to_string(p).unwrap().lines().count() - 1).sum();
+    assert_eq!(lines as u64, r2.rows);
+    let bad_layout = api::ExportArgs { layout: Some("fax".into()), ..Default::default() };
+    assert_eq!(api::export_with(&st, &everyone, "x", None, &bad_layout, |_, _| {}).unwrap_err().code, "INVALID");
+    assert!(api::check_reveal(&st, &r2.paths[1]).is_ok());
     assert!(api::check_reveal(&st, &r.path).is_ok());
     assert_eq!(api::check_reveal(&st, d.join("data").join("keyinfo.json").to_str().unwrap()).unwrap_err().code, "INVALID");
     let _ = std::fs::remove_dir_all(&d);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   api, BUSINESS_COLUMNS, isTauri, PERSON_COLUMNS,
-  type Audience, type Entity, type ExportLogEntry, type ExportResult, type Info, type OptOutEntry,
+  type Audience, type Entity, type ExportLayout, type ExportLogEntry, type ExportResult, STANDARD_LAYOUT, type Info, type OptOutEntry,
 } from "../api";
 import { full } from "../lib/format";
 import { isMac } from "../state";
@@ -20,37 +20,57 @@ function useDialog<E extends HTMLElement = HTMLDivElement>(onClose: () => void, 
   return ref;
 }
 
-export function ExportDialog({ audience, count, defaultLabel, onClose }: {
-  audience: Audience; count: number; defaultLabel?: string; onClose: () => void;
+const SPLIT_DEFAULT = 50_000;
+const HASHED = new Set(["meta", "google"]);
+
+export function ExportDialog({ audience, count, defaultLabel, layouts, onClose }: {
+  audience: Audience; count: number; defaultLabel?: string; layouts?: ExportLayout[]; onClose: () => void;
 }) {
   const person = audience.entity === "person";
   const base = person ? PERSON_COLUMNS : BUSINESS_COLUMNS;
   const all = [...base, "emails", "phones", ...(person ? ["employer"] : [])];
+  const formats = layouts?.length ? layouts : [STANDARD_LAYOUT];
+  const [layout, setLayout] = useState(formats[0].name);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(all.filter((c) => c !== "employer" || audience.employer_expr)));
   const [label, setLabel] = useState(defaultLabel || "audience");
   const [ids, setIds] = useState(3);
   const [path, setPath] = useState<string | null>(null);
+  const [split, setSplit] = useState(false);
+  const [splitRows, setSplitRows] = useState(String(SPLIT_DEFAULT));
+  const [sheet, setSheet] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ref = useDialog(onClose, running);
 
+  const standard = layout === "standard";
+  const hashed = HASHED.has(layout);
   const columns = all.filter((c) => chosen.has(c));
   // The core's default columns: every base column, emails, phones, and the employer only
   // with an employer filter. Send the list only when it differs, so the file is the default one.
   const defaults = all.filter((c) => c !== "employer" || audience.employer_expr);
   const everything = columns.length === defaults.length && defaults.every((c) => chosen.has(c));
-  const contacts = chosen.has("emails") || chosen.has("phones");
+  const perRecord = standard ? chosen.has("emails") || chosen.has("phones") : layout === "emails" || layout === "phones";
+  const phonesOut = (standard && chosen.has("phones")) || layout === "phones";
+  const rowsPerFile = Number(splitRows);
+  const splitOk = !split || (Number.isInteger(rowsPerFile) && rowsPerFile >= 1000);
+  const canRun = !running && splitOk && (!standard || columns.length > 0);
+  const current = formats.find((f) => f.name === layout) ?? formats[0];
+  const fileStem = label.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/ /g, "-") || "audience";
+  const what = person ? "people" : "businesses";
 
   const run = async () => {
+    if (!canRun) return;
     setError(null);
     setRunning(true);
     setProgress({ done: 0, total: count });
     try {
-      setResult(await api.export(audience,
-        { label, maxIdentifiers: ids, path: path ?? undefined, columns: everything ? undefined : columns },
-        (done, total) => setProgress({ done, total })));
+      setResult(await api.export(audience, {
+        label, maxIdentifiers: ids, path: path ?? undefined, layout,
+        columns: standard && !everything ? columns : undefined,
+        splitRows: split ? rowsPerFile : undefined, dataSheet: sheet,
+      }, (done, total) => setProgress({ done, total })));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -58,48 +78,85 @@ export function ExportDialog({ audience, count, defaultLabel, onClose }: {
     }
   };
   const choose = async () => {
-    const p = await api.pickExportPath(`${label.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/ /g, "-") || "audience"}.csv`);
+    const p = await api.pickExportPath(`${fileStem}.csv`);
     if (p) setPath(p);
   };
   const toggle = (c: string, on: boolean) => setChosen((s) => { const n = new Set(s); if (on) n.add(c); else n.delete(c); return n; });
+  const name = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label="Export">
       <div className="card wide" ref={ref}>
-        <h2>Export {full(count)} {person ? "people" : "businesses"}</h2>
+        <h2>Export {full(count)} {what}</h2>
         {!result ? (
           <>
             <label>File label <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={running}
-              onKeyDown={(e) => { if (e.key === "Enter" && !running && columns.length > 0) { e.preventDefault(); run(); } }} /></label>
-            <fieldset disabled={running}>
-              <legend>Columns</legend>
-              <div className="checks">
-                {all.map((c) => (
-                  <label key={c}><input type="checkbox" checked={chosen.has(c)} onChange={(e) => toggle(c, e.target.checked)} /> {pretty(c)}</label>
-                ))}
-              </div>
-              <div className="row small">
-                <button type="button" className="link" onClick={() => setChosen(new Set(all))}>All</button>
-                <button type="button" className="link" onClick={() => setChosen(new Set())}>None</button>
-              </div>
-            </fieldset>
-            {contacts && (
-              <label>Emails and phones per record
-                <select value={ids} onChange={(e) => setIds(Number(e.target.value))} disabled={running}>
-                  {[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}
-                </select>
-              </label>
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); run(); } }} /></label>
+            {formats.length > 1 && (
+              <fieldset disabled={running}>
+                <legend>Format</legend>
+                <div className="formats" role="radiogroup" aria-label="Format">
+                  {formats.map((f) => (
+                    <label key={f.name} className={`format ${layout === f.name ? "on" : ""}`}>
+                      <input type="radio" name="format" value={f.name} checked={layout === f.name} onChange={() => setLayout(f.name)} />
+                      <span className="format-name">{f.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="muted small format-summary">{current.summary.replace("{k}", String(ids))}</p>
+              </fieldset>
             )}
+            {standard && (
+              <fieldset disabled={running}>
+                <legend>Columns</legend>
+                <div className="checks">
+                  {all.map((c) => (
+                    <label key={c}><input type="checkbox" checked={chosen.has(c)} onChange={(e) => toggle(c, e.target.checked)} /> {pretty(c)}</label>
+                  ))}
+                </div>
+                <div className="row small">
+                  <button type="button" className="link" onClick={() => setChosen(new Set(all))}>All</button>
+                  <button type="button" className="link" onClick={() => setChosen(new Set())}>None</button>
+                </div>
+              </fieldset>
+            )}
+            <div className="export-options">
+              {perRecord && (
+                <label className="inline">{layout === "emails" ? "Emails" : layout === "phones" ? "Phones" : "Emails and phones"} per record
+                  <select value={ids} onChange={(e) => setIds(Number(e.target.value))} disabled={running}>
+                    {[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}
+                  </select>
+                </label>
+              )}
+              <label className="inline check">
+                <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} disabled={running} />
+                Split into files of
+                <input type="number" min={1000} step={1000} className="num" aria-label="Rows per file" value={splitRows}
+                  onChange={(e) => { setSplitRows(e.target.value); setSplit(true); }} disabled={running} />
+                rows
+              </label>
+              <label className="inline check">
+                <input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} disabled={running} />
+                Data sheet (what's in the file, counts, limits, handling)
+              </label>
+            </div>
+            {!splitOk && <p className="error small" role="alert">Rows per file must be a whole number of at least 1,000.</p>}
             <div className="dest">
-              <span>Save to: <code>{path ?? `exports/${label.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/ /g, "-") || "audience"}-<date>.csv`}</code>
+              <span>Save to: <code>{path ?? `exports/${fileStem}-<date>${split ? "-001" : ""}.csv`}</code>
                 {!path && <span className="muted"> on the drive</span>}</span>
               <span className="spacer" />
               <button type="button" onClick={choose} disabled={running}>Choose…</button>
               {path && <button type="button" className="link" onClick={() => setPath(null)} disabled={running}>Use the drive</button>}
             </div>
-            {chosen.has("phones") && (
+            {phonesOut && (
               <p className="muted small">
                 Do Not Call status isn't in this data. Check the registers and consent rules before calling or texting.
+              </p>
+            )}
+            {hashed && (
+              <p className="notice small">
+                Hashed values still identify people to the ad platform. Upload only under your agreement with it,
+                and never audiences built on sensitive traits (health, religion, ethnicity and the like).
               </p>
             )}
             <p className="muted small">
@@ -107,23 +164,30 @@ export function ExportDialog({ audience, count, defaultLabel, onClose }: {
             </p>
             {progress && running && (
               <>
-                <progress max={progress.total || 1} value={progress.done} />
-                <p className="muted small">{full(progress.done)} of {full(progress.total)}</p>
+                <progress max={progress.total || 1} value={Math.min(progress.done, progress.total || 1)} />
+                <p className="muted small">{standard ? `${full(progress.done)} of ${full(progress.total)}` : `${full(progress.done)} rows written`}</p>
               </>
             )}
             {error && <p className="error" role="alert">{error}</p>}
             <div className="actions">
               <button onClick={onClose} disabled={running}>Cancel</button>
-              <button className="primary" disabled={running || columns.length === 0} onClick={run}>
-                {running ? "Exporting…" : `Export ${full(count)} rows`}
+              <button className="primary" disabled={!canRun} onClick={run}>
+                {running ? "Exporting…" : standard ? `Export ${full(count)} rows` : `Export ${current.label.replace(/ \(hashed\)$/, "").toLowerCase()}`}
               </button>
             </div>
           </>
         ) : (
           <>
-            <p>Exported {full(result.rows)} rows in {result.seconds.toFixed(1)} s to:</p>
-            <p><code className="path">{result.path}</code></p>
-            <p className="notice">This CSV is not encrypted. Delete it when you're done.</p>
+            <p>Exported {full(result.rows)} rows{result.rows !== result.records ? ` from ${full(result.records)} ${what}` : ""}
+              {" "}in {result.seconds.toFixed(1)} s{result.paths.length > 1 ? `, in ${result.paths.length} files` : ""}:</p>
+            {result.paths.length > 1 ? (
+              <ul className="files">
+                {result.paths.slice(0, 6).map((p) => <li key={p}><code className="path">{name(p)}</code></li>)}
+                {result.paths.length > 6 && <li className="muted">and {result.paths.length - 6} more</li>}
+              </ul>
+            ) : <p><code className="path">{result.path}</code></p>}
+            {result.data_sheet && <p className="muted small">Data sheet: <code>{name(result.data_sheet)}</code></p>}
+            <p className="notice">{result.paths.length > 1 ? "These CSV files are" : "This CSV is"} not encrypted. Delete {result.paths.length > 1 ? "them" : "it"} when you're done.</p>
             <div className="actions">
               <button onClick={() => api.revealExport(result.path).catch((e: Error) => setError(e.message))}>
                 {isMac ? "Show in Finder" : "Show in folder"}
@@ -264,7 +328,7 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
           {entries.map((e, i) => (
             <tr key={i}><td>{e.entity} {e.kind}</td><td>{e.value_masked}</td><td>{e.added_at}</td><td>{e.matched ? "Yes" : "No"}</td></tr>
           ))}
-          {entries.length === 0 && <tr><td colSpan={4} className="empty">
+          {entries.length === 0 && <tr><td colSpan={5} className="empty">
             <strong>No opt-outs yet.</strong>
             <span>When someone asks to be removed, add their email, phone or name above. They disappear from every count, preview and export at once, and stay removed after the drive is locked.</span>
           </td></tr>}
@@ -275,8 +339,9 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-export function ExportLog() {
+export function ExportLog({ layouts }: { layouts?: ExportLayout[] }) {
   const [entries, setEntries] = useState<ExportLogEntry[] | null>(null);
+  const formatOf = (name?: string) => (layouts ?? [STANDARD_LAYOUT]).find((l) => l.name === (name ?? "standard"))?.label ?? name ?? "Full records";
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api.exportLog(500).then(setEntries, (e: Error) => setError(e.message));
@@ -288,19 +353,20 @@ export function ExportLog() {
       {error && <p className="error">{error}</p>}
       {entries === null ? <p className="muted">Loading…</p> : (
         <table>
-          <thead><tr><th>Date</th><th>Audience</th><th className="num">Rows</th><th>File</th></tr></thead>
+          <thead><tr><th>Date</th><th>Audience</th><th>Format</th><th className="num">Rows</th><th>File</th></tr></thead>
           <tbody>
             {entries.map((e, i) => (
               <tr key={i}>
                 <td>{e.time.replace("T", " ").replace(/Z$/, " UTC")}</td>
                 <td className="wrap-cell" title={[e.expr, e.employer_expr].filter(Boolean).join(" | ")}>{e.audience}</td>
+                <td>{formatOf(e.layout)}</td>
                 <td className="num">{full(e.rows)}</td>
-                <td>{e.file}</td>
+                <td>{e.file}{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}</td>
               </tr>
             ))}
-            {entries.length === 0 && <tr><td colSpan={4} className="empty">
+            {entries.length === 0 && <tr><td colSpan={5} className="empty">
               <strong>No exports yet.</strong>
-              <span>Each export you make from this drive is listed here: when, which audience, how many rows and the file name.</span>
+              <span>Each export you make from this drive is listed here: when, which audience, the format, how many rows and the file name.</span>
             </td></tr>}
           </tbody>
         </table>

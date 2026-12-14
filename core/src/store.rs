@@ -238,6 +238,54 @@ pub struct Reach {
     pub phone: u64,
 }
 
+/// Export layouts shared with the Python engine (engine/audience_engine/export_layouts.json).
+pub const LAYOUTS_JSON: &str = include_str!("../../engine/audience_engine/export_layouts.json");
+
+pub fn layouts() -> &'static Value {
+    static L: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    L.get_or_init(|| serde_json::from_str(LAYOUTS_JSON).expect("export_layouts.json is valid JSON"))
+}
+
+/// The layouts in display order: (name, label, summary).
+pub fn layout_list() -> Vec<(String, String, String)> {
+    let l = layouts();
+    l["order"].as_array().unwrap().iter().filter_map(|n| n.as_str()).map(|n| {
+        let s = &l["layouts"][n];
+        (n.to_string(), s["label"].as_str().unwrap_or_default().to_string(), s["summary"].as_str().unwrap_or_default().to_string())
+    }).collect()
+}
+
+/// How to export (Python `export(...)` keyword arguments).
+#[derive(Debug, Clone)]
+pub struct ExportOptions {
+    pub columns: Option<Vec<String>>,
+    pub max_identifiers: usize,
+    pub layout: String,
+    pub split_rows: Option<u64>,
+    pub data_sheet: bool,
+    pub batch: usize,
+}
+
+impl Default for ExportOptions {
+    fn default() -> Self {
+        ExportOptions { columns: None, max_identifiers: 3, layout: "standard".into(), split_rows: None, data_sheet: false, batch: EXPORT_BATCH }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ExportOutcome {
+    pub rows: u64,
+    pub records: u64,
+    pub paths: Vec<PathBuf>,
+    pub data_sheet: Option<PathBuf>,
+}
+
+fn partial_path(p: &Path) -> PathBuf {
+    let mut s = p.as_os_str().to_owned();
+    s.push(".partial");
+    PathBuf::from(s)
+}
+
 fn sql_str(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
@@ -685,67 +733,221 @@ impl Store {
     }
 
     /// Export with chosen columns (`None` = every column; see Python `export(columns=...)`):
-    /// base columns by name plus "emails", "phones" and, for people, "employer".
-    pub fn export_columns<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, columns: Option<&[String]>, max_identifiers: usize, batch: usize, mut progress: F) -> Result<u64> {
+    /// base columns by name plus "emails", "phones" and, for people, "employer". Full records
+    /// in one file, no data sheet; returns the rows written.
+    pub fn export_columns<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, columns: Option<&[String]>, max_identifiers: usize, batch: usize, progress: F) -> Result<u64> {
+        let opts = ExportOptions {
+            columns: columns.map(|c| c.to_vec()),
+            max_identifiers,
+            batch,
+            ..ExportOptions::default()
+        };
+        Ok(self.export_full(aud, path, &opts, progress)?.rows)
+    }
+
+    /// Python `export(...)`: any layout of export_layouts.json, optionally split into files of
+    /// `split_rows` rows (name-001.csv...), with a data sheet (name-datasheet.txt).
+    /// `progress(done, total)` counts records for full records, rows of other layouts.
+    pub fn export_full<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, opts: &ExportOptions, mut progress: F) -> Result<ExportOutcome> {
         use std::io::Write;
         let t0 = std::time::Instant::now();
+        let layouts = layouts();
+        let spec = layouts["layouts"].get(&opts.layout).ok_or_else(|| {
+            let names: Vec<&str> = layouts["order"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
+            StoreError::Invalid(format!("Unknown layout '{}' (layouts: {})", opts.layout, names.join(", ")))
+        })?;
+        let standard = opts.layout == "standard";
+        if !standard && opts.columns.is_some() {
+            return Err(StoreError::Invalid("Columns can only be chosen for full records".into()));
+        }
+        if opts.split_rows == Some(0) {
+            return Err(StoreError::Invalid("Rows per file must be a whole number of at least 1".into()));
+        }
+        let k = opts.max_identifiers;
+        let columns = opts.columns.as_deref();
         // Check the columns before touching the output file.
-        self.rows_sql_range(aud, columns, max_identifiers, None, false, None, 0, None)?;
+        if standard {
+            self.rows_sql_range(aud, columns, k, None, false, None, 0, None)?;
+        }
+        let (layout_sql, header): (String, Option<Vec<String>>) = if standard {
+            (String::new(), None)
+        } else {
+            let ent = aud.entity.as_str();
+            let sql = spec[ent].as_str().unwrap_or_default().replace("{k}", &k.to_string());
+            let header = spec.get(format!("{ent}_header")).and_then(|h| h.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect());
+            (sql, header)
+        };
         let keys = self.resolve(aud)?;
-        let total = keys.len();
+        let records = keys.len();
         if let Some(emp) = aud.employer_expr.clone() {
             let biz = self.eval(Entity::Business, Some(&emp))?;
             self.load_keys("sel_emp", "business_key", &biz)?;
         }
-        // Written under a temporary name and renamed when complete (as in store.py), so a
-        // drive pulled mid-export never leaves a file that looks finished.
-        let mut partial = path.as_os_str().to_owned();
-        partial.push(".partial");
-        let partial = PathBuf::from(partial);
-        let written = (|| -> Result<()> {
-            let part = path.with_extension("part.csv");
-            let mut out = fs::File::create(&partial)?;
-            let all: Vec<u32> = keys.iter().collect();
-            let mut chunks: Vec<&[u32]> = all.chunks(batch.max(1)).collect();
-            if chunks.is_empty() {
-                chunks.push(&[]); // still write the header
+        let path_s = path.display().to_string();
+        let stem = if path_s.to_lowercase().ends_with(".csv") { path_s[..path_s.len() - 4].to_string() } else { path_s.clone() };
+        let part_path = |i: usize| PathBuf::from(format!("{stem}-{:03}.csv", i + 1));
+        let tmp = PathBuf::from(format!("{stem}.part.csv"));
+        let mut written: Vec<(PathBuf, u64)> = Vec::new();
+        let result = (|| -> Result<()> {
+            // One finished file: its .partial copy is renamed only once complete (as in store.py).
+            let finish = |partial: &Path, target: &Path| -> Result<()> {
+                fs::File::open(partial)?.sync_all()?;
+                fs::rename(partial, target)?;
+                Ok(())
+            };
+            let partial_of = |p: &Path| { let mut s = p.as_os_str().to_owned(); s.push(".partial"); PathBuf::from(s) };
+            if standard {
+                // One row per record: a file is a run of keys, written in batches.
+                let all: Vec<u32> = keys.iter().collect();
+                let per_file = opts.split_rows.map(|n| n as usize).unwrap_or(usize::MAX).max(1);
+                let mut files: Vec<&[u32]> = all.chunks(per_file.min(all.len().max(1))).collect();
+                if files.is_empty() {
+                    files.push(&[]);
+                }
+                let mut done = 0u64;
+                for (fi, file_keys) in files.iter().enumerate() {
+                    let target = if opts.split_rows.is_some() { part_path(fi) } else { path.to_path_buf() };
+                    let partial = partial_of(&target);
+                    let mut out = fs::File::create(&partial)?;
+                    written.push((target.clone(), 0));
+                    let mut chunks: Vec<&[u32]> = file_keys.chunks(opts.batch.max(1)).collect();
+                    if chunks.is_empty() {
+                        chunks.push(&[]); // still write the header
+                    }
+                    for (i, chunk) in chunks.iter().enumerate() {
+                        let bm: RoaringBitmap = chunk.iter().copied().collect();
+                        self.load_keys("sel", aud.entity.key(), &bm)?;
+                        let range = chunk.first().zip(chunk.last()).map(|(a, b)| (*a, *b));
+                        let sql = self.rows_sql_range(aud, columns, k, None, false, None, 0, range)?;
+                        let h = if i == 0 { "true" } else { "false" };
+                        self.con.execute_batch(&format!("COPY ({sql}) TO {} (HEADER {h}, DELIMITER ',')", sql_str(&tmp.display().to_string())))?;
+                        out.write_all(&fs::read(&tmp)?)?;
+                        done += chunk.len() as u64;
+                        progress(done, records);
+                    }
+                    out.flush()?;
+                    drop(out);
+                    finish(&partial, &target)?;
+                    written.last_mut().unwrap().1 = file_keys.len() as u64;
+                }
+            } else {
+                self.load_keys("sel", aud.entity.key(), &keys)?;
+                let mut part = 0usize;
+                let mut done = 0u64;
+                loop {
+                    let (target, sql) = match opts.split_rows {
+                        None => (path.to_path_buf(), layout_sql.clone()),
+                        Some(n) => (part_path(part), format!("{layout_sql} LIMIT {n} OFFSET {}", part as u64 * n)),
+                    };
+                    let partial = partial_of(&target);
+                    let h = if header.is_some() { "false" } else { "true" };
+                    let n_rows = self.con.execute(&format!("COPY ({sql}) TO {} (HEADER {h}, DELIMITER ',')", sql_str(&partial.display().to_string())), [])? as u64;
+                    if let Some(hd) = &header {
+                        let body = fs::read(&partial)?;
+                        let mut f = fs::File::create(&partial)?;
+                        f.write_all(format!("{}\n", hd.join(",")).as_bytes())?;
+                        f.write_all(&body)?;
+                    }
+                    if n_rows == 0 && part > 0 {
+                        let _ = fs::remove_file(&partial);
+                        break;
+                    }
+                    written.push((target.clone(), 0));
+                    finish(&partial, &target)?;
+                    written.last_mut().unwrap().1 = n_rows;
+                    done += n_rows;
+                    progress(done, done);
+                    part += 1;
+                    match opts.split_rows {
+                        Some(n) if n_rows == n => continue,
+                        _ => break,
+                    }
+                }
             }
-            let mut done = 0u64;
-            for (i, chunk) in chunks.iter().enumerate() {
-                let bm: RoaringBitmap = chunk.iter().copied().collect();
-                self.load_keys("sel", aud.entity.key(), &bm)?;
-                let range = chunk.first().zip(chunk.last()).map(|(a, b)| (*a, *b));
-                let sql = self.rows_sql_range(aud, columns, max_identifiers, None, false, None, 0, range)?;
-                let header = if i == 0 { "true" } else { "false" };
-                self.con.execute_batch(&format!(
-                    "COPY ({sql}) TO {} (HEADER {header}, DELIMITER ',')",
-                    sql_str(&part.display().to_string())
-                ))?;
-                out.write_all(&fs::read(&part)?)?;
-                done += chunk.len() as u64;
-                progress(done, total);
-            }
-            out.flush()?;
-            out.sync_all()?;
-            let _ = fs::remove_file(&part);
             Ok(())
         })();
-        if let Err(e) = written.and_then(|_| fs::rename(&partial, path).map_err(StoreError::from)) {
-            let _ = fs::remove_file(&partial);
-            let _ = fs::remove_file(path.with_extension("part.csv"));
+        let _ = fs::remove_file(&tmp);
+        if let Err(e) = result {
+            for (p, _) in &written {
+                let _ = fs::remove_file(p);
+                let _ = fs::remove_file(partial_path(p));
+            }
             return Err(e);
         }
-        let rec = serde_json::json!({
-            "time": chrono_like_now(), "audience": aud.describe()?, "entity": aud.entity.as_str(),
-            "expr": aud.expr, "employer_expr": aud.employer_expr, "rows": total,
-            "file": path.file_name().map(|f| f.to_string_lossy().to_string()), "columns": columns,
+        let rows: u64 = written.iter().map(|(_, n)| n).sum();
+        let time = chrono_like_now();
+        let names: Vec<String> = written.iter().map(|(p, _)| p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()).collect();
+        let mut sheet_path = None;
+        if opts.data_sheet {
+            let sheet = PathBuf::from(format!("{stem}-datasheet.txt"));
+            let first = fs::read(&written[0].0)?;
+            let cols_line = String::from_utf8_lossy(first.split(|b| *b == b'\n').next().unwrap_or_default()).to_string();
+            let reach = self.reach_of(aud.entity, &keys)?;
+            let files: Vec<(String, u64)> = names.iter().cloned().zip(written.iter().map(|(_, n)| *n)).collect();
+            let text = self.data_sheet_text(aud, &opts.layout, k, records, reach, &files, &cols_line, &time)?;
+            let mut f = fs::File::create(&sheet)?;
+            f.write_all(text.as_bytes())?;
+            f.sync_all()?;
+            sheet_path = Some(sheet);
+        }
+        let mut rec = serde_json::json!({
+            "time": time, "audience": aud.describe()?, "entity": aud.entity.as_str(),
+            "expr": aud.expr, "employer_expr": aud.employer_expr, "rows": rows,
+            "file": names[0], "columns": columns,
             "seconds": (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0,
+            "layout": opts.layout, "records": records, "files": names,
         });
+        if let Some(sp) = &sheet_path {
+            rec["data_sheet"] = Value::String(sp.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
+        }
         let logs = self.root.join("logs");
         fs::create_dir_all(&logs)?;
         let mut f = fs::OpenOptions::new().create(true).append(true).open(logs.join("exports.log"))?;
         writeln!(f, "{rec}")?;
-        Ok(total)
+        Ok(ExportOutcome { rows, records, paths: written.into_iter().map(|(p, _)| p).collect(), data_sheet: sheet_path })
+    }
+
+    /// Python `data_sheet_text`: what an export holds and how to handle it (same text).
+    #[allow(clippy::too_many_arguments)]
+    pub fn data_sheet_text(&self, aud: &Audience, layout: &str, k: usize, records: u64, reach: Option<Reach>, files: &[(String, u64)], columns: &str, when: &str) -> Result<String> {
+        let spec = &layouts()["layouts"][layout];
+        let what = if aud.entity == Entity::Person { "people" } else { "businesses" };
+        let mut lines: Vec<String> = vec![
+            "AUDIENCE DATA SHEET".into(), String::new(),
+            format!("Audience: {}", aud.describe()?),
+            format!("Exported: {when}"),
+            format!("Format: {}. {}", spec["label"].as_str().unwrap_or_default(), spec["summary"].as_str().unwrap_or_default().replace("{k}", &k.to_string())),
+            format!("Records in the audience: {records} {what} (opt-outs already left out)"),
+        ];
+        if let Some(r) = reach {
+            lines.push(format!("With an email: {}. With a phone: {}.", r.email, r.phone));
+        }
+        let total: u64 = files.iter().map(|(_, n)| n).sum();
+        lines.push(format!("Rows written: {total} in {} file{}", files.len(), if files.len() != 1 { "s" } else { "" }));
+        lines.extend(files.iter().map(|(name, n)| format!("  {name}: {n} rows")));
+        lines.push(format!("Columns: {columns}"));
+        let meta_str = |key: &str| self.meta.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or("unknown").to_string();
+        lines.push(format!("Data: snapshot {}, drive built {}", meta_str("snapshot_id"), meta_str("build_date")));
+        let notes: Vec<&str> = spec["notes"].as_array().map(|a| a.iter().filter_map(|v| v.as_str()).collect()).unwrap_or_default();
+        if !notes.is_empty() {
+            lines.push(String::new());
+            lines.push("About this format:".into());
+            lines.extend(notes.iter().map(|n| format!("- {n}")));
+        }
+        let limits: Vec<&str> = self.meta.get("known_limits").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str()).collect()).unwrap_or_default();
+        if !limits.is_empty() {
+            lines.push(String::new());
+            lines.push("Known limits of the data:".into());
+            lines.extend(limits.iter().map(|x| format!("- {x}")));
+        }
+        lines.extend([
+            String::new(), "Handling:".into(),
+            "- This file holds personal data. Keep it on encrypted storage, share it only with people allowed to use it, and delete it when the job is done.".into(),
+            "- Anyone who asks to opt out must be added to the opt-out list in the app, so later exports leave them out.".into(),
+            String::new(),
+        ]);
+        Ok(lines.join("\n"))
     }
 
     /// Places for the location picker, largest first; `parent` = state code (see Python).

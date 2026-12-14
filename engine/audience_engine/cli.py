@@ -9,6 +9,7 @@
     python -m audience_engine.cli count  --entity business --expr 'techstack.Salesforce AND geo.state=OH'
     python -m audience_engine.cli export --expr '...' --label "Ohio homeowners"
     python -m audience_engine.cli export --expr '...' --columns first_name,last_name,emails --max-identifiers 2
+    python -m audience_engine.cli export --expr '...' --layout mailing --split-rows 50000
     python -m audience_engine.cli optout --email someone@example.com   (or --phone, --csv, --name First Last ZIP)
     python -m audience_engine.cli log    [--limit 20]
 
@@ -60,6 +61,10 @@ def main(argv=None):
             p.add_argument("--label", default="audience"); p.add_argument("--path")
             p.add_argument("--max-identifiers", type=int, default=3)
             p.add_argument("--columns", help="comma-separated: base columns, emails, phones, employer")
+            p.add_argument("--layout", default="standard",
+                           help="standard, emails, phones, mailing, meta or google (store.LAYOUTS)")
+            p.add_argument("--split-rows", type=int, help="split into files of this many rows")
+            p.add_argument("--no-data-sheet", action="store_true", help="don't write the data sheet")
     o = sub.add_parser("optout")
     o.add_argument("--entity", default="person", choices=["person", "business"])
     g = o.add_mutually_exclusive_group(required=True)
@@ -98,8 +103,11 @@ def main(argv=None):
                 table(rows); print(f"({time.time() - t0:.2f}s)", file=sys.stderr)
             elif a.cmd == "export":
                 cols = [c.strip() for c in a.columns.split(",")] if a.columns else None
-                r = store.export(aud, label=a.label, path=a.path, max_identifiers=a.max_identifiers, columns=cols)
-                print(f"Exported {r['rows']:,} rows to {r['path']} in {r['seconds']}s")
+                r = store.export(aud, label=a.label, path=a.path, max_identifiers=a.max_identifiers, columns=cols,
+                                 layout=a.layout, split_rows=a.split_rows, data_sheet=not a.no_data_sheet)
+                print(f"Exported {r['rows']:,} rows to {', '.join(r['paths'])} in {r['seconds']}s")
+                if r["data_sheet_path"]:
+                    print(f"Data sheet: {r['data_sheet_path']}")
                 print("Exports are not encrypted. Delete the file once you have used it.")
         if a.cmd == "optout":
             if a.csv:

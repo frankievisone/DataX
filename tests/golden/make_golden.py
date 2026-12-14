@@ -11,6 +11,7 @@ is synthetic.
 """
 import argparse
 import json
+import hashlib
 import os
 import sys
 import tempfile
@@ -74,6 +75,21 @@ COLUMN_EXPORTS = [
     (12, ["name", "website", "emails", "phones"], 4),
 ]
 
+# Other layouts (export_layouts.json), split files and data sheets:
+# (audience index, layout, max_identifiers, rows per file or None).
+LAYOUT_EXPORTS = [
+    (2, "emails", 2, None), (2, "phones", 3, 40), (2, "mailing", 3, None), (2, "meta", 3, None),
+    (2, "google", 3, 50), (9, "emails", 3, None), (12, "emails", 3, None), (12, "phones", 2, None),
+    (12, "mailing", 3, 7), (12, "meta", 3, None), (12, "google", 3, None), (2, "standard", 3, 25),
+    (12, "standard", 1, 6),
+]
+
+
+def sheet_fingerprint(text):
+    """The data sheet without its time stamp."""
+    body = "\n".join(l for l in text.split("\n") if not l.startswith("Exported: "))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
 
 # The stand-in embedding model (random weights): exercises the model path end to end.
 MODEL = os.path.join(ROOT, "tests", "fixtures", "standin-model")
@@ -136,12 +152,29 @@ def answers(drive):
             exports.append({"audience_index": i, "columns": cols, "max_identifiers": k, "rows": r["rows"],
                             "header": data.split(b"\n", 1)[0].decode(),
                             "sha256": hashlib.sha256(data).hexdigest()})
+        layout_exports = []
+        for i, layout, k, split in LAYOUT_EXPORTS:
+            entity, expr, emp = AUDIENCES[i]
+            with _tf.TemporaryDirectory() as d:
+                r = s.export(Audience(entity, expr, emp), path=os.path.join(d, "x.csv"), layout=layout,
+                             max_identifiers=k, split_rows=split)
+                files = []
+                for p in r["paths"]:
+                    with open(p, "rb") as f:
+                        data = f.read()
+                    files.append({"name": os.path.basename(p), "sha256": hashlib.sha256(data).hexdigest(),
+                                  "header": data.split(b"\n", 1)[0].decode()})
+                with open(r["data_sheet_path"], encoding="utf-8") as f:
+                    sheet = sheet_fingerprint(f.read())
+            layout_exports.append({"audience_index": i, "layout": layout, "max_identifiers": k,
+                                   "split_rows": split, "rows": r["rows"], "records": r["records"],
+                                   "files": files, "data_sheet_sha256": sheet})
         people = s.preview(Audience("person"), limit=40, reveal=True)
     finally:
         s.close()
     return {"generator_args": GEN_ARGS, "build_date": BUILD_DATE, "passphrase": PASSPHRASE,
             "audiences": out, "searches": searches, "model_searches": model_searches, "places": places, "exports": exports,
-            "optouts": optout_cases(drive, people)}
+            "layout_exports": layout_exports, "optouts": optout_cases(drive, people)}
 
 
 def optout_cases(drive, people):

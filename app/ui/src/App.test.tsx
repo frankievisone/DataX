@@ -117,6 +117,41 @@ test("export with chosen columns, then see it in the export log", async () => {
   expect(screen.getByText("4,000")).toBeInTheDocument();
 }, 15000);
 
+test("export a hashed Meta file split into parts, with a data sheet", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBe(4000), slow);
+  fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
+  const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
+  const formats = within(dialog).getByRole("radiogroup", { name: "Format" });
+  expect(within(formats).getAllByRole("radio")).toHaveLength(6);
+  fireEvent.click(within(formats).getByLabelText("Meta upload (hashed)"));
+  expect(within(dialog).queryByText("Columns")).toBeNull(); // columns only for full records
+  expect(within(dialog).getByText(/every value SHA-256 hashed/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/never audiences built on sensitive traits/)).toBeInTheDocument();
+  const rows = within(dialog).getByLabelText("Rows per file");
+  fireEvent.change(rows, { target: { value: "50" } });
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(/at least 1,000/);
+  expect(within(dialog).getByRole("button", { name: "Export meta upload" })).toBeDisabled();
+  fireEvent.change(rows, { target: { value: "1000" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Export meta upload" }));
+  expect(await within(dialog).findByText(/These CSV files are not encrypted/, {}, { timeout: 6000 })).toBeInTheDocument();
+  expect(within(dialog).getByText(/in 4 files/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/-004\.csv$/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/-datasheet\.txt$/)).toBeInTheDocument();
+}, 15000);
+
+test("phone list shows the do-not-call note and a per-record choice", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBe(4000), slow);
+  fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
+  const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
+  fireEvent.click(within(dialog).getByLabelText("Phone list"));
+  expect(within(dialog).getByText(/Do Not Call/)).toBeInTheDocument();
+  expect(within(dialog).getByLabelText(/Phones per record/)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByLabelText("Mailing list"));
+  expect(within(dialog).queryByLabelText(/per record/)).toBeNull();
+}, 15000);
+
 test("opt out by name and ZIP, import a CSV, and see data info", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);

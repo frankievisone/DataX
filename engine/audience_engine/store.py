@@ -35,6 +35,8 @@ PERSON_COLUMNS = ["first_name", "last_name", "street", "city", "state", "zip5", 
 BUSINESS_COLUMNS = ["name", "street", "city", "state", "zip5", "county", "dma", "cbsa", "website",
                     "industry", "employee_range"]
 SAFE_FILE = re.compile(r"[^A-Za-z0-9 ._-]+")
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "export_layouts.json"), encoding="utf-8") as _f:
+    LAYOUTS = json.load(_f)
 
 
 class UnlockError(Exception):
@@ -429,38 +431,130 @@ class AudienceStore:
         return rows
 
     def export(self, aud: Audience, label: str = "audience", path: Optional[str] = None,
-               columns=None, max_identifiers: int = 3) -> dict:
+               columns=None, max_identifiers: int = 3, layout: str = "standard",
+               split_rows: Optional[int] = None, data_sheet: bool = True) -> dict:
+        """Write the audience to CSV in one of the layouts of export_layouts.json, optionally
+        split into files of `split_rows` rows (name-001.csv, name-002.csv...), plus a data
+        sheet (name-datasheet.txt) describing what was exported. Logged in logs/exports.log."""
         t0 = time.time()
+        if layout not in LAYOUTS["layouts"]:
+            raise ValueError(f"Unknown layout {layout!r} (layouts: {', '.join(LAYOUTS['order'])})")
+        if layout != "standard" and columns is not None:
+            raise ValueError("Columns can only be chosen for full records")
+        if split_rows is not None and (not isinstance(split_rows, int) or split_rows < 1):
+            raise ValueError("Rows per file must be a whole number of at least 1")
+        k = int(max_identifiers)
+        if layout == "standard":
+            self._rows_sql(aud, columns, k, None, False, None, 0)  # check the columns first
+            header = None
+            sql_for = lambda lim, off: self._rows_sql(aud, columns, k, None, False, lim, off)
+        else:
+            spec = LAYOUTS["layouts"][layout]
+            base_sql = spec[aud.entity].replace("{k}", str(k))
+            header = spec.get(f"{aud.entity}_header")
+            sql_for = lambda lim, off: base_sql + (f" LIMIT {int(lim)} OFFSET {int(off)}" if lim is not None else "")
         keys = self.resolve(aud)
         if path is None:
             name = SAFE_FILE.sub("", label).strip().replace(" ", "-") or "audience"
             path = os.path.join(self.root, "exports", f"{name}-{dt.date.today().isoformat()}.csv")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        stem = path[:-4] if path.lower().endswith(".csv") else path
+        written = []   # (path, rows)
         self._prepare(aud, keys)
         try:
-            sql = self._rows_sql(aud, columns, max_identifiers, None, False, None, 0)
-            # Written under a temporary name and renamed when complete, so a drive pulled
-            # mid-export never leaves a file that looks finished.
-            partial = path + ".partial"
-            safe_path = partial.replace("'", "''")
-            try:
-                self.con.execute(f"COPY ({sql}) TO '{safe_path}' (HEADER, DELIMITER ',')")
-                with open(partial, "rb+") as f:
-                    os.fsync(f.fileno())
-                os.replace(partial, path)
-            finally:
-                if os.path.exists(partial):
-                    os.remove(partial)
+            if split_rows is None:
+                written.append((path, self._write_csv(sql_for(None, 0), header, path)))
+            else:
+                part = 0
+                while True:
+                    p = f"{stem}-{part + 1:03d}.csv"
+                    n = self._write_csv(sql_for(split_rows, part * split_rows), header, p)
+                    if n == 0 and part > 0:
+                        os.remove(p)
+                        break
+                    written.append((p, n))
+                    part += 1
+                    if n < split_rows:
+                        break
+        except BaseException:
+            for p, _ in written:
+                if os.path.exists(p):
+                    os.remove(p)
+            raise
         finally:
             self._cleanup()
+        rows = sum(n for _, n in written)
         rec = {"time": _now(), "audience": aud.describe(),
                "entity": aud.entity, "expr": aud.expr, "employer_expr": aud.employer_expr,
-               "rows": len(keys), "file": os.path.basename(path), "columns": columns,
-               "seconds": round(time.time() - t0, 2)}
+               "rows": rows, "file": os.path.basename(written[0][0]), "columns": columns,
+               "seconds": round(time.time() - t0, 2), "layout": layout, "records": len(keys),
+               "files": [os.path.basename(p) for p, _ in written]}
+        sheet = None
+        if data_sheet:
+            sheet = stem + "-datasheet.txt"
+            with open(written[0][0], encoding="utf-8") as f:
+                cols = f.readline().rstrip("\n")
+            text = self.data_sheet_text(aud, layout, k, len(keys), self.reach(aud, keys),
+                                        [(os.path.basename(p), n) for p, n in written], cols, rec["time"])
+            _fsync_write(sheet, text.encode("utf-8"))
+            rec["data_sheet"] = os.path.basename(sheet)
         os.makedirs(os.path.join(self.root, "logs"), exist_ok=True)
         with open(os.path.join(self.root, "logs", "exports.log"), "a") as f:
             f.write(json.dumps(rec) + "\n")
-        return {**rec, "path": path}
+        return {**rec, "path": written[0][0], "paths": [p for p, _ in written], "data_sheet_path": sheet}
+
+    def _write_csv(self, sql: str, header, path: str) -> int:
+        """COPY `sql` to `path` (via path.partial, renamed when complete, so a drive pulled
+        mid-export never leaves a file that looks finished). `header` replaces the column
+        names (it may repeat a name). Returns the rows written."""
+        partial = path + ".partial"
+        safe_path = partial.replace("'", "''")
+        try:
+            n = self.con.execute(f"COPY ({sql}) TO '{safe_path}' (HEADER {'false' if header else 'true'}, "
+                                 "DELIMITER ',')").fetchone()[0]
+            if header:
+                with open(partial, "rb") as f:
+                    body = f.read()
+                with open(partial, "wb") as f:
+                    f.write((",".join(header) + "\n").encode() + body)
+            with open(partial, "rb+") as f:
+                os.fsync(f.fileno())
+            os.replace(partial, path)
+        finally:
+            if os.path.exists(partial):
+                os.remove(partial)
+        return int(n)
+
+    def data_sheet_text(self, aud: Audience, layout: str, k: int, records: int, reach, files,
+                        columns: str, when: str) -> str:
+        """The data sheet written next to an export: what it holds and how to handle it.
+        core/src/store.rs data_sheet_text writes the same text."""
+        spec = LAYOUTS["layouts"][layout]
+        what = "people" if aud.entity == "person" else "businesses"
+        lines = ["AUDIENCE DATA SHEET", "",
+                 f"Audience: {aud.describe()}",
+                 f"Exported: {when}",
+                 f"Format: {spec['label']}. {spec['summary'].replace('{k}', str(k))}",
+                 f"Records in the audience: {records} {what} (opt-outs already left out)"]
+        if reach is not None:
+            lines.append(f"With an email: {reach['email']}. With a phone: {reach['phone']}.")
+        total = sum(n for _, n in files)
+        lines.append(f"Rows written: {total} in {len(files)} file{'s' if len(files) != 1 else ''}")
+        lines += [f"  {name}: {n} rows" for name, n in files]
+        lines.append(f"Columns: {columns}")
+        lines.append(f"Data: snapshot {self.meta.get('snapshot_id') or 'unknown'}, "
+                     f"drive built {self.meta.get('build_date') or 'unknown'}")
+        if spec["notes"]:
+            lines += ["", "About this format:"] + [f"- {n}" for n in spec["notes"]]
+        limits = self.meta.get("known_limits") or []
+        if limits:
+            lines += ["", "Known limits of the data:"] + [f"- {x}" for x in limits]
+        lines += ["", "Handling:",
+                  "- This file holds personal data. Keep it on encrypted storage, share it only with "
+                  "people allowed to use it, and delete it when the job is done.",
+                  "- Anyone who asks to opt out must be added to the opt-out list in the app, so later "
+                  "exports leave them out.", ""]
+        return "\n".join(lines)
 
     # ------------------------------------------------------------ opt-outs
     def optout(self, kind: str, value: str, entity: str = "person") -> int:

@@ -102,6 +102,8 @@ pub struct Info {
     pub warnings: Vec<String>,
     /// "Known limits of the data" written by the build (compliance.yaml known_limits).
     pub known_limits: Vec<String>,
+    /// Export layouts, in display order (export_layouts.json).
+    pub export_layouts: Vec<LayoutInfo>,
 }
 
 fn info_of(s: &Store) -> Info {
@@ -123,6 +125,8 @@ fn info_of(s: &Store) -> Info {
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
             .unwrap_or_default(),
+        export_layouts: audience_core::store::layout_list().into_iter()
+            .map(|(name, label, summary)| LayoutInfo { name, label, summary }).collect(),
     }
 }
 
@@ -237,9 +241,35 @@ pub fn preview(st: &AppState, audience: &Audience, o: &PreviewOpts) -> ApiResult
 
 #[derive(Debug, Serialize)]
 pub struct ExportResult {
+    /// Rows written over all files (for full records, one per record).
     pub rows: u64,
+    /// Records in the audience.
+    pub records: u64,
+    /// The first file; `paths` has every file when the export was split.
     pub path: String,
+    pub paths: Vec<String>,
+    pub data_sheet: Option<String>,
     pub seconds: f64,
+}
+
+/// Export options beyond the audience and where to write it (docs/app-api.md `export`).
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct ExportArgs {
+    pub columns: Option<Vec<String>>,
+    pub max_identifiers: Option<usize>,
+    /// A layout of export_layouts.json; default "standard" (full records).
+    pub layout: Option<String>,
+    /// Split into files of this many rows (at least 1,000 from the UI).
+    pub split_rows: Option<u64>,
+    /// Write name-datasheet.txt next to the export; default true.
+    pub data_sheet: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LayoutInfo {
+    pub name: String,
+    pub label: String,
+    pub summary: String,
 }
 
 /// "Ohio homeowners!" -> "Ohio-homeowners" (same rule as the Python engine).
@@ -268,6 +298,12 @@ pub fn today() -> String {
 #[allow(clippy::too_many_arguments)]
 pub fn export<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label: &str, path: Option<&str>,
                                    columns: Option<&[String]>, max_identifiers: Option<usize>, progress: F) -> ApiResult<ExportResult> {
+    let args = ExportArgs { columns: columns.map(|c| c.to_vec()), max_identifiers, ..Default::default() };
+    export_with(st, audience, label, path, &args, progress)
+}
+
+pub fn export_with<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label: &str, path: Option<&str>,
+                                        args: &ExportArgs, progress: F) -> ApiResult<ExportResult> {
     let t0 = Instant::now();
     Ok(st.session().with_store(|s| {
         let target: PathBuf = match path {
@@ -284,9 +320,23 @@ pub fn export<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label: &st
         if target.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("csv")) != Some(true) {
             return Err(StoreError::Invalid("The export file name must end in .csv".into()));
         }
-        let rows = s.export_columns(audience, &target, columns, max_identifiers.unwrap_or(3).clamp(1, 10),
-                                    audience_core::store::EXPORT_BATCH, progress)?;
-        Ok(ExportResult { rows, path: target.display().to_string(), seconds: t0.elapsed().as_secs_f64() })
+        let opts = audience_core::store::ExportOptions {
+            columns: args.columns.clone(),
+            max_identifiers: args.max_identifiers.unwrap_or(3).clamp(1, 10),
+            layout: args.layout.clone().unwrap_or_else(|| "standard".into()),
+            split_rows: args.split_rows,
+            data_sheet: args.data_sheet.unwrap_or(true),
+            batch: audience_core::store::EXPORT_BATCH,
+        };
+        let out = s.export_full(audience, &target, &opts, progress)?;
+        Ok(ExportResult {
+            rows: out.rows,
+            records: out.records,
+            path: out.paths[0].display().to_string(),
+            paths: out.paths.iter().map(|p| p.display().to_string()).collect(),
+            data_sheet: out.data_sheet.map(|p| p.display().to_string()),
+            seconds: t0.elapsed().as_secs_f64(),
+        })
     })?)
 }
 

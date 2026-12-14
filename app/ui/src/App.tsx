@@ -162,11 +162,11 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
           </>
         )}
         {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}
-        {view === "log" && <ExportLog />}
+        {view === "log" && <ExportLog layouts={info.export_layouts} />}
         {view === "info" && <DataInfo info={info} />}
       </main>
       {exporting && count.data && (
-        <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} onClose={() => setExporting(false)} />
+        <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} layouts={info.export_layouts} onClose={() => setExporting(false)} />
       )}
       {saving && (
         <SaveDialog existing={saved.map((s) => s.name)} onClose={() => setSaving(false)}

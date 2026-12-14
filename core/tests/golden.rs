@@ -113,6 +113,48 @@ fn answer_key_matches() {
             assert_eq!(digest, x["sha256"].as_str().unwrap(), "export {} batch {batch}", a["description"]);
         }
     }
+    // Other layouts, split files and data sheets (export_layouts.json), byte for byte.
+    for x in answers["layout_exports"].as_array().unwrap() {
+        let a = &answers["audiences"][x["audience_index"].as_u64().unwrap() as usize];
+        let aud = Audience {
+            entity: Entity::parse(a["entity"].as_str().unwrap()).unwrap(),
+            expr: a["expr"].as_str().map(String::from),
+            employer_expr: a["employer_expr"].as_str().map(String::from),
+        };
+        let layout = x["layout"].as_str().unwrap();
+        for batch in [100_000usize, 4] {
+            let sub = dir.join(format!("l-{layout}-{batch}"));
+            fs::create_dir_all(&sub).unwrap();
+            let opts = audience_core::store::ExportOptions {
+                layout: layout.to_string(),
+                max_identifiers: x["max_identifiers"].as_u64().unwrap() as usize,
+                split_rows: x["split_rows"].as_u64(),
+                data_sheet: true,
+                batch,
+                ..Default::default()
+            };
+            let out = store.export_full(&aud, &sub.join("x.csv"), &opts, |_, _| {}).unwrap();
+            let what = format!("{layout} of {} (batch {batch})", a["description"]);
+            assert_eq!(out.rows, x["rows"].as_u64().unwrap(), "{what}");
+            assert_eq!(out.records, x["records"].as_u64().unwrap(), "{what}");
+            let files = x["files"].as_array().unwrap();
+            assert_eq!(out.paths.len(), files.len(), "{what}");
+            for (p, f) in out.paths.iter().zip(files) {
+                assert_eq!(p.file_name().unwrap().to_str().unwrap(), f["name"].as_str().unwrap(), "{what}");
+                let data = fs::read(p).unwrap();
+                let header = String::from_utf8_lossy(data.split(|b| *b == b'\n').next().unwrap()).to_string();
+                assert_eq!(header, f["header"].as_str().unwrap(), "{what}");
+                assert_eq!(hex::encode(Sha256::digest(&data)), f["sha256"].as_str().unwrap(), "{what} file {p:?}");
+            }
+            let sheet = fs::read_to_string(out.data_sheet.unwrap()).unwrap();
+            let body: Vec<&str> = sheet.split('\n').filter(|l| !l.starts_with("Exported: ")).collect();
+            assert_eq!(hex::encode(Sha256::digest(body.join("\n").as_bytes())), x["data_sheet_sha256"].as_str().unwrap(),
+                       "{what} data sheet:\n{sheet}");
+            let left: Vec<_> = fs::read_dir(&sub).unwrap().filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().contains("part")).collect();
+            assert!(left.is_empty(), "{what}: temporary files left");
+        }
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 

@@ -67,8 +67,11 @@ fn preview(st: State<'_, AppState>, audience: Audience, limit: Option<usize>, of
 
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
-fn export(app: tauri::AppHandle, st: State<'_, AppState>, audience: Audience, label: String, path: Option<String>, columns: Option<Vec<String>>, max_identifiers: Option<usize>) -> ApiResult<api::ExportResult> {
-    api::export(&st, &audience, &label, path.as_deref(), columns.as_deref(), max_identifiers, |done, total| {
+fn export(app: tauri::AppHandle, st: State<'_, AppState>, audience: Audience, label: String, path: Option<String>,
+          columns: Option<Vec<String>>, max_identifiers: Option<usize>, layout: Option<String>,
+          split_rows: Option<u64>, data_sheet: Option<bool>) -> ApiResult<api::ExportResult> {
+    let args = api::ExportArgs { columns, max_identifiers, layout, split_rows, data_sheet };
+    api::export_with(&st, &audience, &label, path.as_deref(), &args, |done, total| {
         let _ = app.emit("export_progress", ProgressEvent { done, total });
     })
 }

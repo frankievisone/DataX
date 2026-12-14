@@ -23,7 +23,23 @@ export interface Info {
   warnings: string[];
   /** "Known limits of the data", written by the build from compliance.yaml. */
   known_limits?: string[];
+  /** Export layouts in display order (engine/audience_engine/export_layouts.json). */
+  export_layouts?: ExportLayout[];
 }
+
+export interface ExportLayout {
+  /** standard, emails, phones, mailing, meta, google */
+  name: string;
+  label: string;
+  /** May contain {k}: emails and phones per record. */
+  summary: string;
+}
+
+/** Used when the core doesn't list layouts (older builds): full records only. */
+export const STANDARD_LAYOUT: ExportLayout = {
+  name: "standard", label: "Full records",
+  summary: "One row per record with the columns you choose, up to {k} emails and phones each.",
+};
 
 export interface TraitHit {
   code: string;
@@ -57,9 +73,28 @@ export interface PreviewResult {
 }
 
 export interface ExportResult {
+  /** Rows written over all files (full records: one per record). */
   rows: number;
+  /** Records in the audience. */
+  records: number;
+  /** The first file; `paths` lists every file of a split export. */
   path: string;
+  paths: string[];
+  /** The data sheet written next to the export, if any. */
+  data_sheet: string | null;
   seconds: number;
+}
+
+export interface ExportOptions {
+  label: string;
+  columns?: string[];
+  maxIdentifiers?: number;
+  path?: string;
+  layout?: string;
+  /** Split into files of this many rows. */
+  splitRows?: number;
+  /** Write a data sheet next to the export (default true). */
+  dataSheet?: boolean;
 }
 
 export interface SavedAudience extends Audience {
@@ -85,6 +120,10 @@ export interface ExportLogEntry {
   file: string | null;
   columns?: string[] | null;
   seconds?: number;
+  layout?: string;
+  records?: number;
+  files?: string[];
+  data_sheet?: string;
 }
 
 /** Columns the core can export or show, per entity (core/src/store.rs PERSON_COLUMNS etc.). */
@@ -123,7 +162,7 @@ export interface Api {
   listPlaces(entity: Entity, level: PlaceLevel, parent?: string): Promise<TraitHit[]>;
   count(audience: Audience): Promise<CountResult>;
   preview(audience: Audience, opts: { limit: number; offset: number; sort?: string; desc?: boolean; reveal?: boolean }): Promise<PreviewResult>;
-  export(audience: Audience, opts: { label: string; columns?: string[]; maxIdentifiers?: number; path?: string },
+  export(audience: Audience, opts: ExportOptions,
          onProgress?: (done: number, total: number) => void): Promise<ExportResult>;
   optoutAdd(entity: Entity, kind: "email" | "phone", value: string): Promise<{ matched: number }>;
   optoutAddPerson(firstName: string, lastName: string, zip5: string): Promise<{ matched: number }>;

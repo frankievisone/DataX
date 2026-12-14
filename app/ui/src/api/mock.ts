@@ -151,6 +151,15 @@ function describe(a: Audience): string {
   return `${a.entity === "person" ? "People" : "Businesses"}: ${parts.length ? parts.join(" AND ") : "everyone"}`;
 }
 
+export const MOCK_LAYOUTS = [
+  { name: "standard", label: "Full records", summary: "One row per record with the columns you choose, up to {k} emails and phones each." },
+  { name: "emails", label: "Email list", summary: "One row per email address (up to {k} per record), each address once, with name and place." },
+  { name: "phones", label: "Phone list", summary: "One row per phone number (up to {k} per record), each number once, with name and place." },
+  { name: "mailing", label: "Mailing list", summary: "One row per postal address: one letter per household, with how many of the audience live there." },
+  { name: "meta", label: "Meta upload (hashed)", summary: "Meta customer-list file: up to 3 emails and 3 phones per record, names and place, every value SHA-256 hashed." },
+  { name: "google", label: "Google Ads upload (hashed)", summary: "Google Customer Match file: up to 3 emails and 3 phones per record and names, SHA-256 hashed; country and ZIP in plain text." },
+];
+
 export const mockApi: Api = {
   findDrives: () => delay([{ path: "/Volumes/T7/AUDIENCE", label: "T7 (mock data)" }]),
   unlock: async (_drive, passphrase) => {
@@ -168,6 +177,7 @@ export const mockApi: Api = {
     return { people: DATA.person.length, businesses: DATA.business.length, build_date: "2026-12-13", snapshot_id: "mock",
              schema_version: 1, low_memory_mode: false, opt_outs: optouts.filter((o) => o.matched).length, synthetic: true,
              warnings: [],
+             export_layouts: MOCK_LAYOUTS,
              known_limits: [
                "Nobody under 18 is included.",
                "Religion and other sensitive traits are withheld for residents of some states under state privacy laws, so their counts are lower than the trait's national size. Each such trait shows a note.",
@@ -220,21 +230,37 @@ export const mockApi: Api = {
     });
     return delay({ columns: rows[0] ? Object.keys(rows[0]) : [], rows, total: recs.length, ms: Math.round(performance.now() - t0) });
   },
-  export: async (a, { label, columns, path }, onProgress) => {
+  export: async (a, { label, columns, path, layout = "standard", splitRows, dataSheet = true, maxIdentifiers = 3 }, onProgress) => {
     need();
+    if (!MOCK_LAYOUTS.some((l) => l.name === layout)) throw new ApiError("INVALID", `Unknown layout '${layout}'`);
+    if (layout !== "standard" && columns) throw new ApiError("INVALID", "Columns can only be chosen for full records");
     if (columns && columns.length === 0) throw new ApiError("INVALID", "Choose at least one column");
+    if (splitRows !== undefined && (!Number.isInteger(splitRows) || splitRows < 1)) throw new ApiError("INVALID", "Rows per file must be a whole number of at least 1");
     if (path && !path.toLowerCase().endsWith(".csv")) throw new ApiError("INVALID", "The export file name must end in .csv");
-    const total = resolve(a).length;
+    const recs = resolve(a);
+    const total = recs.length;
     for (let done = 0; done < total; done += Math.max(1, Math.ceil(total / 5))) {
       onProgress?.(done, total);
       await delay(null, 150);
     }
     onProgress?.(total, total);
+    // Rows per layout, roughly as the core writes them.
+    const k = layout === "meta" || layout === "google" ? 3 : maxIdentifiers;
+    void k; // the mock has one email and one phone per record
+    const rows = layout === "emails" ? recs.filter((r) => r.row.email_1).length
+      : layout === "phones" ? recs.filter((r) => r.row.phone_1).length
+      : total;
     const safe = label.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/ /g, "-") || "audience";
     const out = path ?? `/Volumes/T7/AUDIENCE/exports/${safe}-2026-12-13.csv`;
+    const stem = out.replace(/\.csv$/i, "");
+    const parts = splitRows ? Math.max(1, Math.ceil(rows / splitRows)) : 1;
+    const paths = splitRows ? Array.from({ length: parts }, (_, i) => `${stem}-${String(i + 1).padStart(3, "0")}.csv`) : [out];
+    const sheet = dataSheet ? `${stem}-datasheet.txt` : null;
+    const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
     exportLog.push({ time: new Date().toISOString().slice(0, 19) + "Z", audience: describe(a), entity: a.entity, expr: a.expr,
-                     employer_expr: a.employer_expr, rows: total, file: out.split(/[\\/]/).pop() ?? out, columns: columns ?? null, seconds: 0.8 });
-    return { rows: total, path: out, seconds: 0.8 };
+                     employer_expr: a.employer_expr, rows, file: base(paths[0]), columns: columns ?? null, seconds: 0.8,
+                     layout, records: total, files: paths.map(base), ...(sheet ? { data_sheet: base(sheet) } : {}) });
+    return { rows, records: total, path: paths[0], paths, data_sheet: sheet, seconds: 0.8 };
   },
   exportLog: async (limit = 100) => {
     need();

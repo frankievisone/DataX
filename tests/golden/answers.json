@@ -1764,6 +1764,331 @@
       "sha256": "6c32202c7e33fa1a18a2453066850755c0d2ffb3edcc17668b9020059630d3e9"
     }
   ],
+  "layout_exports": [
+    {
+      "audience_index": 2,
+      "layout": "emails",
+      "max_identifiers": 2,
+      "split_rows": null,
+      "rows": 158,
+      "records": 114,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "d15842c0b81d4a6911583f25a5421a9b2f2b4de62a5503f374109b4a83eb952e",
+          "header": "email,first_name,last_name,city,state,zip5"
+        }
+      ],
+      "data_sheet_sha256": "f427ffb5ee82e34c318a53af32f05243bb4d4a84e98cebd0d8bcca494cff61ae"
+    },
+    {
+      "audience_index": 2,
+      "layout": "phones",
+      "max_identifiers": 3,
+      "split_rows": 40,
+      "rows": 120,
+      "records": 114,
+      "files": [
+        {
+          "name": "x-001.csv",
+          "sha256": "b8eab9e5e12bd4320cd18dd643134e944ca80055286c0d1f91ba9e7e7af6c748",
+          "header": "phone,phone_type,first_name,last_name,city,state,zip5"
+        },
+        {
+          "name": "x-002.csv",
+          "sha256": "5de750a5fa3b00dc47bbb758c7ad3b3c8d90f16aa99938fd9f80fa354d14e814",
+          "header": "phone,phone_type,first_name,last_name,city,state,zip5"
+        },
+        {
+          "name": "x-003.csv",
+          "sha256": "b240e290d33624a3f129fd4b7675cd8eace73d4889e71a938e641c06b8ec9d8f",
+          "header": "phone,phone_type,first_name,last_name,city,state,zip5"
+        }
+      ],
+      "data_sheet_sha256": "2f83955ec0e9e2e442259d74f73967a7a322e06e5ad7ecc75e5c56c14e469b5f"
+    },
+    {
+      "audience_index": 2,
+      "layout": "mailing",
+      "max_identifiers": 3,
+      "split_rows": null,
+      "rows": 114,
+      "records": 114,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "de2e50ea4363281cf5e42bc6e3e2fb9fa1136e97c7a7dba7e62e40d7fbfe9143",
+          "header": "first_name,last_name,street,city,state,zip5,people_at_address"
+        }
+      ],
+      "data_sheet_sha256": "7b206ea5242893e76e5b19efeef4ea024b4dfab0e858a10d0cf0737aebe0f5f6"
+    },
+    {
+      "audience_index": 2,
+      "layout": "meta",
+      "max_identifiers": 3,
+      "split_rows": null,
+      "rows": 114,
+      "records": 114,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "a5723585b0132a24c5654a6973855894c841f10ee8046df3c8e0f647de6468a8",
+          "header": "email,email,email,phone,phone,phone,fn,ln,zip,ct,st,country,doby,gen"
+        }
+      ],
+      "data_sheet_sha256": "2d687f446b1d32f832c96db32a51c60c9f6b55d4b17167d65b39756ee48e39fe"
+    },
+    {
+      "audience_index": 2,
+      "layout": "google",
+      "max_identifiers": 3,
+      "split_rows": 50,
+      "rows": 114,
+      "records": 114,
+      "files": [
+        {
+          "name": "x-001.csv",
+          "sha256": "f9e069e526ffb77d4139ad0be5418c9d3e6aaead42abad285730236cf762eb6e",
+          "header": "Email,Email,Email,Phone,Phone,Phone,First Name,Last Name,Country,Zip"
+        },
+        {
+          "name": "x-002.csv",
+          "sha256": "f86f1c930c89ba2de7cf64f8b530d1b072af6cd8c6efca34fbaf8f9b067fe587",
+          "header": "Email,Email,Email,Phone,Phone,Phone,First Name,Last Name,Country,Zip"
+        },
+        {
+          "name": "x-003.csv",
+          "sha256": "bb8c2ec2a477a3d967789220649a496ccd1170484a1e92edaa94ed598ffcb0dc",
+          "header": "Email,Email,Email,Phone,Phone,Phone,First Name,Last Name,Country,Zip"
+        }
+      ],
+      "data_sheet_sha256": "3907f2ca93be4ca3e4866f41a5be3e3409ee10105f0b8db911182345ca714eb8"
+    },
+    {
+      "audience_index": 9,
+      "layout": "emails",
+      "max_identifiers": 3,
+      "split_rows": null,
+      "rows": 31,
+      "records": 26,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "381316f313e61a186eed43f9dbd3fe7c2e600811a0346bd447273d8960a3509a",
+          "header": "email,first_name,last_name,city,state,zip5"
+        }
+      ],
+      "data_sheet_sha256": "856527e65366a74f967e1cf3700b994813d9c79c776d62244c09a80f1cf79978"
+    },
+    {
+      "audience_index": 12,
+      "layout": "emails",
+      "max_identifiers": 3,
+      "split_rows": null,
+      "rows": 52,
+      "records": 52,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "c15ec063c11f52b35f47525d6d0986d06cc935bd5161fa2ef566d03a87cfe20c",
+          "header": "email,name,city,state,zip5"
+        }
+      ],
+      "data_sheet_sha256": "b82ef856fe6bb4a600d90d504c06840d01c995366ed49ac06862b3cf728166e2"
+    },
+    {
+      "audience_index": 12,
+      "layout": "phones",
+      "max_identifiers": 2,
+      "split_rows": null,
+      "rows": 52,
+      "records": 52,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "790b01257d7313e1e9f3b0b77c308b0da535036f089da2ae5742f2a64a0b8fdd",
+          "header": "phone,name,city,state,zip5"
+        }
+      ],
+      "data_sheet_sha256": "76a60c40de7b6ac1081cdc98d9d3dc0193b65a1a913567b8bb589a88e8c2af37"
+    },
+    {
+      "audience_index": 12,
+      "layout": "mailing",
+      "max_identifiers": 3,
+      "split_rows": 7,
+      "rows": 52,
+      "records": 52,
+      "files": [
+        {
+          "name": "x-001.csv",
+          "sha256": "ed3121bff88a1713a403b7798daafd6122b86462aa074017ea3083a4f3ec878f",
+          "header": "name,street,city,state,zip5"
+        },
+        {
+          "name": "x-002.csv",
+          "sha256": "8f5d20edf082e8da171539f77f6f27bcd4c1af687bc7fbbd66812375f04ec76f",
+          "header": "name,street,city,state,zip5"
+        },
+        {
+          "name": "x-003.csv",
+          "sha256": "02c9e2ff9fffcd178856ec12e9213d569dd1cb616e700a4e2cc5da5cbd00fcd8",
+          "header": "name,street,city,state,zip5"
+        },
+        {
+          "name": "x-004.csv",
+          "sha256": "02b9e71729f0dbb9d297af7b77e79c79d8f3655e1a96a10a3afa3f7cf218d10c",
+          "header": "name,street,city,state,zip5"
+        },
+        {
+          "name": "x-005.csv",
+          "sha256": "62631907f880b5399e95874aabd38f4b925aeb73bfd634f499ee5c3963f6695a",
+          "header": "name,street,city,state,zip5"
+        },
+        {
+          "name": "x-006.csv",
+          "sha256": "02cd44b106023e49f7969885696dead6c30e6f8b5adbf862ab386c1ab506fd8a",
+          "header": "name,street,city,state,zip5"
+        },
+        {
+          "name": "x-007.csv",
+          "sha256": "9b065311c399c0fbb04ede73f51502c61e4752e6c58beaebf7b12441268b06bb",
+          "header": "name,street,city,state,zip5"
+        },
+        {
+          "name": "x-008.csv",
+          "sha256": "7286ef398a766e4ca8fea24715be4d48a9b46a84f7cf6c208899a5fecfe9374c",
+          "header": "name,street,city,state,zip5"
+        }
+      ],
+      "data_sheet_sha256": "1fa6102423f0f2d9f71b4478aaec14eef3d6f7b3e6f613a6710983658f00b850"
+    },
+    {
+      "audience_index": 12,
+      "layout": "meta",
+      "max_identifiers": 3,
+      "split_rows": null,
+      "rows": 52,
+      "records": 52,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "776a94b5c85389ebd2654a3738fb7f2020cdc076175c4bb453843ba5f88bda98",
+          "header": "email,email,email,phone,phone,phone,zip,ct,st,country"
+        }
+      ],
+      "data_sheet_sha256": "d50ff6b30c427a6b177b52a78e1f4a34f51c0551a2cbaaf426ee26cf38f79fbe"
+    },
+    {
+      "audience_index": 12,
+      "layout": "google",
+      "max_identifiers": 3,
+      "split_rows": null,
+      "rows": 52,
+      "records": 52,
+      "files": [
+        {
+          "name": "x.csv",
+          "sha256": "8101e574142fa7a6ddaf5c5e13f167f78248a49061b21385cc8fa9f0631ebae9",
+          "header": "Email,Email,Email,Phone,Phone,Phone,Country,Zip"
+        }
+      ],
+      "data_sheet_sha256": "fa2f5f86b6730a25108aac25f68e06e425201dc523dcb9f8df0c2c6b5de30d3f"
+    },
+    {
+      "audience_index": 2,
+      "layout": "standard",
+      "max_identifiers": 3,
+      "split_rows": 25,
+      "rows": 114,
+      "records": 114,
+      "files": [
+        {
+          "name": "x-001.csv",
+          "sha256": "f72798da3d29c96920f999aae71543d43ff305b14f36f2b664ae613c0383e027",
+          "header": "first_name,last_name,street,city,state,zip5,county,dma,cbsa,birth_year,gender,email_1,email_2,email_3,phone_1,phone_2,phone_3"
+        },
+        {
+          "name": "x-002.csv",
+          "sha256": "2a2a2847db9cebb970e184829723ba0cbb0a914b1b0798ee73b3d935e8a48c48",
+          "header": "first_name,last_name,street,city,state,zip5,county,dma,cbsa,birth_year,gender,email_1,email_2,email_3,phone_1,phone_2,phone_3"
+        },
+        {
+          "name": "x-003.csv",
+          "sha256": "cbe65df87508c5580033c7cac9e7851f2b4c1e8abd9365f47ec05df2a7df815f",
+          "header": "first_name,last_name,street,city,state,zip5,county,dma,cbsa,birth_year,gender,email_1,email_2,email_3,phone_1,phone_2,phone_3"
+        },
+        {
+          "name": "x-004.csv",
+          "sha256": "56128bedae5ef48fb670558c132e18fb1769120f0ecda1a86281a5deb9abeecb",
+          "header": "first_name,last_name,street,city,state,zip5,county,dma,cbsa,birth_year,gender,email_1,email_2,email_3,phone_1,phone_2,phone_3"
+        },
+        {
+          "name": "x-005.csv",
+          "sha256": "82d4225bda35ff9f88c4bf7be63032a4518e0b8d2ef0d4580472468b8eb21fa6",
+          "header": "first_name,last_name,street,city,state,zip5,county,dma,cbsa,birth_year,gender,email_1,email_2,email_3,phone_1,phone_2,phone_3"
+        }
+      ],
+      "data_sheet_sha256": "ea96afea1aed5a27c96f27fdbd9b461822283e4b22c79979bef5a68279891b01"
+    },
+    {
+      "audience_index": 12,
+      "layout": "standard",
+      "max_identifiers": 1,
+      "split_rows": 6,
+      "rows": 52,
+      "records": 52,
+      "files": [
+        {
+          "name": "x-001.csv",
+          "sha256": "4287489b463cc1d24a1dbb4e828f70827e341df4a38ea7d5dc6953148590a134",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-002.csv",
+          "sha256": "83e75be51f1157edb755de15fe8c10f9b27cdbc84da05a03d4b18d9e44728fc8",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-003.csv",
+          "sha256": "63bb17c3248e7a1f0cf538835eac31506e7704dc84cf3afc603f63a10e965e7f",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-004.csv",
+          "sha256": "895776aa3ecccfaab446ec7b9efe72bbb34b8fe55c2c5ccc8a65471487851c24",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-005.csv",
+          "sha256": "2309aa1081a24382dd108d49e3f46ae65cd2913c36fe6fd28890f3b24ead7e30",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-006.csv",
+          "sha256": "d224b435fd2968988e33b39dae4d7cfb033dae7c4c65a873c7223936c2f01402",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-007.csv",
+          "sha256": "7276245d7d9c55bc9fcac7b151d90bcf78a4970198ab8688d50814431e2277ff",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-008.csv",
+          "sha256": "f64613fe818c3e4c6d451187fa12d5edd35da00bd35ff1b10acf4897627d6c08",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        },
+        {
+          "name": "x-009.csv",
+          "sha256": "4cc0ec12a86e4798fac1d13253299db57d435886c3e9fe707b4c577a853425de",
+          "header": "name,street,city,state,zip5,county,dma,cbsa,website,industry,employee_range,email_1,phone_1"
+        }
+      ],
+      "data_sheet_sha256": "d1c3874c521dd6373df6fd1a2579ae9fff51076a4c64f966986cf3857a810f05"
+    }
+  ],
   "optouts": [
     {
       "kind": "name",
