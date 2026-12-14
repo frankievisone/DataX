@@ -52,9 +52,12 @@ fallbacks below mean that even if one OS breaks, the data is still reachable.
 
 ## Phase 5 checklist (packaging), evergreen items
 
-- [ ] Windows: download the WebView2 **Fixed Version** runtime (x64, and arm64 if
-      wanted) from Microsoft, extract to `app/windows/webview2/`. About 180 MB. Check
-      the app reports it in the About box. Test on a PC with WebView2 removed.
+- [x] Windows: the `package` workflow downloads the WebView2 **Fixed Version** runtime (x64)
+      from Microsoft into `app/windows/webview2/` (about 180 MB) and writes its URL and
+      SHA-256 to the run summary. **Pin them** as repository variables `WEBVIEW2_CAB_URL`
+      and `WEBVIEW2_CAB_SHA256` so every later build uses the same runtime.
+- [ ] Test on a Windows PC with WebView2 removed (and check the drive is exFAT: on NTFS
+      the runtime folder also needs read access for `ALL APPLICATION PACKAGES`).
 - [ ] Windows: confirm `dumpbin /dependents AudienceSearch.exe` lists no `VCRUNTIME*.dll`.
 - [ ] Windows: sign with Authenticode **and a timestamp server**.
 - [ ] macOS: universal build, sign with Developer ID (hardened runtime), notarize,
