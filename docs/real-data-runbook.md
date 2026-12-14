@@ -1,0 +1,57 @@
+# Real-data build day runbook
+
+Do this yourself, on the build machine, without Claude Code or any other AI tool open on
+the data. Allow a full day the first time.
+
+## Before the day
+
+- [ ] Written confirmation that the data licences allow a full offline copy
+- [ ] `compliance.yaml` reviewed by the data engineers and set to `confirmed_by_data_team: true`
+- [ ] Delivery matches `docs/raw-format.md`, with `manifest.json` (and no `"synthetic"` key)
+- [ ] Build machine: 64 GB+ RAM, 2 TB+ free internal SSD, full-disk encryption on
+- [ ] Samsung T7 checked in Samsung Magician, formatted exFAT, labelled
+- [ ] Two backup drives formatted exFAT, labelled
+- [ ] A passphrase chosen: at least 5 random words. Write it down twice and store the copies
+      in two separate secure places. **There is no recovery without it.**
+- [ ] The finished app builds and passes all tests on synthetic data (phases 3-5 done)
+
+## On the day
+
+1. **Install once (needs internet), then disconnect if you prefer:**
+   ```bash
+   pip install -r requirements.txt
+   python -c "import duckdb; duckdb.connect().execute('INSTALL httpfs')"
+   ```
+2. **Stage the delivery** on the build machine's internal drive, e.g. `~/build/raw/`.
+3. **Run the build** to an internal folder first (faster than writing to USB):
+   ```bash
+   python build/pipeline.py --raw ~/build/raw --out ~/build/AUDIENCE \
+       --work ~/build/spill --memory-limit 48GB
+   ```
+   Type the passphrase twice when asked. Do **not** pass any `--insecure-*`, `--test-*` or
+   `--allow-unconfirmed-rules` flags; the pipeline refuses them for real data anyway.
+4. **Read the build log** (`~/build/AUDIENCE/logs/build.log`): row counts per file, people
+   removed for age and suppression, sensitive memberships withheld, verification `problems=0`.
+   Spot-check: people count is roughly 175 million, businesses roughly 19 million.
+5. **Smoke test** with the CLI on the internal copy:
+   ```bash
+   cd engine && AUD_DRIVE=~/build/AUDIENCE python -m audience_engine.cli info
+   python -m audience_engine.cli count --expr 'geo.state=OH'
+   ```
+   Compare a few counts with the Exact Match web app for the same snapshot (state totals,
+   one common trait). Small differences from the compliance filters are expected.
+6. **Copy to the T7** as `/AUDIENCE`, then the app builds into `app/mac` and `app/windows`.
+7. **Verify the copy:** `python build/verify_drive.py /Volumes/T7/AUDIENCE` must print
+   "All files match."
+8. **Benchmark on the T7:** `python bench/benchmark.py /Volumes/T7/AUDIENCE`, on the computer
+   that will use it.
+9. **Clone to both backups** and run `verify_drive.py` on each.
+10. **Delete the raw data and the internal copy** from the build machine: empty the trash and,
+    if the machine's disk isn't encrypted, use a secure-erase tool. Keep only the drives.
+
+## After
+
+- Store the backups in two places, one off-site.
+- Record in a safe place: build date, snapshot ID, people and business counts, where the
+  passphrase copies are kept.
+- Exports are plain CSV: keep them on encrypted storage and delete them after use.

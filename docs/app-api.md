@@ -1,0 +1,81 @@
+# App API: how the desktop UI talks to the Rust core
+
+The Tauri app is two halves: a React UI and the Rust core (`core/`). The UI never touches
+the database, the drive files or the passphrase-derived keys. It calls the **commands**
+below with `invoke(name, args)` and receives JSON. This file is the contract both halves
+build against; change it here first.
+
+## Session rules
+
+- One session at a time. `unlock` opens the `Store`; every other command fails with
+  `LOCKED` until then.
+- The core locks itself (drops the `Store`, clears the bitmap cache and wipes `tmp/`)
+  after **15 minutes** with no command, when the drive disappears, and on `lock` or app
+  quit. The UI listens for the `locked` event and returns to the unlock screen.
+- The passphrase is passed once to `unlock`, never stored, never logged, and the
+  UI clears its input field as soon as the call returns.
+- **Masking happens in the core**, not the UI: `preview` returns masked emails and phones
+  unless `reveal: true`. Unmasked contact data reaches the UI only when the user turns
+  on Reveal, and never sits in UI state longer than the visible page.
+
+## Types
+
+```ts
+type Entity = "person" | "business";
+
+interface Audience {
+  entity: Entity;
+  expr: string | null;          // trait expression for the entity itself; null = everyone
+  employer_expr: string | null; // people only: traits of their employer
+}
+
+interface TraitHit {
+  code: string;                 // e.g. "household.is_home_owner=true"
+  label: string;                // "Homeowner"
+  domain: string;               // "household", "geo", "intent", ...
+  size: number;                 // records with the trait, after compliance filters
+  availability_note: string | null; // shown under the trait when present
+  score: number;
+}
+
+interface ErrorBody { code: ErrorCode; message: string } // message is user-readable
+type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TRAIT"
+  | "BAD_EXPRESSION" | "INVALID" | "EXPORT_FAILED" | "DISK_FULL" | "INTERNAL";
+```
+
+## Commands
+
+| Command | Args | Returns | Notes |
+| --- | --- | --- | --- |
+| `find_drives` | none | `{ path: string, label: string }[]` | Folders named `AUDIENCE` with `data/audience.duckdb` on mounted volumes, plus the folder the app was launched from |
+| `unlock` | `{ drive: string, passphrase: string }` | `Info` | Argon2id takes ~0.5 s by design; show a spinner |
+| `lock` | none | `null` | |
+| `info` | none | `Info` | `{ people, businesses, build_date, snapshot_id, schema_version, low_memory_mode, opt_outs, synthetic }` |
+| `search_traits` | `{ entity, query, limit?: 15, include_geo?: true }` | `TraitHit[]` | Suggestions only; nothing is added automatically |
+| `list_places` | `{ entity, level: "state"\|"county"\|"zip5"\|"dma"\|"cbsa", parent?: string }` | `TraitHit[]` | Feeds the geography picker; `parent` = state code to list its counties/ZIPs |
+| `count` | `{ audience }` | `{ count: number, ms: number, description: string }` | Debounce 250 ms in the UI; cancel stale calls |
+| `preview` | `{ audience, limit: 100, offset: 0, sort?: column, desc?: bool, reveal?: false }` | `{ columns: string[], rows: object[], total: number, ms: number }` | Rows are masked unless `reveal` |
+| `export` | `{ audience, label, columns?: string[], max_identifiers?: 3, path?: string }` | `{ rows, path, seconds }` | Emits `export_progress` events `{ done, total }`; default path `exports/<label>-<date>.csv` |
+| `optout_add` | `{ entity, kind: "email"\|"phone", value }` | `{ matched: number }` | Takes effect for every later call immediately |
+| `optout_add_person` | `{ first_name, last_name, zip5 }` | `{ matched: number }` | |
+| `optout_import` | `{ entity, csv_path }` | `{ matched: number, rows: number }` | CSV columns `kind,value` |
+| `optout_list` | `{ offset?, limit? }` | `{ entries: { entity, kind, value_masked, added_at, matched }[], total }` | Values masked |
+| `saved_list` / `saved_put` / `saved_delete` | `{ name, audience }` | saved audiences | Stored in `data/saved.enc` (same AES-GCM scheme as opt-outs); definitions only, never people |
+| `export_log` | `{ limit?: 100 }` | log entries | From `logs/exports.log` |
+
+## Events (core -> UI)
+
+| Event | Payload |
+| --- | --- |
+| `locked` | `{ reason: "idle" \| "drive_removed" \| "user" }` |
+| `export_progress` | `{ done: number, total: number }` |
+
+## Tauri configuration requirements
+
+- No `http` plugin, no `shell` plugin, no updater. Capabilities allow only the commands
+  above plus the dialog plugin's file-save and folder-pick dialogs.
+- Content Security Policy: `default-src 'self'; connect-src ipc: http://ipc.localhost`;
+  no remote fonts, scripts or images. Bundle every asset.
+- CI check: fail the build if `tauri.conf.json` or capabilities grant any network
+  permission, or if the frontend bundle contains `http://` or `https://` URLs other than
+  the IPC origin.

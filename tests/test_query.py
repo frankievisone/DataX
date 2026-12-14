@@ -43,3 +43,12 @@ def test_evaluate_does_not_mutate_inputs():
 def test_errors(bad):
     with pytest.raises(ExpressionError):
         parse(bad)
+
+
+def test_golden_answer_key_reproduces():
+    """The fixed answer key in tests/golden/answers.json must still match."""
+    import os, subprocess, sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    r = subprocess.run([sys.executable, os.path.join(here, "golden", "make_golden.py"), "--check"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]

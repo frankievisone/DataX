@@ -44,3 +44,23 @@ def test_existing_output_not_overwritten(drive, raw_dir):
     os.environ["AUD_PASSPHRASE"] = "x" * 16
     with pytest.raises(SystemExit, match="already exists"):
         run(raw_dir, drive, "--allow-unconfirmed-rules", "--insecure-test-crypto", "--test-kdf")
+
+
+def test_bucketed_build_matches_single_pass(raw_dir, drive, tmp_path):
+    """Splitting bitmap building into many buckets must not change any result."""
+    from audience_engine.store import Audience, AudienceStore
+    from conftest import PASSPHRASE
+    out = str(tmp_path / "AUDIENCE")
+    os.environ["AUD_PASSPHRASE"] = PASSPHRASE
+    run(raw_dir, out, "--allow-unconfirmed-rules", "--insecure-test-crypto", "--test-kdf",
+        "--rows-per-bucket", "3000")
+    a, b = AudienceStore.open(drive, PASSPHRASE), AudienceStore.open(out, PASSPHRASE)
+    try:
+        ta = a.con.execute("SELECT trait_id, cardinality, md5(bitmap::VARCHAR) FROM aud.trait_bitmaps ORDER BY 1").fetchall()
+        tb = b.con.execute("SELECT trait_id, cardinality, md5(bitmap::VARCHAR) FROM aud.trait_bitmaps ORDER BY 1").fetchall()
+        assert ta == tb  # same traits, same counts, byte-identical bitmaps
+        for t in ("trait_bitmaps", "business_bitmaps"):
+            assert a.con.execute(f"SELECT count(*) FROM aud.{t}").fetchall() == \
+                   b.con.execute(f"SELECT count(*) FROM aud.{t}").fetchall()
+    finally:
+        a.close(); b.close()

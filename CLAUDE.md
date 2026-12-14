@@ -23,16 +23,23 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 | 0. Setup | Done: layout, git, requirements | repo root |
 | 1. Synthetic data | Done | `synth/generate.py` |
 | 2. Build pipeline | Done, all 10 steps, 7 verification checks | `build/pipeline.py`, `build/verify_drive.py` |
-| 3. Query core | **Python reference done**; Rust port not started | `engine/audience_engine/` |
+| 3. Query core | **Python reference done. Rust core working:** parser, crypto, store (resolve, count, preview with masking, export, opt-outs) and CLI; passes the golden answer key; exports byte-identical to Python | `engine/audience_engine/`, `core/` |
 | 4. Desktop app (Tauri) | Not started | `app/` (create) |
 | 5. Portable packaging | Not started | |
 | 6. Real data | Waiting on inputs from the data engineers | see SPEC.md last section |
 
-Test suite: `python -m pytest -q tests` (32 tests; about 10 s). It builds a fresh
+Test suite: `python -m pytest -q tests` (38 tests; about 15 s). Rust:
+`cd core && cargo test` (parser, plus cross-language compatibility of keys, the opt-out
+file and Roaring bitmaps); `cargo test --release --features db` adds the store and the
+golden answer-key test (see docs/phase-plans.md, Phase 3b). The Python suite builds a fresh
 synthetic drive and checks the engine against an independent brute-force oracle computed
 straight from the raw files, including 120 random audience expressions, people-at-business
 searches, minors removed, sensitive traits withheld by state, suppression, opt-outs,
 encryption and drive verification.
+
+Rust vs Python on the 2 M-person drive: identical counts (incl. people-at-business) and a
+byte-identical 1,165,869-row export CSV (Rust 2.6 s, Python 2.8 s). First `cargo build
+--features db` compiles bundled DuckDB: about 18 minutes on 2 vCPUs, then incremental.
 
 Benchmark on the first-session machine (2 vCPU, 7 GB RAM, synthetic 1.88 M people /
 200 K businesses, low-memory mode): unlock 0.42 s; cold 5-trait count 0.37 s; warm count
@@ -79,8 +86,22 @@ engine/audience_engine/    reference engine (Python): the oracle for the Rust co
   search.py                plain-words trait search (keyword now; embedding hook ready)
   store.py                 open drive, resolve, count, preview, export, opt-outs, low-memory mode
   cli.py                   command-line front end
+  builder.py               UI groups -> expression (reference for the TypeScript UI)
+core/                      Rust query core (Cargo crate audience_core)
+  src/query.rs             parser + bitmap evaluation (port of query.py)
+  src/crypto.rs            Argon2id + AES-GCM, byte-compatible with crypto.py
+  src/store.rs             open, resolve, count, preview (masked), export, opt-outs [feature db]
+  src/bin/cli.rs           audience-core CLI [feature db]
+  tests/compat.rs          Python-written keys, opt-out file, bitmaps read identically
+  tests/golden.rs          must reproduce tests/golden/answers.json [feature db]
 tests/                     pytest suite with independent oracle
+tests/golden/              answer key (answers.json), its generator, Rust fixtures generator
 bench/benchmark.py         timings for SPEC.md performance targets
+docs/app-api.md            contract between the Tauri UI and the Rust core
+docs/ui-screens.md         the five screens, states and copy
+docs/phase-plans.md        checklist + Claude Code prompt + done-check for each phase
+docs/real-data-runbook.md  build day with the real data (no AI tools)
+docs/data-request.md       message to send the data engineers
 ```
 
 Drive folder produced by the build (copy to the T7 as `/AUDIENCE`):
@@ -115,15 +136,11 @@ exports/  logs/  tmp/  app/mac/  app/windows/  README.txt  MANIFEST.sha256
 
 ## Next steps, in order
 
-1. **Phase 3, Rust core** (`core/`): crate with `duckdb` (bundled), `roaring`, `argon2`,
-   `aes-gcm`. Port `query.py`, `store.py` (resolve, count, preview, export, opt-outs,
-   low-memory mode) and `search.py`. Add a CLI matching `cli.py`, then port `tests/` so the
-   Rust core is checked against the same oracle. Read the bitmap BLOBs with
-   `RoaringBitmap::deserialize_from` (pyroaring writes the portable Roaring format).
-2. **Embedding model** for plain-words search (small, permissive licence, ONNX).
-3. **Phase 4, Tauri app** (`app/`): five screens from SPEC.md on top of the Rust core.
-4. **Phase 5, packaging:** signed Mac and Windows builds that run from the drive; exFAT;
-   end-to-end test on two host computers with the Samsung T7.
-5. **Phase 6, real data:** only after the data engineers confirm `compliance.yaml`
-   (`confirmed_by_data_team: true`) and the licence allows an offline copy. Run
-   `build/pipeline.py` yourself on the build machine, outside Claude Code.
+Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
+
+1. **Phase 3b, finish the Rust core:** golden test green, trait search port, places,
+   export progress, Mac/Windows RAM detection, LRU cache, saved audiences, benchmark.
+2. **Phase 3c, offline embedding model** for plain-words search.
+3. **Phase 4, Tauri app** (`app/`) per docs/app-api.md and docs/ui-screens.md.
+4. **Phase 5, packaging:** signed Mac and Windows builds that run from the drive.
+5. **Phase 6, real data:** docs/real-data-runbook.md, outside Claude Code.

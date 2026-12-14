@@ -1,0 +1,30 @@
+[
+  {
+    "name": "test_kdf",
+    "passphrase": "correct horse battery staple",
+    "keyinfo": {
+      "kdf": "argon2id",
+      "time_cost": 1,
+      "memory_cost_kib": 8192,
+      "parallelism": 1,
+      "version": 1,
+      "salt_b64": "AAECAwQFBgcICQoLDA0ODw=="
+    },
+    "db_key_hex": "95796a82db1837b4ce7c31f0656c9cfd1f8e940f744c287103e030751432a1b0",
+    "optout_key_hex": "b104ee0b108a4fe663104004d2673253782e86327f59e7a73eaabd2fdaf06925"
+  },
+  {
+    "name": "default_kdf",
+    "passphrase": "a much longer passphrase with ünïcode 🔒",
+    "keyinfo": {
+      "kdf": "argon2id",
+      "time_cost": 3,
+      "memory_cost_kib": 262144,
+      "parallelism": 2,
+      "version": 1,
+      "salt_b64": "AAECAwQFBgcICQoLDA0ODw=="
+    },
+    "db_key_hex": "4369b68d5f3957f2cce63515844a50ba5489a02cb51478159ffa8376005dc6e3",
+    "optout_key_hex": "e97be89c97878982e9b8eb59f65e3772ca0827b8e4e7dcf758f652ef5754da88"
+  }
+]

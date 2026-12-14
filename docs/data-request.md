@@ -1,0 +1,38 @@
+# Data request for the data engineering team
+
+Subject: One-time snapshot for an offline audience search tool
+
+Hi team,
+
+I'm building an offline, encrypted search tool that runs from a single drive, and I need a
+one-time snapshot of our people and business data. Details:
+
+**What I need**
+
+1. People, businesses, their contacts, trait memberships, trait catalogs, employer-employee
+   links and the suppression list, all from the same snapshot, in the format described in
+   the attached `raw-format.md` (Parquet files plus a `manifest.json` with row counts).
+2. The **compliance rule table** filled into the attached `compliance.yaml`: the age rule,
+   and which sensitive trait categories are withheld for residents of which states,
+   including rules that start later (Oklahoma 2027-01-01, Alabama 2027-05-01). Please
+   confirm or correct the template and set `confirmed_by_data_team: true`.
+3. In each trait catalog, the `sensitive_category` column set for every sensitive trait,
+   using the category names in `compliance.yaml`.
+4. **Written confirmation that our data licences allow a full offline copy** held on an
+   encrypted drive for internal use.
+5. The average number of traits per person and per business, so I can size the drive.
+
+**How it will be handled**
+
+- The build runs once on an encrypted build machine; the raw files are deleted afterwards.
+- The output database is AES-GCM encrypted and opened read-only; people under 18 and
+  withheld sensitive traits are removed during the build and verified absent.
+- Opt-out and deletion requests after the snapshot go into an encrypted opt-out list that
+  every search and export excludes.
+- No part of the data is sent to any cloud service or AI tool.
+
+Questions: should people with no birth year be kept or removed? Is there anything withheld
+for all residents (not just some states) that I should add?
+
+Thanks,
+Frankie

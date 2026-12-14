@@ -259,7 +259,14 @@ def build_catalog(con, entity, raw_catalog_view, keyed_table, rules):
         con.executemany(f"INSERT INTO notes_{entity} VALUES (?, ?)", notes)
 
 
-def step_memberships(con, rules, log):
+def step_memberships(con, rules, log, work, rows_per_bucket):
+    """Write trait memberships to Parquet, split into buckets by trait_id.
+
+    Each trait lands wholly in one bucket (trait_id % n_buckets), so bitmaps can be built
+    one bucket at a time: every sort fits in memory however large the full data is. At
+    real scale (175 M people x hundreds of traits) the memberships run to tens of billions
+    of rows; one global sort would need hours and terabytes of spill.
+    """
     con.execute("CREATE TABLE withheld (category VARCHAR, state VARCHAR)")
     if rules["withheld"]:
         con.executemany("INSERT INTO withheld VALUES (?, ?)", rules["withheld"])
@@ -267,8 +274,8 @@ def step_memberships(con, rules, log):
         f"SELECT c.trait_id, p.person_key FROM people_k p JOIN cat_person c "
         f"ON c.trait_code = 'geo.{g}=' || p.{g}" for g in GEO_COLUMNS)
     con.execute(f"""
-        CREATE TABLE mem_person AS
-        SELECT c.trait_id, p.person_key
+        CREATE VIEW mem_person_src AS
+        SELECT DISTINCT c.trait_id, p.person_key
         FROM raw_person_traits r
         JOIN people_k p USING (source_person_id)
         JOIN cat_person c ON c.trait_code = r.trait_code
@@ -277,36 +284,48 @@ def step_memberships(con, rules, log):
               AND (w.state = 'ALL' OR w.state = p.state))
         UNION ALL {geo_p}
     """)
-    raw_sensitive = scalar(con, """SELECT count(*) FROM raw_person_traits r
-        JOIN people_k p USING (source_person_id) JOIN cat_person c ON c.trait_code = r.trait_code
-        WHERE c.sensitive_category IS NOT NULL""")
-    kept_sensitive = scalar(con, """SELECT count(*) FROM mem_person m JOIN cat_person c USING (trait_id)
-        WHERE c.sensitive_category IS NOT NULL""")
     geo_b = " UNION ALL ".join(
         f"SELECT c.trait_id, b.business_key FROM biz_k b JOIN cat_business c "
         f"ON c.trait_code = 'geo.{g}=' || b.{g}" for g in GEO_COLUMNS)
     con.execute(f"""
-        CREATE TABLE mem_business AS
+        CREATE VIEW mem_business_src AS
         SELECT DISTINCT c.trait_id, b.business_key
         FROM raw_business_traits r
         JOIN biz_k b USING (source_business_id)
         JOIN cat_business c ON c.trait_code = r.trait_code
         UNION ALL {geo_b}
     """)
+    buckets = {}
+    for entity, key, raw_view in [("person", "person_key", "raw_person_traits"),
+                                  ("business", "business_key", "raw_business_traits")]:
+        est = scalar(con, f"SELECT count(*) FROM {raw_view}") + scalar(con, f"SELECT count(*) FROM cat_{entity}")
+        n = max(1, -(-est // rows_per_bucket))
+        out_dir = os.path.join(work, f"mem_{entity}")
+        shutil.rmtree(out_dir, ignore_errors=True)
+        con.execute(f"""COPY (SELECT trait_id, {key}, trait_id % {n} AS bucket FROM mem_{entity}_src)
+            TO {q(out_dir)} (FORMAT parquet, PARTITION_BY (bucket), OVERWRITE_OR_IGNORE)""")
+        glob = os.path.join(out_dir, "*", "*.parquet")
+        con.execute(f"CREATE VIEW mem_{entity} AS SELECT trait_id, {key}, bucket FROM read_parquet({q(glob)}, hive_partitioning = true)")
+        buckets[entity] = (out_dir, n)
+    raw_sensitive = scalar(con, """SELECT count(*) FROM (SELECT DISTINCT r.source_person_id, r.trait_code
+        FROM raw_person_traits r JOIN people_k p USING (source_person_id)
+        JOIN cat_person c ON c.trait_code = r.trait_code WHERE c.sensitive_category IS NOT NULL)""")
+    kept_sensitive = scalar(con, """SELECT count(*) FROM mem_person m JOIN cat_person c USING (trait_id)
+        WHERE c.sensitive_category IS NOT NULL""")
     unknown = scalar(con, """SELECT count(DISTINCT trait_code) FROM raw_person_traits r
         WHERE NOT EXISTS (SELECT 1 FROM cat_person c WHERE c.trait_code = r.trait_code)""")
     log.step("memberships", person_rows=scalar(con, "SELECT count(*) FROM mem_person"),
              business_rows=scalar(con, "SELECT count(*) FROM mem_business"),
-             sensitive_withheld=raw_sensitive - kept_sensitive,
-             unknown_trait_codes=unknown)
+             person_buckets=buckets["person"][1], business_buckets=buckets["business"][1],
+             sensitive_withheld=raw_sensitive - kept_sensitive, unknown_trait_codes=unknown)
+    return buckets
 
 
-def step_bitmaps(con, entity, key_col, log, flush_every=256):
+def step_bitmaps(con, entity, key_col, bucket_info, log, flush_every=256):
     table = f"tgt.{'trait' if entity == 'person' else 'business'}_bitmaps"
     con.execute(f"CREATE TABLE {table} (trait_id INTEGER, cardinality BIGINT, bitmap BLOB)")
-    stream = con.cursor()  # separate connection, so inserts can run while streaming
-    reader = arrow_reader(stream, f"SELECT trait_id, {key_col} FROM mem_{entity} ORDER BY trait_id, {key_col}")
-    pending, cur_id, cur_bm, n_traits = [], None, None, 0
+    out_dir, n_buckets = bucket_info
+    pending, n_traits = [], 0
 
     def flush():
         if not pending:
@@ -319,29 +338,36 @@ def step_bitmaps(con, entity, key_col, log, flush_every=256):
         con.unregister("bm_batch")
         pending.clear()
 
-    for batch in reader:
-        tid = batch.column(0).to_numpy()
-        keys = batch.column(1).to_numpy().astype(np.uint32)
-        if len(tid) == 0:
+    for b in range(n_buckets):
+        files = os.path.join(out_dir, f"bucket={b}", "*.parquet")
+        if not os.path.isdir(os.path.join(out_dir, f"bucket={b}")):
             continue
-        cuts = np.flatnonzero(np.diff(tid)) + 1
-        starts = np.concatenate([[0], cuts]); ends = np.concatenate([cuts, [len(tid)]])
-        for s, e in zip(starts, ends):
-            t = int(tid[s])
-            if t != cur_id:
-                if cur_bm is not None:
-                    cur_bm.run_optimize()
-                    pending.append((cur_id, len(cur_bm), cur_bm.serialize())); n_traits += 1
-                    if len(pending) >= flush_every:
-                        flush()
-                cur_id, cur_bm = t, BitMap()
-            cur_bm.update(keys[s:e])
-    if cur_bm is not None:
-        cur_bm.run_optimize()
-        pending.append((cur_id, len(cur_bm), cur_bm.serialize())); n_traits += 1
-    flush()
-    stream.close()
-    log.step("bitmaps", entity=entity, traits=n_traits)
+        stream = con.cursor()  # separate connection, so inserts can run while streaming
+        reader = arrow_reader(stream, f"SELECT trait_id, {key_col} FROM read_parquet({q(files)}) ORDER BY trait_id, {key_col}")
+        cur_id, cur_bm = None, None
+        for batch in reader:
+            tid = batch.column(0).to_numpy()
+            keys = batch.column(1).to_numpy().astype(np.uint32)
+            if len(tid) == 0:
+                continue
+            cuts = np.flatnonzero(np.diff(tid)) + 1
+            starts = np.concatenate([[0], cuts]); ends = np.concatenate([cuts, [len(tid)]])
+            for s, e in zip(starts, ends):
+                t = int(tid[s])
+                if t != cur_id:
+                    if cur_bm is not None:
+                        cur_bm.run_optimize()
+                        pending.append((cur_id, len(cur_bm), cur_bm.serialize())); n_traits += 1
+                        if len(pending) >= flush_every:
+                            flush()
+                    cur_id, cur_bm = t, BitMap()
+                cur_bm.update(keys[s:e])
+        if cur_bm is not None:
+            cur_bm.run_optimize()
+            pending.append((cur_id, len(cur_bm), cur_bm.serialize())); n_traits += 1
+        stream.close()
+        flush()
+    log.step("bitmaps", entity=entity, traits=n_traits, buckets=n_buckets)
 
 
 def step_catalog_tables(con):
@@ -366,7 +392,7 @@ def step_verify(con, rules, raw, log, sample=1000):
     # 1. bitmap counts match membership counts
     for entity, bm in [("person", "trait_bitmaps"), ("business", "business_bitmaps")]:
         bad = scalar(con, f"""SELECT count(*) FROM (
-            SELECT trait_id, count(*) n FROM (SELECT DISTINCT * FROM mem_{entity}) GROUP BY trait_id) m
+            SELECT trait_id, count(*) n FROM (SELECT DISTINCT * EXCLUDE (bucket) FROM mem_{entity}) GROUP BY trait_id) m
             FULL JOIN tgt.{bm} b USING (trait_id)
             WHERE m.n IS DISTINCT FROM b.cardinality""")
         if bad:
@@ -470,6 +496,8 @@ def main(argv=None):
                     help="TEST ONLY: encrypt without OpenSSL when httpfs is unavailable")
     ap.add_argument("--test-kdf", action="store_true", help="TEST ONLY: fast key derivation")
     ap.add_argument("--force", action="store_true", help="overwrite an existing output database")
+    ap.add_argument("--rows-per-bucket", type=int, default=150_000_000,
+                    help="memberships per bitmap-building bucket (lower = less RAM per sort)")
     a = ap.parse_args(argv)
 
     build_date = dt.date.fromisoformat(a.build_date)
@@ -526,9 +554,9 @@ def main(argv=None):
     step_tables(con, log)
     build_catalog(con, "person", "raw_trait_catalog_person", "people_k", rules)
     build_catalog(con, "business", "raw_trait_catalog_business", "biz_k", rules)
-    step_memberships(con, rules, log)
-    step_bitmaps(con, "person", "person_key", log)
-    step_bitmaps(con, "business", "business_key", log)
+    buckets = step_memberships(con, rules, log, work, a.rows_per_bucket)
+    step_bitmaps(con, "person", "person_key", buckets["person"], log)
+    step_bitmaps(con, "business", "business_key", buckets["business"], log)
     step_catalog_tables(con)
     log.step("catalog", person_traits=scalar(con, "SELECT count(*) FROM tgt.traits"),
              business_traits=scalar(con, "SELECT count(*) FROM tgt.business_traits"))
@@ -556,6 +584,8 @@ def main(argv=None):
     chk.close()
     if n != meta["people"]:
         raise BuildError("Reopened database does not match the build")
+    for entity_dir, _ in buckets.values():
+        shutil.rmtree(entity_dir, ignore_errors=True)
     shutil.rmtree(os.path.join(out, "tmp"), ignore_errors=True)
     os.makedirs(os.path.join(out, "tmp"), exist_ok=True)
     with open(os.path.join(out, "README.txt"), "w") as f:
