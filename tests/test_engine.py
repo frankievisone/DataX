@@ -261,3 +261,61 @@ def test_saved_audiences_encrypted_and_persist(drive):
     s2.close()
     with open(os.path.join(drive, "data", "saved.enc"), "rb") as f:
         assert b"Ohio" not in f.read()
+
+
+def test_export_columns_and_log_reader(store, tmp_path):
+    aud = Audience("person", "geo.state=OH")
+    path = str(tmp_path / "cols.csv")
+    r = store.export(aud, path=path, columns=["zip5", "first_name", "first_name", "phones"], max_identifiers=2)
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    assert list(rows[0].keys()) == ["zip5", "first_name", "phone_1", "phone_2"]
+    assert len(rows) == r["rows"]
+    log = store.export_log(limit=5)
+    assert log[0]["file"] == "cols.csv" and log[0]["columns"] == ["zip5", "first_name", "first_name", "phones"]
+    with pytest.raises(ValueError):
+        store.export(aud, path=path, columns=[])
+    with pytest.raises(ValueError):
+        store.export(aud, path=path, columns=["person_key"])
+    with pytest.raises(ValueError):
+        store.export(Audience("business"), path=path, columns=["name", "employer"])
+
+
+def _private_copy(drive, tmp_path):
+    import shutil
+    copy = str(tmp_path / "AUDIENCE")
+    shutil.copytree(drive, copy)
+    for f in ("optouts.enc", "saved.enc"):
+        p = os.path.join(copy, "data", f)
+        if os.path.exists(p):
+            os.remove(p)
+    return copy
+
+
+def test_optout_by_name_and_csv_import(drive, tmp_path):
+    copy = _private_copy(drive, tmp_path)
+    s = AudienceStore.open(copy, PASSPHRASE)
+    try:
+        first, last, zip5, key = s.con.execute(
+            "SELECT first_name, last_name, zip5, person_key FROM aud.people ORDER BY person_key LIMIT 1").fetchall()[0]
+        before = s.count(Audience("person"))
+        assert s.optout_person_by_name(f" {first.upper()} ", last.lower(), zip5) >= 1
+        assert key not in s.resolve(Audience("person"))
+        assert s.optout_person_by_name(first, last, zip5) >= 1  # repeat: no duplicate entries
+        assert s.info()["opt_outs"] == before - s.count(Audience("person"))
+        with pytest.raises(ValueError):
+            s.optout_person_by_name("", last, zip5)
+        bad = tmp_path / "bad.csv"
+        bad.write_text("email\nx@y.com\n")
+        with pytest.raises(ValueError):
+            s.optout_import_csv(str(bad))
+        bad.write_text("kind,value\nfax,123\n")
+        with pytest.raises(ValueError):
+            s.optout_import_csv(str(bad))
+        phone = s.con.execute("SELECT value FROM aud.contacts WHERE kind='phone' LIMIT 1").fetchall()[0][0]
+        good = tmp_path / "good.csv"
+        good.write_text(f"kind,value\nphone,{phone}\nemail,nobody@example.invalid\n")
+        r = s.optout_import_csv(str(good))
+        assert r["rows"] == 2 and r["matched"] >= 1
+    finally:
+        s.close()

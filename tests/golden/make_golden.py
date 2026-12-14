@@ -66,6 +66,13 @@ SEARCHES = [
 PLACES = [("person", "state", None), ("person", "county", "OH"), ("person", "zip5", "CA"),
           ("business", "dma", "TX")]
 EXPORTS = [2, 9, 12]  # indexes into AUDIENCES whose full CSV export is fingerprinted
+# Exports with chosen columns and identifier counts: (audience index, columns, max_identifiers).
+COLUMN_EXPORTS = [
+    (2, ["last_name", "first_name", "zip5", "emails"], 2),
+    (9, ["first_name", "last_name", "employer", "phones"], 1),
+    (1, ["first_name", "state", "employer"], 3),
+    (12, ["name", "website", "emails", "phones"], 4),
+]
 
 
 def build(tmp):
@@ -112,10 +119,61 @@ def answers(drive):
                 with open(path, "rb") as f:
                     digest = hashlib.sha256(f.read()).hexdigest()
             exports.append({"audience_index": i, "rows": r["rows"], "sha256": digest})
+        for i, cols, k in COLUMN_EXPORTS:
+            entity, expr, emp = AUDIENCES[i]
+            with _tf.TemporaryDirectory() as d:
+                path = os.path.join(d, "x.csv")
+                r = s.export(Audience(entity, expr, emp), path=path, columns=cols, max_identifiers=k)
+                with open(path, "rb") as f:
+                    data = f.read()
+            exports.append({"audience_index": i, "columns": cols, "max_identifiers": k, "rows": r["rows"],
+                            "header": data.split(b"\n", 1)[0].decode(),
+                            "sha256": hashlib.sha256(data).hexdigest()})
+        people = s.preview(Audience("person"), limit=40, reveal=True)
     finally:
         s.close()
     return {"generator_args": GEN_ARGS, "build_date": BUILD_DATE, "passphrase": PASSPHRASE,
-            "audiences": out, "searches": searches, "places": places, "exports": exports}
+            "audiences": out, "searches": searches, "places": places, "exports": exports,
+            "optouts": optout_cases(drive, people)}
+
+
+def optout_cases(drive, people):
+    """Opt-outs by name and by CSV import, run on a private copy of the drive (they write
+    data/optouts.enc). Records how many records each step matched and the counts after."""
+    import shutil
+    with tempfile.TemporaryDirectory() as d:
+        copy = os.path.join(d, "AUDIENCE")
+        shutil.copytree(drive, copy)
+        for f in ("optouts.enc", "saved.enc"):
+            if os.path.exists(os.path.join(copy, "data", f)):
+                os.remove(os.path.join(copy, "data", f))
+        s = AudienceStore.open(copy, PASSPHRASE)
+        everyone = Audience("person")
+        try:
+            p = people[0]
+            steps = [{"kind": "name", "first_name": p["first_name"].upper(), "last_name": p["last_name"].lower(),
+                      "zip5": p["zip5"]},
+                     {"kind": "name", "first_name": "Nobody", "last_name": "Atall", "zip5": "00000"}]
+            emails = [r["email_1"] for r in people[1:] if r.get("email_1")][:3]
+            phones = [r["phone_1"] for r in people[1:] if r.get("phone_1")][:3]
+            lines = ["Kind,Value"] + [f"email,{e.upper()}" for e in emails]
+            lines += [f"phone,({ph[:3]}) {ph[3:6]}-{ph[6:]}" for ph in phones] + ["email,nobody@example.invalid"]
+            steps.append({"kind": "csv", "csv": "\n".join(lines) + "\n"})
+            out = []
+            for st in steps:
+                if st["kind"] == "name":
+                    matched = s.optout_person_by_name(st["first_name"], st["last_name"], st["zip5"])
+                    res = {"matched": matched}
+                else:
+                    path = os.path.join(d, "optouts.csv")
+                    with open(path, "w") as f:
+                        f.write(st["csv"])
+                    res = s.optout_import_csv(path)
+                out.append({**st, **res, "count_after": s.count(everyone),
+                            "active_optouts": s.info()["opt_outs"]})
+        finally:
+            s.close()
+    return out
 
 
 def main(argv=None):

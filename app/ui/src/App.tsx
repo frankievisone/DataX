@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
 import { Builder } from "./screens/Builder";
-import { ExportDialog, OptOuts } from "./screens/Dialogs";
+import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog } from "./screens/Dialogs";
 import { Results } from "./screens/Results";
 import { Unlock } from "./screens/Unlock";
-import { emptyBuilder, toAudience, useDebounced, useLatest, type BuilderState } from "./state";
+import {
+  builderFromSaved, emptyBuilder, modKey, toAudience, useDebounced, useLatest, withLabels, type BuilderState,
+} from "./state";
 
 const LOCK_TEXT: Record<LockReason, string> = {
   idle: "Locked after 15 minutes without use.",
@@ -17,41 +19,76 @@ export default function App() {
   const [info, setInfo] = useState<Info | null>(null);
   const [lockedReason, setLockedReason] = useState<string | undefined>();
   useEffect(() => api.onLocked((r) => {
-    setInfo(null);
+    setInfo(null); // unmounts Main: every result, preview row and revealed contact is dropped
     setLockedReason(LOCK_TEXT[r]);
   }), []);
   if (!info) return <Unlock lockedReason={lockedReason} onUnlocked={(i) => { setInfo(i); setLockedReason(undefined); }} />;
   return <Main info={info} setInfo={setInfo} />;
 }
 
+type View = "build" | "optouts" | "log" | "info";
+const VIEWS: { id: View; label: string }[] = [
+  { id: "build", label: "Build an audience" },
+  { id: "optouts", label: "Opt-outs" },
+  { id: "log", label: "Export log" },
+  { id: "info", label: "Data info" },
+];
+
 function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
-  const [view, setView] = useState<"build" | "optouts">("build");
+  const [view, setView] = useState<View>("build");
   const [builder, setBuilder] = useState<BuilderState>(emptyBuilder());
   const [exporting, setExporting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<SavedAudience[]>([]);
+  const [current, setCurrent] = useState<string | undefined>();
+  // Native confirm() boxes don't work in every web view, so deleting takes a second click.
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [optoutVersion, setOptoutVersion] = useState(0);
   const audience = toAudience(builder);
   const key = JSON.stringify(audience) + optoutVersion;
   const debouncedKey = useDebounced(key, 250);
   const count = useLatest(() => api.count(audience), debouncedKey);
+  const countOk = !!count.data && !count.error;
 
   const loadSaved = () => api.savedList().then(setSaved);
   useEffect(() => {
     loadSaved();
   }, []);
 
-  const save = async () => {
-    const name = window.prompt("Name this audience");
-    if (name?.trim()) {
-      await api.savedPut(name.trim(), audience);
-      loadSaved();
+  const open = async (s: SavedAudience) => {
+    const b = builderFromSaved(s);
+    setBuilder(b);
+    setCurrent(s.name);
+    setView("build");
+    if (!b.advanced) {
+      const main = b.mode === "business" ? "business" : "person";
+      const [groups, employerGroups] = await Promise.all([withLabels(b.groups, main), withLabels(b.employerGroups, "business")]);
+      setBuilder((now) => (now === b ? { ...b, groups, employerGroups } : now));
     }
   };
-  const open = (s: SavedAudience) => {
-    const mode = s.entity === "business" ? "business" : s.employer_expr ? "people_at_business" : "person";
-    setBuilder({ ...emptyBuilder(mode), rawExpr: s.expr, rawEmployerExpr: s.employer_expr });
-    setView("build");
-  };
+
+  const shortcuts = useCallback((e: KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "l") {
+      e.preventDefault();
+      api.lock();
+    } else if (k === "k") {
+      e.preventDefault();
+      setView("build");
+      setTimeout(() => document.getElementById("trait-search")?.focus(), 0);
+    } else if (k === "s" && view === "build") {
+      e.preventDefault();
+      setSaving(true);
+    } else if (k === "e" && view === "build" && countOk && count.data!.count > 0) {
+      e.preventDefault();
+      setExporting(true);
+    }
+  }, [view, countOk, count.data]);
+  useEffect(() => {
+    window.addEventListener("keydown", shortcuts);
+    return () => window.removeEventListener("keydown", shortcuts);
+  }, [shortcuts]);
 
   return (
     <div className="app">
@@ -59,37 +96,53 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         <h1>Audience Search</h1>
         {info.synthetic && <p className="badge">Synthetic data</p>}
         <nav>
-          <button className={view === "build" ? "on" : ""} onClick={() => setView("build")}>Build an audience</button>
-          <button className={view === "optouts" ? "on" : ""} onClick={() => setView("optouts")}>Opt-outs</button>
+          {VIEWS.map((v) => (
+            <button key={v.id} className={view === v.id ? "on" : ""} aria-current={view === v.id ? "page" : undefined}
+                    onClick={() => setView(v.id)}>{v.label}</button>
+          ))}
         </nav>
         <h4>Saved audiences</h4>
         <ul className="saved">
           {saved.map((s) => (
-            <li key={s.name}>
-              <button className="link" onClick={() => open(s)}>{s.name}</button>
-              <button className="link muted" aria-label={`Delete ${s.name}`} onClick={() => api.savedDelete(s.name).then(loadSaved)}>×</button>
+            <li key={s.name} className={current === s.name ? "on" : ""}>
+              <button className="link" onClick={() => open(s)} title={[s.expr, s.employer_expr].filter(Boolean).join(" | ") || "Everyone"}>{s.name}</button>
+              {confirmDel === s.name ? (
+                <button className="link danger" onClick={() => { setConfirmDel(null); api.savedDelete(s.name).then(loadSaved); }}>Delete?</button>
+              ) : (
+                <button className="link muted" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDel(s.name)}
+>×</button>
+              )}
             </li>
           ))}
           {saved.length === 0 && <li className="muted">None yet</li>}
         </ul>
-        <button onClick={save}>Save this audience</button>
+        <button onClick={() => setSaving(true)} title={`${modKey}S`}>Save this audience</button>
+        <button className="link" onClick={() => { setBuilder(emptyBuilder(builder.mode)); setCurrent(undefined); setView("build"); }}>New audience</button>
         <div className="info muted">
           <div>{full(info.people)} people · {full(info.businesses)} businesses</div>
           <div>Built {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</div>
+          <div className="small">{modKey}K search · {modKey}E export · {modKey}L lock</div>
         </div>
-        <button onClick={() => api.lock()}>Lock</button>
+        <button onClick={() => api.lock()} title={`${modKey}L`}>Lock</button>
       </aside>
       <main>
-        {view === "build" ? (
+        {view === "build" && (
           <>
-            <Builder state={builder} setState={setBuilder} count={count} />
-            {count.data && !count.error && <Results audience={audience} onExport={() => setExporting(true)} />}
+            <Builder state={builder} setState={(b) => setBuilder(b)} count={count} />
+            {countOk && <Results audience={audience} onExport={() => setExporting(true)} exportHint={`${modKey}E`} />}
           </>
-        ) : (
-          <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />
         )}
+        {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}
+        {view === "log" && <ExportLog />}
+        {view === "info" && <DataInfo info={info} />}
       </main>
-      {exporting && count.data && <ExportDialog audience={audience} count={count.data.count} onClose={() => setExporting(false)} />}
+      {exporting && count.data && (
+        <ExportDialog audience={audience} count={count.data.count} defaultLabel={current} onClose={() => setExporting(false)} />
+      )}
+      {saving && (
+        <SaveDialog existing={saved.map((s) => s.name)} onClose={() => setSaving(false)}
+                    onSave={async (name) => { await api.savedPut(name, audience); setCurrent(name); await loadSaved(); }} />
+      )}
     </div>
   );
 }

@@ -240,18 +240,27 @@ pub fn today() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn export<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label: &str, path: Option<&str>,
-                                   max_identifiers: Option<usize>, progress: F) -> ApiResult<ExportResult> {
+                                   columns: Option<&[String]>, max_identifiers: Option<usize>, progress: F) -> ApiResult<ExportResult> {
     let t0 = Instant::now();
     Ok(st.session().with_store(|s| {
         let target: PathBuf = match path {
-            Some(p) => PathBuf::from(p),
+            Some(p) => {
+                let p = PathBuf::from(p);
+                // A folder picked in the dialog gets the default file name inside it.
+                if p.is_dir() { p.join(format!("{}-{}.csv", safe_label(label), today())) } else { p }
+            }
             None => s.root().join("exports").join(format!("{}-{}.csv", safe_label(label), today())),
         };
         if let Some(dir) = target.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let rows = s.export_with_progress(audience, &target, max_identifiers.unwrap_or(3).clamp(1, 10), progress)?;
+        if target.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("csv")) != Some(true) {
+            return Err(StoreError::Invalid("The export file name must end in .csv".into()));
+        }
+        let rows = s.export_columns(audience, &target, columns, max_identifiers.unwrap_or(3).clamp(1, 10),
+                                    audience_core::store::EXPORT_BATCH, progress)?;
         Ok(ExportResult { rows, path: target.display().to_string(), seconds: t0.elapsed().as_secs_f64() })
     })?)
 }
@@ -296,6 +305,42 @@ pub fn optout_list(st: &AppState) -> ApiResult<OptOutList> {
     })?)
 }
 
+pub fn optout_add_person(st: &AppState, first_name: &str, last_name: &str, zip5: &str) -> ApiResult<Matched> {
+    Ok(st.session().with_store(|s| Ok(Matched { matched: s.optout_person_by_name(first_name, last_name, zip5)? }))?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Imported {
+    pub matched: usize,
+    pub rows: usize,
+}
+
+pub fn optout_import(st: &AppState, entity: &str, csv_path: &str) -> ApiResult<Imported> {
+    let e = Entity::parse(entity)?;
+    Ok(st.session().with_store(|s| {
+        let (matched, rows) = s.optout_import_csv(Path::new(csv_path), e)?;
+        Ok(Imported { matched, rows })
+    })?)
+}
+
+/// Export log entries, newest first (`logs/exports.log`).
+pub fn export_log(st: &AppState, limit: Option<usize>) -> ApiResult<Vec<Value>> {
+    Ok(st.session().with_store(|s| s.export_log(limit.unwrap_or(100).min(10_000)))?)
+}
+
+/// Check a path before showing it in Finder/Explorer: only an existing CSV file, and only
+/// while unlocked. The reveal itself is done by the opener plugin from Rust (lib.rs); the
+/// UI gets no opener permission, so it can never open URLs or run programs.
+pub fn check_reveal(st: &AppState, path: &str) -> ApiResult<PathBuf> {
+    st.session().with_store(|_| Ok(()))?;
+    let p = PathBuf::from(path);
+    let is_csv = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("csv")) == Some(true);
+    if !is_csv || !p.is_file() {
+        return Err(ApiError { code: "INVALID", message: "Only an exported CSV file can be shown".into() });
+    }
+    Ok(p)
+}
+
 pub fn saved_list(st: &AppState) -> ApiResult<Vec<SavedAudience>> {
     Ok(st.session().with_store(|s| Ok(s.saved_list()))?)
 }
@@ -321,5 +366,3 @@ pub fn reason_str(r: LockReason) -> &'static str {
     }
 }
 
-#[allow(dead_code)]
-fn _assert_path(_: &Path) {}

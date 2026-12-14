@@ -409,15 +409,38 @@ impl Store {
     /// BETWEEN filters let DuckDB skip every row group outside the batch instead of
     /// rescanning whole tables per batch. Results are unchanged.
     #[allow(clippy::too_many_arguments)]
-    fn rows_sql_range(&self, aud: &Audience, k: usize, sort: Option<&str>, desc: bool, limit: Option<usize>, offset: usize, range: Option<(u32, u32)>) -> Result<String> {
+    fn rows_sql_range(&self, aud: &Audience, columns: Option<&[String]>, k: usize, sort: Option<&str>, desc: bool, limit: Option<usize>, offset: usize, range: Option<(u32, u32)>) -> Result<String> {
         let person = aud.entity == Entity::Person;
-        let (base, key, contacts, cols) = if person {
+        let (base, key, contacts, allowed) = if person {
             ("aud.people", "person_key", "aud.contacts", PERSON_COLUMNS)
         } else {
             ("aud.businesses", "business_key", "aud.business_contacts", BUSINESS_COLUMNS)
         };
+        // Chosen columns (Python `_rows_sql`): repeats dropped, order kept; base columns in
+        // the order chosen, then emails, phones and employer.
+        let chosen: Option<Vec<&str>> = match columns {
+            None => None,
+            Some(c) => {
+                let mut v: Vec<&str> = Vec::new();
+                for x in c {
+                    if !v.contains(&x.as_str()) {
+                        v.push(x.as_str());
+                    }
+                }
+                if v.is_empty() {
+                    return Err(StoreError::Invalid("Choose at least one column".into()));
+                }
+                let extra: &[&str] = if person { &["emails", "phones", "employer"] } else { &["emails", "phones"] };
+                let bad: Vec<&str> = v.iter().copied().filter(|c| !allowed.contains(c) && !extra.contains(c)).collect();
+                if !bad.is_empty() {
+                    return Err(StoreError::Invalid(format!("Unknown columns: {bad:?}")));
+                }
+                Some(v)
+            }
+        };
+        let wants = |c: &str| chosen.as_ref().is_none_or(|v| v.contains(&c));
         if let Some(s) = sort {
-            if !cols.contains(&s) {
+            if !allowed.contains(&s) {
                 return Err(StoreError::Invalid(format!("Cannot sort by {s}")));
             }
         }
@@ -431,18 +454,32 @@ impl Store {
             Some((lo, hi)) => format!("WHERE b.{key} BETWEEN {lo} AND {hi}"),
             None => String::new(),
         };
-        let mut select: Vec<String> = cols.iter().map(|c| format!("b.{c}")).collect();
-        select.extend((1..=k).map(|i| format!("em.v[{i}] AS email_{i}")));
-        select.extend((1..=k).map(|i| format!("ph.v[{i}] AS phone_{i}")));
-        let mut joins = format!(
-            "LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'email'{cw} GROUP BY 1) em USING ({key}) \
-             LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'phone'{cw} GROUP BY 1) ph USING ({key}) "
-        );
-        if person && aud.employer_expr.is_some() {
+        let base_cols: Vec<&str> = match &chosen {
+            None => allowed.to_vec(),
+            Some(v) => v.iter().copied().filter(|c| allowed.contains(c)).collect(),
+        };
+        let mut select: Vec<String> = base_cols.iter().map(|c| format!("b.{c}")).collect();
+        let mut joins = String::new();
+        if wants("emails") {
+            select.extend((1..=k).map(|i| format!("em.v[{i}] AS email_{i}")));
+            joins.push_str(&format!(
+                "LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'email'{cw} GROUP BY 1) em USING ({key}) "
+            ));
+        }
+        if wants("phones") {
+            select.extend((1..=k).map(|i| format!("ph.v[{i}] AS phone_{i}")));
+            joins.push_str(&format!(
+                "LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'phone'{cw} GROUP BY 1) ph USING ({key}) "
+            ));
+        }
+        let employer_chosen = chosen.as_ref().is_some_and(|v| v.contains(&"employer"));
+        if person && (aud.employer_expr.is_some() || employer_chosen) {
+            // With an employer filter, name an employer that matched it; otherwise any employer.
+            let m = if aud.employer_expr.is_some() { "JOIN sel_emp USING (business_key) " } else { "" };
             select.push("emp.employer".into());
             joins.push_str(&format!(
                 "LEFT JOIN (SELECT e.person_key, min(bz.name) AS employer FROM aud.employment e JOIN sel USING (person_key) \
-                 JOIN sel_emp USING (business_key) JOIN aud.businesses bz USING (business_key) WHERE TRUE{ew} GROUP BY 1) emp USING (person_key) "
+                 {m}JOIN aud.businesses bz USING (business_key) WHERE TRUE{ew} GROUP BY 1) emp USING (person_key) "
             ));
         }
         let order = match sort {
@@ -477,7 +514,7 @@ impl Store {
         self.prepare_rows(aud, &keys)?;
         drop(t_prep);
         let range = if sort.is_none() { keys.min().zip(keys.max()) } else { None };
-        let sql = self.rows_sql_range(aud, 3, sort, desc, Some(limit), off, range)?;
+        let sql = self.rows_sql_range(aud, None, 3, sort, desc, Some(limit), off, range)?;
         let _t = Prof::new("preview query".to_string());
         let mut st = self.con.prepare(&sql)?;
         let mut rows = st.query([])?;
@@ -523,8 +560,17 @@ impl Store {
     }
 
     /// As `export_with_progress`, with an explicit batch size (tests use small batches).
-    pub fn export_batched<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, max_identifiers: usize, batch: usize, mut progress: F) -> Result<u64> {
+    pub fn export_batched<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, max_identifiers: usize, batch: usize, progress: F) -> Result<u64> {
+        self.export_columns(aud, path, None, max_identifiers, batch, progress)
+    }
+
+    /// Export with chosen columns (`None` = every column; see Python `export(columns=...)`):
+    /// base columns by name plus "emails", "phones" and, for people, "employer".
+    pub fn export_columns<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, columns: Option<&[String]>, max_identifiers: usize, batch: usize, mut progress: F) -> Result<u64> {
         use std::io::Write;
+        let t0 = std::time::Instant::now();
+        // Check the columns before touching the output file.
+        self.rows_sql_range(aud, columns, max_identifiers, None, false, None, 0, None)?;
         let keys = self.resolve(aud)?;
         let total = keys.len();
         if let Some(emp) = aud.employer_expr.clone() {
@@ -543,7 +589,7 @@ impl Store {
             let bm: RoaringBitmap = chunk.iter().copied().collect();
             self.load_keys("sel", aud.entity.key(), &bm)?;
             let range = chunk.first().zip(chunk.last()).map(|(a, b)| (*a, *b));
-            let sql = self.rows_sql_range(aud, max_identifiers, None, false, None, 0, range)?;
+            let sql = self.rows_sql_range(aud, columns, max_identifiers, None, false, None, 0, range)?;
             let header = if i == 0 { "true" } else { "false" };
             self.con.execute_batch(&format!(
                 "COPY ({sql}) TO {} (HEADER {header}, DELIMITER ',')",
@@ -558,7 +604,8 @@ impl Store {
         let rec = serde_json::json!({
             "time": chrono_like_now(), "audience": aud.describe()?, "entity": aud.entity.as_str(),
             "expr": aud.expr, "employer_expr": aud.employer_expr, "rows": total,
-            "file": path.file_name().map(|f| f.to_string_lossy().to_string()),
+            "file": path.file_name().map(|f| f.to_string_lossy().to_string()), "columns": columns,
+            "seconds": (t0.elapsed().as_secs_f64() * 100.0).round() / 100.0,
         });
         let logs = self.root.join("logs");
         fs::create_dir_all(&logs)?;
@@ -645,6 +692,80 @@ impl Store {
         self.save_list("optouts.enc", &self.optouts)?;
         Ok(keys.len())
     }
+
+    /// Opt out every person with this first name, last name and ZIP (case-insensitive).
+    /// A request with no match today is kept on file. Port of `optout_person_by_name`.
+    pub fn optout_person_by_name(&mut self, first_name: &str, last_name: &str, zip5: &str) -> Result<usize> {
+        let (first, last) = (first_name.trim(), last_name.trim());
+        let z = zip5.trim();
+        let zip = format!("{z:0>5}");
+        if first.is_empty() || last.is_empty() || zip.len() != 5 || !zip.chars().all(|c| c.is_ascii_digit()) {
+            return Err(StoreError::Invalid("A name opt-out needs a first name, a last name and a 5-digit ZIP".into()));
+        }
+        let mut st = self.con.prepare(
+            "SELECT person_key FROM aud.people WHERE lower(first_name) = lower(?) AND lower(last_name) = lower(?) AND zip5 = ? ORDER BY person_key",
+        )?;
+        let keys: Vec<u32> = st.query_map(params![first, last, zip], |r| r.get(0))?.filter_map(|r| r.ok()).collect();
+        let now = chrono_like_now();
+        let value = format!("{first} {last} {zip}");
+        for k in &keys {
+            if !self.optouts.iter().any(|o| o.entity == "person" && o.key == *k as i64) {
+                self.optouts.push(OptOutEntry { entity: "person".into(), key: *k as i64, kind: "name".into(), value: value.clone(), added_at: now.clone() });
+            }
+        }
+        if keys.is_empty() {
+            self.optouts.push(OptOutEntry { entity: "person".into(), key: -1, kind: "name".into(), value, added_at: now });
+        }
+        self.save_list("optouts.enc", &self.optouts)?;
+        Ok(keys.len())
+    }
+
+    /// Import a CSV with a header row and columns `kind,value` (kind = email or phone).
+    /// Returns (records matched, rows read). Every row is checked before any is applied.
+    pub fn optout_import_csv(&mut self, path: &Path, e: Entity) -> Result<(usize, usize)> {
+        if !path.is_file() {
+            return Err(StoreError::Invalid(format!("No file at {}", path.display())));
+        }
+        let mut st = self.con.prepare(&format!(
+            "SELECT * FROM read_csv({}, header=true, all_varchar=true)",
+            sql_str(&path.display().to_string())
+        ))?;
+        let mut rows_q = st.query([])?;
+        let names: Vec<String> = rows_q.as_ref().map(|s| s.column_names()).unwrap_or_default()
+            .into_iter().map(|n| n.trim().to_lowercase()).collect();
+        let (Some(ki), Some(vi)) = (names.iter().position(|n| n == "kind"), names.iter().position(|n| n == "value")) else {
+            return Err(StoreError::Invalid("The CSV needs a header row with the columns kind,value".into()));
+        };
+        let mut rows: Vec<(String, String)> = Vec::new();
+        while let Some(r) = rows_q.next()? {
+            let k: Option<String> = r.get(ki)?;
+            let v: Option<String> = r.get(vi)?;
+            rows.push((k.unwrap_or_default().trim().to_lowercase(), v.unwrap_or_default()));
+        }
+        drop(rows_q);
+        drop(st);
+        let bad: Vec<usize> = rows.iter().enumerate()
+            .filter(|(_, (k, v))| !(k == "email" || k == "phone") || v.trim().is_empty())
+            .map(|(i, _)| i + 2).take(10).collect();
+        if !bad.is_empty() {
+            return Err(StoreError::Invalid(format!("Rows with a kind other than email or phone, or no value: line(s) {bad:?}")));
+        }
+        let mut matched = 0;
+        for (k, v) in &rows {
+            matched += self.optout(k, v, e)?;
+        }
+        Ok((matched, rows.len()))
+    }
+
+    /// Entries of logs/exports.log, newest first.
+    pub fn export_log(&self, limit: usize) -> Result<Vec<Value>> {
+        let path = self.root.join("logs").join("exports.log");
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let text = fs::read_to_string(path)?;
+        Ok(text.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).take(limit).collect())
+    }
 }
 
 /// `jane.doe@example.com` -> `ja****e@e****.com` (same as Python `mask_email`).
@@ -666,10 +787,26 @@ pub fn mask_phone(v: &str) -> String {
     format!("(***) ***-{last4}")
 }
 
-/// Local timestamp without pulling in a date crate (seconds since epoch is enough for logs).
+/// UTC timestamp like `2026-12-14T03:15:02Z`, without pulling in a date crate.
 fn chrono_like_now() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    format!("unix:{secs}")
+    iso_utc(secs)
+}
+
+/// Seconds since 1970 -> `YYYY-MM-DDTHH:MM:SSZ` (Howard Hinnant's civil-from-days).
+pub fn iso_utc(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
 /// Prints elapsed time on drop when AUD_PROFILE is set (development aid).

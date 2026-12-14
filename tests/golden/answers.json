@@ -1352,6 +1352,85 @@
       "audience_index": 12,
       "rows": 52,
       "sha256": "bb44e19d8cc8532903042448aa46b534b9f5be461c9b9f4234e8057024e966ac"
+    },
+    {
+      "audience_index": 2,
+      "columns": [
+        "last_name",
+        "first_name",
+        "zip5",
+        "emails"
+      ],
+      "max_identifiers": 2,
+      "rows": 114,
+      "header": "last_name,first_name,zip5,email_1,email_2",
+      "sha256": "c97eda627e9b57f95b9b63564f0e3e5cafa00a1ce1c192b79c8c6805b7493ef5"
+    },
+    {
+      "audience_index": 9,
+      "columns": [
+        "first_name",
+        "last_name",
+        "employer",
+        "phones"
+      ],
+      "max_identifiers": 1,
+      "rows": 26,
+      "header": "first_name,last_name,phone_1,employer",
+      "sha256": "9dbb4e39dfe73618a989962997d6dc26b8b2e9740c044b8090f3950e09947f54"
+    },
+    {
+      "audience_index": 1,
+      "columns": [
+        "first_name",
+        "state",
+        "employer"
+      ],
+      "max_identifiers": 3,
+      "rows": 195,
+      "header": "first_name,state,employer",
+      "sha256": "c6f1f1d8416518d3356a11bfbba5130e2c5ba643be092430bc4a8ab52d5206da"
+    },
+    {
+      "audience_index": 12,
+      "columns": [
+        "name",
+        "website",
+        "emails",
+        "phones"
+      ],
+      "max_identifiers": 4,
+      "rows": 52,
+      "header": "name,website,email_1,email_2,email_3,email_4,phone_1,phone_2,phone_3,phone_4",
+      "sha256": "6c32202c7e33fa1a18a2453066850755c0d2ffb3edcc17668b9020059630d3e9"
+    }
+  ],
+  "optouts": [
+    {
+      "kind": "name",
+      "first_name": "PATRICIA",
+      "last_name": "silva",
+      "zip5": "94822",
+      "matched": 1,
+      "count_after": 5571,
+      "active_optouts": 1
+    },
+    {
+      "kind": "name",
+      "first_name": "Nobody",
+      "last_name": "Atall",
+      "zip5": "00000",
+      "matched": 0,
+      "count_after": 5571,
+      "active_optouts": 1
+    },
+    {
+      "kind": "csv",
+      "csv": "Kind,Value\nemail,BARBARA.BROWN5509_1@EXAMPLE.NET\nemail,PATRICIA.MILLER4224_1@EXAMPLE.NET\nemail,THOMAS.MARTIN4714_1@EXAMPLE.ORG\nphone,(740) 555-0246\nphone,(592) 555-6740\nphone,(634) 555-0197\nemail,nobody@example.invalid\n",
+      "matched": 6,
+      "rows": 7,
+      "count_after": 5567,
+      "active_optouts": 5
     }
   ]
 }

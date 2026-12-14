@@ -1,0 +1,400 @@
+{
+ "about": "Phase 3c evaluation set: plain-words queries and the traits a person would expect. A query is a hit when any expected trait is in the top 5 results (geo traits excluded). Codes refer to the synthetic catalog built by synth/generate.py.",
+ "k": 5,
+ "queries": [
+  {
+   "entity": "person",
+   "query": "homeowners",
+   "expect": [
+    "household.is_home_owner=true"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "people who rent their home",
+   "expect": [
+    "household.is_home_owner=false"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "parents",
+   "expect": [
+    "household.has_children_in_household=true"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "families with kids",
+   "expect": [
+    "household.has_children_in_household=true"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "empty nesters with no kids at home",
+   "expect": [
+    "household.has_children_in_household=false"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "going solar",
+   "expect": [
+    "intent.Home>Solar Energy"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "green energy for the house",
+   "expect": [
+    "intent.Home>Solar Energy"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "thinking about buying a tesla",
+   "expect": [
+    "intent.Auto>Electric Vehicles"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "EV shoppers",
+   "expect": [
+    "intent.Auto>Electric Vehicles"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "new home buyers needing a loan",
+   "expect": [
+    "intent.Finance>Mortgages"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "home improvement projects",
+   "expect": [
+    "intent.Home>Remodeling"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "car insurance shoppers",
+   "expect": [
+    "intent.Insurance>Auto Insurance"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "vacation at sea",
+   "expect": [
+    "intent.Travel>Cruises"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "anglers",
+   "expect": [
+    "affinity.Outdoors>Fishing"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "deer hunters",
+   "expect": [
+    "affinity.Outdoors>Hunting"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "golfers",
+   "expect": [
+    "affinity.Sports>Golf"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "cat people",
+   "expect": [
+    "affinity.Pets>Cat Owners"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "dog lovers",
+   "expect": [
+    "affinity.Pets>Dog Owners"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "npr listeners",
+   "expect": [
+    "affinity.News>Public Radio"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "conservative radio fans",
+   "expect": [
+    "affinity.News>Conservative Talk Radio"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "church goers",
+   "expect": [
+    "religion.Christian",
+    "religion.Catholic",
+    "affinity.Religious Media"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "catholics",
+   "expect": [
+    "religion.Catholic"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "jewish households",
+   "expect": [
+    "religion.Jewish"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "latinos",
+   "expect": [
+    "ethnicity.Hispanic"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "people managing diabetes",
+   "expect": [
+    "health.Diabetes Interest"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "stock market investors",
+   "expect": [
+    "financial.Investing>Active Investors"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "fitness fanatics",
+   "expect": [
+    "lifestyle.Fitness>Gym Members"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "eco-conscious grocery shoppers",
+   "expect": [
+    "lifestyle.Food>Organic Shoppers"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "wealthy shoppers who buy designer brands",
+   "expect": [
+    "purchase.Retail>Luxury Goods"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "people with a swimming pool",
+   "expect": [
+    "purchase.Home>Pool Supplies"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "tech enthusiasts",
+   "expect": [
+    "iab.IAB>Technology & Computing"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "political donors",
+   "expect": [
+    "political.donated_political_cause_recently=true"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "college graduates",
+   "expect": [
+    "education.education=Bachelor's Degree"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "people with a masters or phd",
+   "expect": [
+    "education.education=Graduate Degree"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "executives",
+   "expect": [
+    "employment.job_level=C-Team",
+    "employment.job_level=VP"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "directors",
+   "expect": [
+    "employment.job_level=Director"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "decision makers",
+   "expect": [
+    "employment.job_level=C-Team",
+    "employment.job_level=VP",
+    "employment.job_level=Director"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "marketers",
+   "expect": [
+    "employment.job_function=Marketing"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "nurses and doctors",
+   "expect": [
+    "employment.job_function=Healthcare"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "teachers",
+   "expect": [
+    "employment.job_function=Education"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "software engineers",
+   "expect": [
+    "employment.job_function=Engineering"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "salespeople",
+   "expect": [
+    "employment.job_function=Sales"
+   ]
+  },
+  {
+   "entity": "person",
+   "query": "people shopping for a crm",
+   "expect": [
+    "intent.Business>CRM Software"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "companies on amazon web services",
+   "expect": [
+    "techstack.AWS"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "microsoft office shops",
+   "expect": [
+    "techstack.Microsoft 365"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "small businesses using quickbooks",
+   "expect": [
+    "techstack.QuickBooks"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "online stores",
+   "expect": [
+    "digital.Has E-commerce Site",
+    "techstack.Shopify"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "law firms",
+   "expect": [
+    "industry.Legal Services"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "trucking companies",
+   "expect": [
+    "industry.Logistics",
+    "intent.Researching Fleet Management"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "factories",
+   "expect": [
+    "industry.Manufacturing"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "hospitals and clinics",
+   "expect": [
+    "industry.Healthcare"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "startups that just raised money",
+   "expect": [
+    "funding.Seed",
+    "funding.Series A",
+    "funding.Series B+"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "companies advertising on google",
+   "expect": [
+    "digital.Runs Paid Search Ads"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "hiring truck drivers",
+   "expect": [
+    "hiring.Hiring Drivers"
+   ]
+  },
+  {
+   "entity": "business",
+   "query": "looking for payroll software",
+   "expect": [
+    "intent.Researching Payroll Software"
+   ]
+  }
+ ]
+}

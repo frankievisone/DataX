@@ -8,7 +8,9 @@
     python -m audience_engine.cli count  --expr 'employment.job_level=Director' --employer 'techstack.Salesforce'
     python -m audience_engine.cli count  --entity business --expr 'techstack.Salesforce AND geo.state=OH'
     python -m audience_engine.cli export --expr '...' --label "Ohio homeowners"
-    python -m audience_engine.cli optout --email someone@example.com
+    python -m audience_engine.cli export --expr '...' --columns first_name,last_name,emails --max-identifiers 2
+    python -m audience_engine.cli optout --email someone@example.com   (or --phone, --csv, --name First Last ZIP)
+    python -m audience_engine.cli log    [--limit 20]
 
 The passphrase comes from AUD_PASSPHRASE or a prompt.
 """
@@ -57,10 +59,13 @@ def main(argv=None):
         if name == "export":
             p.add_argument("--label", default="audience"); p.add_argument("--path")
             p.add_argument("--max-identifiers", type=int, default=3)
+            p.add_argument("--columns", help="comma-separated: base columns, emails, phones, employer")
     o = sub.add_parser("optout")
     o.add_argument("--entity", default="person", choices=["person", "business"])
     g = o.add_mutually_exclusive_group(required=True)
     g.add_argument("--email"); g.add_argument("--phone"); g.add_argument("--csv")
+    g.add_argument("--name", nargs=3, metavar=("FIRST", "LAST", "ZIP"), help="person by name and ZIP")
+    lg = sub.add_parser("log"); lg.add_argument("--limit", type=int, default=20)
     a = ap.parse_args(argv)
     if not a.drive:
         ap.error("set --drive or AUD_DRIVE to the AUDIENCE folder")
@@ -78,7 +83,7 @@ def main(argv=None):
             for m in store.index[a.entity].search(a.query, limit=a.limit):
                 note = f"  [{m.trait.availability_note}]" if m.trait.availability_note else ""
                 print(f"{m.trait.size:>12,}  {m.trait.label}  ->  {m.trait.code}{note}")
-        else:
+        elif a.cmd in ("count", "preview", "export"):
             aud = Audience(a.entity, a.expr, a.employer)
             t0 = time.time()
             if a.cmd == "count":
@@ -89,17 +94,23 @@ def main(argv=None):
                                      reveal=a.reveal)
                 table(rows); print(f"({time.time() - t0:.2f}s)", file=sys.stderr)
             elif a.cmd == "export":
-                r = store.export(aud, label=a.label, path=a.path, max_identifiers=a.max_identifiers)
+                cols = [c.strip() for c in a.columns.split(",")] if a.columns else None
+                r = store.export(aud, label=a.label, path=a.path, max_identifiers=a.max_identifiers, columns=cols)
                 print(f"Exported {r['rows']:,} rows to {r['path']} in {r['seconds']}s")
                 print("Exports are not encrypted. Delete the file once you have used it.")
-            elif a.cmd == "optout":
-                pass
         if a.cmd == "optout":
             if a.csv:
-                n = store.optout_import_csv(a.csv, a.entity)
+                r = store.optout_import_csv(a.csv, a.entity)
+                print(f"Read {r['rows']:,} row(s) from the CSV.")
+                n = r["matched"]
+            elif a.name:
+                n = store.optout_person_by_name(*a.name)
             else:
                 n = store.optout("email" if a.email else "phone", a.email or a.phone, a.entity)
             print(f"Opted out {n} matching record(s).")
+        if a.cmd == "log":
+            for e in store.export_log(a.limit):
+                print(f"{e['time']}  {e['rows']:>9,} rows  {e['file']}  {e['audience']}")
     finally:
         store.close()
     return 0

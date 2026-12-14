@@ -49,3 +49,113 @@ test("opt-outs reduce the count everywhere", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Build an audience" }));
   await waitFor(() => expect(bigNumber()).toBeLessThanOrEqual(before), slow);
 });
+
+test("location picker adds places to a location group", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBe(4000), slow);
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a location" }));
+  const picker = await screen.findByRole("region", { name: "Location picker" });
+  const ohio = await within(picker).findByRole("button", { name: /^State: OH/ }, slow);
+  fireEvent.click(ohio);
+  await waitFor(() => expect(bigNumber()).toBeLessThan(4000), slow);
+  expect(screen.getByText("In any of these places")).toBeInTheDocument();
+  expect(within(picker).getByRole("button", { name: /^State: OH/ })).toBeDisabled(); // already chosen
+  // Drill into a state: its counties are listed.
+  fireEvent.click(within(picker).getByRole("button", { name: "Places in State: TX" }));
+  expect(await within(picker).findAllByRole("button", { name: /County: TX:County/ }, slow)).not.toHaveLength(0);
+}, 15000);
+
+test("save, reopen as groups with labels, and the advanced editor round-trips", async () => {
+  await unlock();
+  const box = screen.getByPlaceholderText(/Describe who you're looking for/);
+  fireEvent.change(box, { target: { value: "homeowner" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: /Homeowner/ }, slow));
+  await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
+
+  fireEvent.click(screen.getByRole("button", { name: "Save this audience" }));
+  const dialog = await screen.findByRole("dialog", { name: "Save audience" });
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Owners" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  const saved = await screen.findByRole("button", { name: "Owners" }, slow);
+
+  fireEvent.click(screen.getByRole("button", { name: "New audience" }));
+  await waitFor(() => expect(bigNumber()).toBe(4000), slow);
+  fireEvent.click(saved);
+  expect(await screen.findByText("Homeowner", { selector: ".chip" }, slow)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByLabelText(/Advanced/));
+  const raw = screen.getByLabelText("Expression") as HTMLTextAreaElement;
+  expect(raw.value).toBe("household.is_home_owner=true");
+  fireEvent.change(raw, { target: { value: "household.is_home_owner=true AND (" } });
+  expect(await screen.findByText("The expression ends too early")).toBeInTheDocument();
+  fireEvent.change(raw, { target: { value: "household.is_home_owner=true OR (geo.state=OH AND geo.state=TX)" } });
+  fireEvent.click(screen.getByLabelText(/Advanced/));
+  expect(await screen.findByText(/can't be shown as groups/)).toBeInTheDocument();
+  fireEvent.change(raw, { target: { value: "geo.state=OH AND NOT household.is_home_owner=true" } });
+  fireEvent.click(screen.getByLabelText(/Advanced/));
+  expect(await screen.findByText("Homeowner", { selector: ".chip" }, slow)).toBeInTheDocument();
+  expect(screen.getByText("Exclude anyone with any of")).toBeInTheDocument();
+});
+
+test("export with chosen columns, then see it in the export log", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBe(4000), slow);
+  await screen.findByRole("table", {}, slow);
+  fireEvent.click(await screen.findByRole("button", { name: "Export…" }, slow));
+  const dialog = await screen.findByRole("dialog", { name: "Export" });
+  fireEvent.change(within(dialog).getByLabelText("File label"), { target: { value: "Everyone test" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "None" }));
+  expect(within(dialog).getByRole("button", { name: /Export 4,000 rows/ })).toBeDisabled();
+  fireEvent.click(within(dialog).getByLabelText("first name"));
+  fireEvent.click(within(dialog).getByLabelText("emails"));
+  expect(within(dialog).queryByText(/Do Not Call/)).toBeNull(); // phones not chosen
+  fireEvent.click(within(dialog).getByRole("button", { name: /Export 4,000 rows/ }));
+  expect(await within(dialog).findByText(/This CSV is not encrypted/, {}, { timeout: 6000 })).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Export log" }));
+  expect(await screen.findByText("Everyone-test-2026-12-13.csv", {}, slow)).toBeInTheDocument();
+  expect(screen.getByText("4,000")).toBeInTheDocument();
+}, 15000);
+
+test("opt out by name and ZIP, import a CSV, and see data info", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBe(4000), slow);
+  const rows = within(await screen.findByRole("table", {}, slow)).getAllByRole("row");
+  const cells = within(rows[1]).getAllByRole("cell").map((c) => c.textContent!);
+  fireEvent.click(screen.getByRole("button", { name: "Opt-outs" }));
+  fireEvent.change(screen.getByLabelText("Identify by"), { target: { value: "name" } });
+  fireEvent.change(screen.getByLabelText("First name"), { target: { value: cells[0].toUpperCase() } });
+  fireEvent.change(screen.getByLabelText("Last name"), { target: { value: cells[1] } });
+  fireEvent.change(screen.getByLabelText("ZIP"), { target: { value: cells[4] } });
+  fireEvent.click(screen.getByRole("button", { name: "Opt out" }));
+  expect(await screen.findByRole("status", {}, slow)).toHaveTextContent(/Opted out \d+ matching/);
+  expect(screen.getAllByText("(name)").length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole("button", { name: "Import a CSV…" }));
+  expect(await screen.findByText(/Read 2 row\(s\)/, {}, slow)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Data info" }));
+  expect(await screen.findByText("Active opt-outs")).toBeInTheDocument();
+  expect(screen.getByText(/Synthetic test data/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Build an audience" }));
+  await waitFor(() => expect(bigNumber()).toBeLessThan(4000), slow);
+});
+
+test("results scroll loads later pages; reveal shows contacts", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow); // earlier tests opted some out
+  const table = await screen.findByRole("table", {}, slow);
+  await waitFor(() => expect(within(table).getAllByRole("row")[1].textContent).toMatch(/\*\*\*\*/), slow);
+  const wrap = document.querySelector(".table-wrap") as HTMLDivElement;
+  wrap.scrollTop = 32 * 2500;
+  fireEvent.scroll(wrap);
+  await waitFor(() => expect(screen.getByText(/Showing 2,[45]\d\d–/)).toBeInTheDocument(), slow);
+  await waitFor(() => expect(document.querySelector("tr.placeholder")).toBeNull(), slow);
+  fireEvent.click(screen.getByLabelText("Reveal contacts"));
+  expect(await screen.findByText(/Contacts are visible/)).toBeInTheDocument();
+  await waitFor(() => expect(document.querySelector("tbody")!.textContent).toMatch(/@example\.com/), slow);
+}, 15000);
+
+test("keyboard shortcut locks the app", async () => {
+  await unlock();
+  fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+  expect(await screen.findByText("Locked.", {}, slow)).toBeInTheDocument();
+});

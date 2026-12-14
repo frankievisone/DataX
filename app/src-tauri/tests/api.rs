@@ -132,7 +132,10 @@ fn golden_answers_through_the_app_commands() {
     for x in ans["exports"].as_array().unwrap() {
         let a = &ans["audiences"][x["audience_index"].as_u64().unwrap() as usize];
         let mut events = 0;
-        let r = api::export(&st, &audience(a), "Golden test!", None, Some(3), |_, _| events += 1).unwrap();
+        let columns: Option<Vec<String>> = x["columns"].as_array()
+            .map(|c| c.iter().map(|v| v.as_str().unwrap().to_string()).collect());
+        let k = x["max_identifiers"].as_u64().map(|v| v as usize);
+        let r = api::export(&st, &audience(a), "Golden test!", None, columns.as_deref(), k.or(Some(3)), |_, _| events += 1).unwrap();
         assert_eq!(r.rows, x["rows"].as_u64().unwrap());
         assert!(r.path.contains("exports") && r.path.ends_with(&format!("Golden-test-{}.csv", api::today())), "{}", r.path);
         assert!(events >= 1);
@@ -173,5 +176,55 @@ fn saved_and_optouts_round_trip_and_survive_relock() {
     assert_eq!(api::count(&st, &aud).unwrap().count, before - 1);
     assert!(api::saved_delete(&st, "Test audience").unwrap());
     assert!(!api::saved_list(&st).unwrap().iter().any(|s| s.name == "Test audience"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn optout_by_name_csv_import_export_log_and_reveal() {
+    let Some(d) = drive("optout2") else { return };
+    let _ = std::fs::remove_file(d.join("data").join("optouts.enc"));
+    let st = state(&d);
+    let ans = answers();
+    let dir = d.join("work");
+    std::fs::create_dir_all(&dir).unwrap();
+    // Locked: every new command refuses with LOCKED.
+    assert_eq!(api::export_log(&st, None).unwrap_err().code, "LOCKED");
+    assert_eq!(api::optout_add_person(&st, "a", "b", "12345").unwrap_err().code, "LOCKED");
+    assert_eq!(api::check_reveal(&st, "/x.csv").unwrap_err().code, "LOCKED");
+    api::unlock(&st, d.to_str().unwrap(), ans["passphrase"].as_str().unwrap()).unwrap();
+    let everyone = audience(&ans["audiences"][0]);
+
+    for step in ans["optouts"].as_array().unwrap() {
+        let s = |k: &str| step[k].as_str().unwrap();
+        let matched = if s("kind") == "name" {
+            api::optout_add_person(&st, s("first_name"), s("last_name"), s("zip5")).unwrap().matched
+        } else {
+            let p = dir.join("optouts.csv");
+            std::fs::write(&p, s("csv")).unwrap();
+            let r = api::optout_import(&st, "person", p.to_str().unwrap()).unwrap();
+            assert_eq!(r.rows as u64, step["rows"].as_u64().unwrap());
+            r.matched
+        };
+        assert_eq!(matched as u64, step["matched"].as_u64().unwrap());
+        assert_eq!(api::count(&st, &everyone).unwrap().count, step["count_after"].as_u64().unwrap());
+    }
+    let names: Vec<_> = api::optout_list(&st).unwrap().entries.into_iter().filter(|e| e.kind == "name").collect();
+    assert!(names.iter().all(|e| e.value_masked == "(name)"), "names are never shown in the list");
+    assert_eq!(api::optout_add_person(&st, "", "x", "1").unwrap_err().code, "INVALID");
+    assert_eq!(api::optout_import(&st, "person", "/no/such/file.csv").unwrap_err().code, "INVALID");
+
+    // Export into a picked folder gets the default name; a non-CSV name is refused.
+    let r = api::export(&st, &audience(&ans["audiences"][2]), "Picked folder", Some(dir.to_str().unwrap()), None, Some(1), |_, _| {}).unwrap();
+    assert!(r.path.ends_with(&format!("Picked-folder-{}.csv", api::today())), "{}", r.path);
+    let bad = dir.join("x.txt");
+    assert_eq!(api::export(&st, &everyone, "x", Some(bad.to_str().unwrap()), None, None, |_, _| {}).unwrap_err().code, "INVALID");
+    let cols = vec!["nope".to_string()];
+    assert_eq!(api::export(&st, &everyone, "x", None, Some(&cols), None, |_, _| {}).unwrap_err().code, "INVALID");
+
+    let log = api::export_log(&st, Some(1)).unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["rows"], r.rows);
+    assert!(api::check_reveal(&st, &r.path).is_ok());
+    assert_eq!(api::check_reveal(&st, d.join("data").join("keyinfo.json").to_str().unwrap()).unwrap_err().code, "INVALID");
     let _ = std::fs::remove_dir_all(&d);
 }

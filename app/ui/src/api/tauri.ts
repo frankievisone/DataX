@@ -1,6 +1,7 @@
 // Real backend: Tauri commands implemented by the Rust core (docs/app-api.md).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { ApiError, type Api, type ErrorCode, type LockReason } from "./types";
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -33,7 +34,16 @@ export const tauriApi: Api = {
     }
   },
   optoutAdd: (entity, kind, value) => call("optout_add", { entity, kind, value }),
+  optoutAddPerson: (firstName, lastName, zip5) => call("optout_add_person", { firstName, lastName, zip5 }),
+  optoutImport: (entity, csvPath) => call("optout_import", { entity, csvPath }),
   optoutList: () => call("optout_list"),
+  exportLog: (limit = 100) => call("export_log", { limit }),
+  revealExport: (path) => call("reveal_export", { path }),
+  pickCsvFile: async () => {
+    const r = await open({ multiple: false, directory: false, filters: [{ name: "CSV", extensions: ["csv"] }] });
+    return typeof r === "string" ? r : null;
+  },
+  pickExportPath: async (defaultName) => (await save({ defaultPath: defaultName, filters: [{ name: "CSV", extensions: ["csv"] }] })) ?? null,
   savedList: () => call("saved_list"),
   savedPut: (name, audience) => call("saved_put", { name, audience }),
   savedDelete: (name) => call("saved_delete", { name }),

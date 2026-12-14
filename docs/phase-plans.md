@@ -31,16 +31,24 @@ Before every session: "Read CLAUDE.md. We're on phase N. Follow docs/phase-plans
 
 ## Phase 3c: offline plain-words search model
 
+- [x] Evaluation set: `tests/search_eval/queries.json` (55 plain-words queries with the
+      traits a person would expect) and `bench/search_eval.py`. **Keyword baseline: 61.8%
+      top-5 hit rate, 0.2 ms median** (34 of 55; the misses are paraphrases such as
+      "anglers", "law firms", "npr listeners"). `tests/test_search_eval.py` guards it.
 - [ ] Choose a small sentence-embedding model with a permissive licence that runs on CPU via
       ONNX Runtime (candidates to evaluate: all-MiniLM-L6-v2, Apache-2.0; bge-small-en-v1.5,
       MIT). Check the licence file yourself before bundling.
 - [ ] Pipeline step 6: compute and store `traits.embedding` (and business traits)
 - [ ] Engine: blend cosine similarity into `TraitIndex.search` (Python `embed=` hook exists)
 - [ ] Rust: `ort` crate, model file in `data/models/`, loaded lazily after unlock
-- [ ] Evaluation set: 50 plain-words queries with the traits a person would expect; track
-      top-5 hit rate before and after
+- [ ] Rust inference: prefer pure-Rust `tract-onnx` over `ort` (no native ONNX Runtime
+      library to ship or download, so nothing on the host can break it). Tokenizer: BERT
+      WordPiece, implemented identically in Python and Rust and checked by the answer key
 
 **Done when:** top-5 hit rate improves on the evaluation set and search stays under 100 ms.
+
+**Blocked in the cloud session:** the model download needs huggingface.co, which that
+environment's network did not allow. Do this step on your machine, or allow the host.
 
 ---
 
@@ -57,7 +65,7 @@ Results (paging, sorting, reveal), Export dialog with progress, Opt-outs, Saved 
 Done in session three (`app/src-tauri`, compiled and run on Linux):
 
 - [x] Tauri 2 project depending on `../../core` with feature `db`
-- [x] All 14 commands from docs/app-api.md as thin wrappers (`src/lib.rs`) over plain,
+- [x] All commands from docs/app-api.md (14 at first, 18 after session four) as thin wrappers (`src/lib.rs`) over plain,
       testable functions (`src/api.rs`), errors mapped to `{code, message}`
 - [x] `find_drives`: `--drive` argument first, then the app's own location, then mounted
       volumes on all three OSes (`core/src/drives.rs`)
@@ -71,11 +79,22 @@ Still to do:
 
 - [ ] Compile and run on **Windows and macOS** (CI matrix or real machines); fix anything
       platform-specific. See docs/cross-platform.md "Testing matrix".
-- [ ] Bundle the Manrope font locally (`npm i @fontsource-variable/manrope`, import it in
-      `main.tsx`); never a Google Fonts link (the offline check would fail anyway)
-- [ ] Keyboard shortcuts show ⌘ on macOS and Ctrl on Windows/Linux
-- [ ] UI finishing: virtualized results table (TanStack Virtual) for fast scrolling, location
-      picker using `list_places`, opt-out CSV import, export log view, data info panel
+- [x] Bundle the Manrope font locally (`@fontsource-variable/manrope`, imported in `main.tsx`)
+- [x] Keyboard shortcuts show ⌘ on macOS and Ctrl on Windows/Linux: ⌘/Ctrl+K search,
+      +E export, +S save, +L lock
+- [x] UI finishing (session four): virtualized results table (TanStack Virtual, pages of
+      100 fetched as you scroll, far pages dropped so revealed contacts don't linger, scroll
+      capped at 100,000 rows with a note that export has them all), column picker, location
+      picker using `list_places` (states, then counties/ZIPs/DMAs/CBSAs within a state),
+      opt-out by name + ZIP and CSV import, export dialog with column checklist, destination
+      picker and "Show in folder", export log view, data info panel with the data's known
+      limits, save dialog (no `window.prompt`, which some web views lack), saved audiences
+      reopen as editable groups with labels, Advanced editor converts back to groups
+- [x] Core and Tauri gaps closed: `optout_add_person`, `optout_import`, `export_log`,
+      `reveal_export`, export `columns` (Python oracle first, answer key extended, Rust
+      matches byte for byte); export log timestamps in ISO 8601 with `seconds`
+- [x] Offline check also fails on any network, shell, opener or updater permission in the
+      Tauri capabilities, a network origin in the CSP, or a network plugin in Cargo.toml
 - [ ] Your UI/UX refinement pass (design canvas: Light.dc.html is the chosen direction)
 
 **Prompt:**
@@ -106,6 +125,14 @@ frozen on the drive so OS updates can't break it, with its own checklist).
       notarized and **stapled**; opens from exFAT with Wi-Fi off
 - [ ] Linux: AppImage built on Ubuntu 22.04 (bundles WebKitGTK); `start-linux.sh` at the
       drive root; works from a `noexec` mount and without FUSE
+- [x] Release workflow `.github/workflows/package.yml`: AppImage (Ubuntu 22.04), universal
+      macOS .app, portable Windows exe, `audience-core` for each; signs, notarizes and
+      timestamps when the secrets are set; checks the exe needs no Visual C++ runtime
+- [x] `packaging/assemble_drive.py` puts the apps on the drive and adds them to
+      `MANIFEST.sha256` (tested), so `verify_drive.py` checks apps as well as data
+- [x] `audience-core` CLI covers every task without a web view: count, preview, traits,
+      places, export (columns, label, progress), opt-out (email, phone, name, CSV), export log;
+      the passphrase is asked for without echo
 - [ ] Command-line fallback `audience-core` for each OS in `app/<os>/`
 - [ ] `source/` on the drive with vendored dependencies; prove an offline rebuild once
 - [ ] `tmp/` on the drive is used for DuckDB spill; nothing written to the host

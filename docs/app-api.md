@@ -55,13 +55,14 @@ type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TR
 | `list_places` | `{ entity, level: "state"\|"county"\|"zip5"\|"dma"\|"cbsa", parent?: string }` | `TraitHit[]` | Feeds the geography picker; `parent` = state code to list its counties/ZIPs |
 | `count` | `{ audience }` | `{ count: number, ms: number, description: string }` | Debounce 250 ms in the UI; cancel stale calls |
 | `preview` | `{ audience, limit: 100, offset: 0, sort?: column, desc?: bool, reveal?: false }` | `{ columns: string[], rows: object[], total: number, ms: number }` | Rows are masked unless `reveal` |
-| `export` | `{ audience, label, columns?: string[], max_identifiers?: 3, path?: string }` | `{ rows, path, seconds }` | Emits `export_progress` events `{ done, total }`; default path `exports/<label>-<date>.csv` |
+| `export` | `{ audience, label, columns?: string[], max_identifiers?: 3, path?: string }` | `{ rows, path, seconds }` | Emits `export_progress` events `{ done, total }`; default path `exports/<label>-<date>.csv`. `columns`: base column names plus `emails`, `phones` and (people) `employer`, in that output order; omitted = every column. `path` may be a file ending in `.csv` or a folder (the default file name is used inside it) |
 | `optout_add` | `{ entity, kind: "email"\|"phone", value }` | `{ matched: number }` | Takes effect for every later call immediately |
-| `optout_add_person` | `{ first_name, last_name, zip5 }` | `{ matched: number }` | |
-| `optout_import` | `{ entity, csv_path }` | `{ matched: number, rows: number }` | CSV columns `kind,value` |
+| `optout_add_person` | `{ first_name, last_name, zip5 }` | `{ matched: number }` | Case-insensitive; ZIP padded to 5 digits; a request with no match is kept on file (shown as `(name)`) |
+| `optout_import` | `{ entity, csv_path }` | `{ matched: number, rows: number }` | Header row with columns `kind,value` (any case, other columns ignored); every value read as text; every row is checked before any is applied (`INVALID` names the bad lines) |
 | `optout_list` | `{ offset?, limit? }` | `{ entries: { entity, kind, value_masked, added_at, matched }[], total }` | Values masked |
 | `saved_list` / `saved_put` / `saved_delete` | `{ name, audience }` | saved audiences | Stored in `data/saved.enc` (same AES-GCM scheme as opt-outs); definitions only, never people |
-| `export_log` | `{ limit?: 100 }` | log entries | From `logs/exports.log` |
+| `export_log` | `{ limit?: 100 }` | `{ time, audience, entity, expr, employer_expr, rows, file, columns, seconds }[]`, newest first | From `logs/exports.log` (one JSON object per line; `time` is UTC ISO 8601) |
+| `reveal_export` | `{ path }` | `null` | Shows an exported CSV in Finder / Explorer / the file manager. Only an existing `.csv` file, only while unlocked. Implemented in Rust with the opener plugin; the UI holds no opener permission |
 
 ## Events (core -> UI)
 
@@ -85,7 +86,9 @@ long work never blocks the window. Error codes: `WRONG_PASSPHRASE`, `DRIVE_NOT_F
 ## Tauri configuration requirements
 
 - No `http` plugin, no `shell` plugin, no updater. Capabilities allow only the commands
-  above plus the dialog plugin's file-save and folder-pick dialogs.
+  above plus the dialog plugin's file-save and file-open dialogs. The opener plugin is
+  registered for `reveal_export` only and has no permission in the capabilities, so the UI
+  cannot open URLs or programs with it.
 - Content Security Policy: `default-src 'self'; connect-src ipc: http://ipc.localhost`;
   no remote fonts, scripts or images. Bundle every asset.
 - CI check: fail the build if `tauri.conf.json` or capabilities grant any network

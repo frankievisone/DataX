@@ -127,3 +127,37 @@ fn masking_matches_python_cases() {
         assert_eq!(mask_phone(c[0].as_str().unwrap()), c[1].as_str().unwrap());
     }
 }
+
+#[test]
+fn export_columns_log_and_optout_validation() {
+    let Some(d) = drive("columns") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    let aud = person(Some("geo.state=OH"));
+    let out = d.join("exports").join("cols.csv");
+    fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let cols: Vec<String> = ["zip5", "first_name", "first_name", "phones"].iter().map(|s| s.to_string()).collect();
+    let rows = s.export_columns(&aud, &out, Some(&cols), 2, 1000, |_, _| {}).unwrap();
+    let text = fs::read_to_string(&out).unwrap();
+    assert_eq!(text.lines().next().unwrap(), "zip5,first_name,phone_1,phone_2");
+    assert_eq!(text.lines().count() as u64, rows + 1);
+    let log = s.export_log(5).unwrap();
+    assert_eq!(log[0]["file"], "cols.csv");
+    assert_eq!(log[0]["rows"], rows);
+    assert!(log[0]["time"].as_str().unwrap().ends_with('Z'));
+    for bad in [vec![], vec!["person_key".to_string()]] {
+        assert!(matches!(s.export_columns(&aud, &out, Some(&bad), 3, 1000, |_, _| {}), Err(StoreError::Invalid(_))));
+    }
+    let biz = Audience { entity: Entity::Business, expr: None, employer_expr: None };
+    let bad = vec!["name".to_string(), "employer".to_string()];
+    assert!(matches!(s.export_columns(&biz, &out, Some(&bad), 3, 1000, |_, _| {}), Err(StoreError::Invalid(_))));
+    assert!(matches!(s.optout_person_by_name("", "x", "12345"), Err(StoreError::Invalid(_))));
+    assert!(matches!(s.optout_person_by_name("a", "b", "12"), Ok(0))); // padded to 00012, no match, kept on file
+    let csv = d.join("bad.csv");
+    fs::write(&csv, "email\nx@y.com\n").unwrap();
+    assert!(matches!(s.optout_import_csv(&csv, Entity::Person), Err(StoreError::Invalid(_))));
+    fs::write(&csv, "kind,value\nfax,123\n").unwrap();
+    assert!(matches!(s.optout_import_csv(&csv, Entity::Person), Err(StoreError::Invalid(_))));
+    assert!(matches!(s.optout_import_csv(&d.join("missing.csv"), Entity::Person), Err(StoreError::Invalid(_))));
+    assert_eq!(audience_core::store::iso_utc(0), "1970-01-01T00:00:00Z");
+    assert_eq!(audience_core::store::iso_utc(1_797_217_615), "2026-12-14T03:06:55Z");
+}

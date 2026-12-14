@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { compileGroups, describeGroups, quote } from "./builder";
+import { compileGroups, describeGroups, groupsFromExpr, quote } from "./builder";
 import { compact, maskEmail, maskPhone } from "./format";
 
 // Tests run from app/ui; the shared cases live in the repo's tests/golden folder.
@@ -44,5 +44,25 @@ describe("plain-words description", () => {
       { id: "3", traits: [{ code: "r", label: "Renter" }], exclude: true },
     ])).toBe("Homeowner AND (Solar OR EVs) AND NOT Renter");
     expect(describeGroups([{ id: "1", traits: [] }])).toBe("Everyone");
+  });
+});
+
+describe("saved expressions back to groups", () => {
+  for (const c of cases.builder) {
+    it(`round-trips ${String(c.expr).slice(0, 60)}`, () => {
+      const g = groupsFromExpr(c.expr);
+      expect(g).not.toBeNull();
+      expect(compileGroups(g!)).toBe(c.expr);
+    });
+  }
+  it("refuses shapes the group builder can't show", () => {
+    expect(groupsFromExpr("a OR (b AND c)")).toBeNull();
+    expect(groupsFromExpr("a AND (b OR NOT c)")).toBeNull();
+    expect(groupsFromExpr("NOT a AND b")).toBeNull(); // exclusions come last in the builder
+    expect(groupsFromExpr("a AND (")).toBeNull();
+    expect(groupsFromExpr(null)).toEqual([]);
+    expect(groupsFromExpr('a AND NOT ("b c" OR d)')).toEqual([
+      { traits: ["a"], exclude: false }, { traits: ["b c", "d"], exclude: true },
+    ]);
   });
 });

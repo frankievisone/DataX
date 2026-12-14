@@ -64,6 +64,22 @@ export interface OptOutEntry {
   matched: boolean;
 }
 
+export interface ExportLogEntry {
+  time: string;
+  audience: string;
+  entity: Entity;
+  expr: string | null;
+  employer_expr: string | null;
+  rows: number;
+  file: string | null;
+  columns?: string[] | null;
+  seconds?: number;
+}
+
+/** Columns the core can export or show, per entity (core/src/store.rs PERSON_COLUMNS etc.). */
+export const PERSON_COLUMNS = ["first_name", "last_name", "street", "city", "state", "zip5", "county", "dma", "cbsa", "birth_year", "gender"];
+export const BUSINESS_COLUMNS = ["name", "street", "city", "state", "zip5", "county", "dma", "cbsa", "website", "industry", "employee_range"];
+
 export type PlaceLevel = "state" | "county" | "zip5" | "dma" | "cbsa";
 
 export type ErrorCode =
@@ -98,7 +114,16 @@ export interface Api {
   export(audience: Audience, opts: { label: string; columns?: string[]; maxIdentifiers?: number; path?: string },
          onProgress?: (done: number, total: number) => void): Promise<ExportResult>;
   optoutAdd(entity: Entity, kind: "email" | "phone", value: string): Promise<{ matched: number }>;
+  optoutAddPerson(firstName: string, lastName: string, zip5: string): Promise<{ matched: number }>;
+  optoutImport(entity: Entity, csvPath: string): Promise<{ matched: number; rows: number }>;
   optoutList(): Promise<{ entries: OptOutEntry[]; total: number }>;
+  exportLog(limit?: number): Promise<ExportLogEntry[]>;
+  /** Show an exported CSV in Finder / Explorer / the file manager. */
+  revealExport(path: string): Promise<void>;
+  /** Native "open" dialog for a CSV file; null when cancelled. */
+  pickCsvFile(): Promise<string | null>;
+  /** Native "save" dialog for an export file; null when cancelled. */
+  pickExportPath(defaultName: string): Promise<string | null>;
   savedList(): Promise<SavedAudience[]>;
   savedPut(name: string, audience: Audience): Promise<void>;
   savedDelete(name: string): Promise<boolean>;

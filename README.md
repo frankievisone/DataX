@@ -9,9 +9,9 @@ trait and exports CSV lists, running from one encrypted Samsung T7 drive.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q tests                  # engine + pipeline (41 tests)
-cd core && cargo test                      # Rust core without DuckDB (10 tests)
-cd app/ui && npm install && npm test       # UI (24 tests); npm run dev = browser preview
+python -m pytest -q tests                  # engine + pipeline (45 tests)
+cd core && cargo test                      # Rust core without DuckDB (12 tests)
+cd app/ui && npm install && npm test       # UI (40 tests); npm run dev = browser preview
 ```
 
 See CLAUDE.md for the full Rust test run against the answer key.

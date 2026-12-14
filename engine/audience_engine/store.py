@@ -135,6 +135,11 @@ class OptOuts(EncryptedList):
         return BitMap(e["key"] for e in self.entries if e["entity"] == entity and e["key"] >= 0)
 
 
+def _now() -> str:
+    """UTC timestamp like 2026-12-14T03:06:55Z (same format as the Rust core)."""
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def normalize(kind: str, value: str) -> str:
     if kind == "email":
         return value.strip().lower()
@@ -267,8 +272,13 @@ class AudienceStore:
         base, key = ("aud.people", "person_key") if person else ("aud.businesses", "business_key")
         contacts = "aud.contacts" if person else "aud.business_contacts"
         allowed = PERSON_COLUMNS if person else BUSINESS_COLUMNS
+        if columns is not None:
+            columns = list(dict.fromkeys(columns))  # drop repeats, keep the order chosen
+            if not columns:
+                raise ValueError("Choose at least one column")
         cols = columns or allowed
-        bad = [c for c in cols if c not in allowed and c not in ("emails", "phones", "employer")]
+        extra = ("emails", "phones", "employer") if person else ("emails", "phones")
+        bad = [c for c in cols if c not in allowed and c not in extra]
         if bad:
             raise ValueError(f"Unknown columns: {bad}")
         if sort and sort not in allowed:
@@ -343,9 +353,9 @@ class AudienceStore:
             self.con.execute(f"COPY ({sql}) TO '{safe_path}' (HEADER, DELIMITER ',')")
         finally:
             self._cleanup()
-        rec = {"time": dt.datetime.now().isoformat(timespec="seconds"), "audience": aud.describe(),
+        rec = {"time": _now(), "audience": aud.describe(),
                "entity": aud.entity, "expr": aud.expr, "employer_expr": aud.employer_expr,
-               "rows": len(keys), "file": os.path.basename(path),
+               "rows": len(keys), "file": os.path.basename(path), "columns": columns,
                "seconds": round(time.time() - t0, 2)}
         os.makedirs(os.path.join(self.root, "logs"), exist_ok=True)
         with open(os.path.join(self.root, "logs", "exports.log"), "a") as f:
@@ -360,7 +370,7 @@ class AudienceStore:
         v = normalize(kind, value)
         table, key = ("aud.contacts", "person_key") if entity == "person" else ("aud.business_contacts", "business_key")
         keys = [r[0] for r in self.con.execute(f"SELECT DISTINCT {key} FROM {table} WHERE kind = ? AND value = ?", [kind, v]).fetchall()]
-        now = dt.datetime.now().isoformat(timespec="seconds")
+        now = _now()
         have = {(e["entity"], e["key"]) for e in self.optouts.entries}
         for k in keys:
             if (entity, k) not in have:
@@ -372,19 +382,61 @@ class AudienceStore:
         return len(keys)
 
     def optout_person_by_name(self, first_name: str, last_name: str, zip5: str) -> int:
-        rows = self.con.execute("""SELECT person_key FROM aud.people
-            WHERE lower(first_name) = lower(?) AND lower(last_name) = lower(?) AND zip5 = ?""",
-                                [first_name.strip(), last_name.strip(), zip5.strip().zfill(5)]).fetchall()
-        now = dt.datetime.now().isoformat(timespec="seconds")
-        for (k,) in rows:
-            self.optouts.entries.append({"entity": "person", "key": int(k), "kind": "name",
-                                         "value": f"{first_name} {last_name} {zip5}", "added_at": now})
+        """Opt out every person with this first name, last name and ZIP (case-insensitive).
+        As with emails and phones, a request with no match today is kept on file."""
+        first, last, zip5 = first_name.strip(), last_name.strip(), zip5.strip().zfill(5)
+        if not first or not last or not zip5.isdigit() or len(zip5) != 5:
+            raise ValueError("A name opt-out needs a first name, a last name and a 5-digit ZIP")
+        keys = [r[0] for r in self.con.execute("""SELECT person_key FROM aud.people
+            WHERE lower(first_name) = lower(?) AND lower(last_name) = lower(?) AND zip5 = ?
+            ORDER BY person_key""", [first, last, zip5]).fetchall()]
+        now = _now()
+        value = f"{first} {last} {zip5}"
+        have = {(e["entity"], e["key"]) for e in self.optouts.entries}
+        for k in keys:
+            if ("person", k) not in have:
+                self.optouts.entries.append({"entity": "person", "key": int(k), "kind": "name",
+                                             "value": value, "added_at": now})
+        if not keys:
+            self.optouts.entries.append({"entity": "person", "key": -1, "kind": "name",
+                                         "value": value, "added_at": now})
         self.optouts.save()
-        return len(rows)
+        return len(keys)
 
-    def optout_import_csv(self, path: str, entity: str = "person") -> int:
-        tbl = arrow_table(self.con, f"SELECT kind, value FROM read_csv('{path.replace(chr(39), chr(39) * 2)}', header=true)")
-        return sum(self.optout(k, v, entity) for k, v in zip(tbl.column("kind").to_pylist(), tbl.column("value").to_pylist()))
+    def optout_import_csv(self, path: str, entity: str = "person") -> dict:
+        """Import a CSV with a header row and columns `kind,value` (kind = email or phone).
+        Every value is read as text, so phone numbers keep their digits. Returns
+        {"matched": records opted out, "rows": CSV rows read}."""
+        safe = path.replace("'", "''")
+        tbl = arrow_table(self.con, f"SELECT * FROM read_csv('{safe}', header=true, all_varchar=true)")
+        cols = [c.strip().lower() for c in tbl.column_names]
+        if "kind" not in cols or "value" not in cols:
+            raise ValueError("The CSV needs a header row with the columns kind,value")
+        kinds = tbl.column(cols.index("kind")).to_pylist()
+        values = tbl.column(cols.index("value")).to_pylist()
+        rows = [((k or "").strip().lower(), v or "") for k, v in zip(kinds, values)]
+        bad = [i + 2 for i, (k, v) in enumerate(rows) if k not in ("email", "phone") or not v.strip()]
+        if bad:
+            raise ValueError(f"Rows with a kind other than email or phone, or no value: line(s) {bad[:10]}")
+        matched = sum(self.optout(k, v, entity) for k, v in rows)
+        return {"matched": matched, "rows": len(rows)}
+
+    # ------------------------------------------------------------ export log
+    def export_log(self, limit: int = 100) -> list[dict]:
+        """Entries of logs/exports.log, newest first."""
+        path = os.path.join(self.root, "logs", "exports.log")
+        if not os.path.exists(path):
+            return []
+        out = []
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    try:
+                        out.append(json.loads(line))
+                    except ValueError:
+                        continue
+        return out[::-1][:limit]
 
     # ------------------------------------------------------------ places
     PLACE_LEVELS = ("state", "county", "zip5", "dma", "cbsa")
@@ -416,7 +468,7 @@ class AudienceStore:
         self.saved.entries = [e for e in self.saved.entries if e["name"] != name]
         self.saved.entries.append({"name": name, "entity": aud.entity, "expr": aud.expr,
                                    "employer_expr": aud.employer_expr,
-                                   "saved_at": dt.datetime.now().isoformat(timespec="seconds")})
+                                   "saved_at": _now()})
         self.saved.save()
 
     def saved_delete(self, name: str) -> bool:

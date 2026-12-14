@@ -77,15 +77,69 @@ fn answer_key_matches() {
             expr: a["expr"].as_str().map(String::from),
             employer_expr: a["employer_expr"].as_str().map(String::from),
         };
+        let columns: Option<Vec<String>> = x["columns"].as_array()
+            .map(|c| c.iter().map(|v| v.as_str().unwrap().to_string()).collect());
+        let k = x["max_identifiers"].as_u64().unwrap_or(3) as usize;
         for batch in [100_000usize, 7] {
             let path = dir.join(format!("e{batch}.csv"));
             let mut calls = 0;
-            let rows = store.export_batched(&aud, &path, 3, batch, |_, _| calls += 1).unwrap();
+            let rows = store.export_columns(&aud, &path, columns.as_deref(), k, batch, |_, _| calls += 1).unwrap();
+            if let Some(h) = x["header"].as_str() {
+                let text = fs::read_to_string(&path).unwrap();
+                assert_eq!(text.lines().next().unwrap(), h, "export header {columns:?}");
+            }
             assert_eq!(rows, x["rows"].as_u64().unwrap());
             assert!(calls >= 1);
             let digest = hex::encode(Sha256::digest(fs::read(&path).unwrap()));
             assert_eq!(digest, x["sha256"].as_str().unwrap(), "export {} batch {batch}", a["description"]);
         }
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn copy_dir(src: &std::path::Path, dst: &std::path::Path) {
+    fs::create_dir_all(dst).unwrap();
+    for e in fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        let to = dst.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &to);
+        } else {
+            fs::copy(e.path(), to).unwrap();
+        }
+    }
+}
+
+/// Opt-outs by name and by CSV import match the answer key (run on a private copy).
+#[test]
+fn optout_cases_match() {
+    let Ok(src) = std::env::var("AUD_GOLDEN_DRIVE") else { return };
+    let answers: Value = serde_json::from_str(
+        &fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/golden/answers.json")).unwrap(),
+    )
+    .unwrap();
+    let dir = std::env::temp_dir().join(format!("aud-golden-optout-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let drive = dir.join("AUDIENCE");
+    copy_dir(std::path::Path::new(&src), &drive);
+    let _ = fs::remove_file(drive.join("data").join("optouts.enc"));
+    let _ = fs::remove_file(drive.join("data").join("saved.enc"));
+    let mut store = Store::open(&drive, answers["passphrase"].as_str().unwrap(), None).unwrap();
+    let everyone = Audience { entity: Entity::Person, expr: None, employer_expr: None };
+    for step in answers["optouts"].as_array().unwrap() {
+        let s = |k: &str| step[k].as_str().unwrap();
+        if s("kind") == "name" {
+            let m = store.optout_person_by_name(s("first_name"), s("last_name"), s("zip5")).unwrap();
+            assert_eq!(m as u64, step["matched"].as_u64().unwrap(), "{step}");
+        } else {
+            let path = dir.join("optouts.csv");
+            fs::write(&path, s("csv")).unwrap();
+            let (m, rows) = store.optout_import_csv(&path, Entity::Person).unwrap();
+            assert_eq!(m as u64, step["matched"].as_u64().unwrap(), "{step}");
+            assert_eq!(rows as u64, step["rows"].as_u64().unwrap(), "{step}");
+        }
+        assert_eq!(store.count(&everyone).unwrap(), step["count_after"].as_u64().unwrap(), "{step}");
+        assert_eq!(store.active_optouts() as u64, step["active_optouts"].as_u64().unwrap(), "{step}");
     }
     let _ = fs::remove_dir_all(&dir);
 }

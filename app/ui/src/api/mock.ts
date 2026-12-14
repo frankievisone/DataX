@@ -10,6 +10,7 @@ import {
   type Api,
   type Audience,
   type Entity,
+  type ExportLogEntry,
   type LockReason,
   type OptOutEntry,
   type PlaceLevel,
@@ -109,6 +110,7 @@ const CATALOG: Record<Entity, TraitHit[]> = { person: catalog("person"), busines
 
 const optouts: (OptOutEntry & { key: number })[] = [];
 const saved: SavedAudience[] = [];
+const exportLog: ExportLogEntry[] = [];
 let unlocked = false;
 const lockHandlers = new Set<(r: LockReason) => void>();
 const delay = <V>(v: V, ms = 120) => new Promise<V>((res) => setTimeout(() => res(v), ms));
@@ -164,7 +166,7 @@ export const mockApi: Api = {
   info: async () => {
     need();
     return { people: DATA.person.length, businesses: DATA.business.length, build_date: "2026-12-13", snapshot_id: "mock",
-             schema_version: 1, low_memory_mode: false, opt_outs: optouts.length, synthetic: true };
+             schema_version: 1, low_memory_mode: false, opt_outs: optouts.filter((o) => o.matched).length, synthetic: true };
   },
   searchTraits: async (entity, query, limit = 15, includeGeo = true) => {
     need();
@@ -209,15 +211,50 @@ export const mockApi: Api = {
     });
     return delay({ columns: rows[0] ? Object.keys(rows[0]) : [], rows, total: recs.length, ms: Math.round(performance.now() - t0) });
   },
-  export: async (a, { label }, onProgress) => {
+  export: async (a, { label, columns, path }, onProgress) => {
     need();
+    if (columns && columns.length === 0) throw new ApiError("INVALID", "Choose at least one column");
+    if (path && !path.toLowerCase().endsWith(".csv")) throw new ApiError("INVALID", "The export file name must end in .csv");
     const total = resolve(a).length;
     for (let done = 0; done < total; done += Math.max(1, Math.ceil(total / 5))) {
       onProgress?.(done, total);
       await delay(null, 150);
     }
     onProgress?.(total, total);
-    return { rows: total, path: `/Volumes/T7/AUDIENCE/exports/${label.replace(/[^A-Za-z0-9 ._-]+/g, "").replace(/ /g, "-")}-2026-12-13.csv`, seconds: 0.8 };
+    const safe = label.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/ /g, "-") || "audience";
+    const out = path ?? `/Volumes/T7/AUDIENCE/exports/${safe}-2026-12-13.csv`;
+    exportLog.push({ time: new Date().toISOString().slice(0, 19) + "Z", audience: describe(a), entity: a.entity, expr: a.expr,
+                     employer_expr: a.employer_expr, rows: total, file: out.split(/[\\/]/).pop() ?? out, columns: columns ?? null, seconds: 0.8 });
+    return { rows: total, path: out, seconds: 0.8 };
+  },
+  exportLog: async (limit = 100) => {
+    need();
+    return delay([...exportLog].reverse().slice(0, limit), 40);
+  },
+  revealExport: async () => {
+    need();
+  },
+  pickCsvFile: async () => delay("/Users/me/Downloads/optout-requests.csv", 40),
+  pickExportPath: async (name) => delay(`/Users/me/Desktop/${name}`, 40),
+  optoutAddPerson: async (first, last, zip5) => {
+    need();
+    if (!first.trim() || !last.trim() || !/^\d{1,5}$/.test(zip5.trim()))
+      throw new ApiError("INVALID", "A name opt-out needs a first name, a last name and a 5-digit ZIP");
+    const zip = zip5.trim().padStart(5, "0");
+    const m = DATA.person.filter((r) => String(r.row.first_name).toLowerCase() === first.trim().toLowerCase()
+      && String(r.row.last_name).toLowerCase() === last.trim().toLowerCase() && r.row.zip5 === zip);
+    const now = new Date().toISOString().slice(0, 19);
+    for (const r of m) if (!optouts.some((o) => o.entity === "person" && o.key === r.key))
+      optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: true, key: r.key });
+    if (!m.length) optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: false, key: -1 });
+    return delay({ matched: m.length });
+  },
+  optoutImport: async (entity) => {
+    need();
+    // The browser preview can't read files: pretend the CSV held the first two emails.
+    let matched = 0;
+    for (const r of DATA[entity].slice(0, 2)) matched += (await mockApi.optoutAdd(entity, "email", String(r.row.email_1))).matched;
+    return { matched, rows: 2 };
   },
   optoutAdd: async (entity, kind, value) => {
     need();
@@ -230,7 +267,7 @@ export const mockApi: Api = {
   },
   optoutList: async () => {
     need();
-    return { entries: optouts.map(({ key: _k, ...e }) => e), total: optouts.length };
+    return { entries: [...optouts].reverse().map(({ key: _k, ...e }) => e), total: optouts.length };
   },
   savedList: async () => {
     need();

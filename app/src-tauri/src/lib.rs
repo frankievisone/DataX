@@ -66,8 +66,9 @@ fn preview(st: State<'_, AppState>, audience: Audience, limit: Option<usize>, of
 }
 
 #[tauri::command(async)]
-fn export(app: tauri::AppHandle, st: State<'_, AppState>, audience: Audience, label: String, path: Option<String>, max_identifiers: Option<usize>) -> ApiResult<api::ExportResult> {
-    api::export(&st, &audience, &label, path.as_deref(), max_identifiers, |done, total| {
+#[allow(clippy::too_many_arguments)]
+fn export(app: tauri::AppHandle, st: State<'_, AppState>, audience: Audience, label: String, path: Option<String>, columns: Option<Vec<String>>, max_identifiers: Option<usize>) -> ApiResult<api::ExportResult> {
+    api::export(&st, &audience, &label, path.as_deref(), columns.as_deref(), max_identifiers, |done, total| {
         let _ = app.emit("export_progress", ProgressEvent { done, total });
     })
 }
@@ -80,6 +81,28 @@ fn optout_add(st: State<'_, AppState>, entity: String, kind: String, value: Stri
 #[tauri::command(async)]
 fn optout_list(st: State<'_, AppState>) -> ApiResult<api::OptOutList> {
     api::optout_list(&st)
+}
+
+#[tauri::command(async)]
+fn optout_add_person(st: State<'_, AppState>, first_name: String, last_name: String, zip5: String) -> ApiResult<api::Matched> {
+    api::optout_add_person(&st, &first_name, &last_name, &zip5)
+}
+
+#[tauri::command(async)]
+fn optout_import(st: State<'_, AppState>, entity: String, csv_path: String) -> ApiResult<api::Imported> {
+    api::optout_import(&st, &entity, &csv_path)
+}
+
+#[tauri::command(async)]
+fn export_log(st: State<'_, AppState>, limit: Option<usize>) -> ApiResult<Vec<serde_json::Value>> {
+    api::export_log(&st, limit)
+}
+
+#[tauri::command(async)]
+fn reveal_export(st: State<'_, AppState>, path: String) -> ApiResult<()> {
+    let p = api::check_reveal(&st, &path)?;
+    tauri_plugin_opener::reveal_item_in_dir(p)
+        .map_err(|e| api::ApiError { code: "INTERNAL", message: format!("Could not open the folder: {e}") })
 }
 
 #[tauri::command(async)]
@@ -104,6 +127,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Used only from Rust (reveal_export); the UI is granted no opener permission.
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState::new(Session::default(), drive_arg, app_dir))
         .setup(|app| {
             // Auto-lock: every 30 s, lock if idle 15 min or the drive was removed, and tell the UI.
@@ -119,7 +144,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             find_drives, unlock, lock, info, search_traits, list_places, count, preview, export,
-            optout_add, optout_list, saved_list, saved_put, saved_delete
+            optout_add, optout_add_person, optout_import, optout_list, saved_list, saved_put, saved_delete,
+            export_log, reveal_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audience Search");
