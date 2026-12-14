@@ -1,0 +1,49 @@
+# Raw delivery format
+
+This is the format the build pipeline expects from the data engineers. The synthetic
+generator (`synth/generate.py`) writes exactly this format, so the pipeline is tested
+against it before any real data exists. Send this file to the data engineers with the
+data request.
+
+All files are Parquet, in one folder, with a `manifest.json`.
+
+## Files
+
+| File | One row per | Columns |
+| --- | --- | --- |
+| `people.parquet` | person | `source_person_id` (string, unique), `first_name`, `last_name`, `street`, `city`, `state` (USPS code), `zip5` (5-char string), `county`, `dma` (Nielsen code, string), `cbsa` (5-digit string), `birth_year` (int, nullable), `gender` (nullable) |
+| `person_contacts.parquet` | email or phone | `source_person_id`, `kind` (`email` or `phone`), `value`, `rank` (1 = best), `phone_type` (nullable: `mobile`, `landline`, ...) |
+| `person_traits.parquet` | person-trait membership | `source_person_id`, `trait_code` |
+| `trait_catalog_person.parquet` | person trait | `trait_code` (unique), `domain`, `name`, `value`, `label`, `description`, `sensitive_category` (nullable; see `compliance.yaml`) |
+| `businesses.parquet` | business | `source_business_id` (unique), `name`, `street`, `city`, `state`, `zip5`, `county`, `dma`, `cbsa`, `website`, `industry`, `employee_range` |
+| `business_contacts.parquet` | email or phone | `source_business_id`, `kind`, `value`, `rank` |
+| `business_traits.parquet` | business-trait membership | `source_business_id`, `trait_code` |
+| `trait_catalog_business.parquet` | business trait | same columns as the person catalog |
+| `employment.parquet` | person-employer link | `source_business_id`, `source_person_id` |
+| `suppression.parquet` | suppressed identifier | `kind` (`email` or `phone`), `value` |
+| `manifest.json` | the delivery | see below |
+
+Geography traits (state, county, ZIP, DMA, CBSA) are **not** in the trait files. The
+pipeline builds them from the columns in `people.parquet` and `businesses.parquet`.
+
+## manifest.json
+
+```json
+{
+  "snapshot_id": "2026-12-01",
+  "snapshot_date": "2026-12-01",
+  "row_counts": {
+    "people.parquet": 175000000,
+    "person_contacts.parquet": 612000000,
+    "...": 0
+  }
+}
+```
+
+The pipeline stops if any file's row count differs from the manifest.
+
+## Normalization the pipeline applies
+
+- Emails are lower-cased and trimmed; phones are reduced to 10 digits.
+- `zip5` is left-padded to 5 characters.
+- Rows with an empty `source_*_id` are rejected and counted in the build log.

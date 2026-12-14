@@ -1,0 +1,234 @@
+"""End-to-end tests on a freshly built synthetic drive.
+
+The oracle recomputes every expected answer straight from the raw Parquet files with
+plain Python sets, independently of the pipeline's tables and bitmaps.
+"""
+import csv
+import json
+import os
+import random
+import subprocess
+import sys
+
+import duckdb
+import pytest
+
+from audience_engine.store import Audience, AudienceStore, UnlockError
+
+from conftest import PASSPHRASE, ROOT
+
+
+class Oracle:
+    def __init__(self, raw, rules):
+        c = duckdb.connect()
+        rp = lambda f: f"read_parquet('{os.path.join(raw, f)}')"
+        extra = rules["extra_years"]
+        cutoff = rules["birth_cutoff"]
+        people = c.execute(f"SELECT source_person_id, state, zip5, birth_year FROM {rp('people.parquet')}").fetchall()
+        sup = set(c.execute(f"SELECT kind, CASE WHEN kind='email' THEN lower(trim(value)) ELSE right(regexp_replace(value,'[^0-9]','','g'),10) END FROM {rp('suppression.parquet')}").fetchall())
+        pcont = c.execute(f"SELECT source_person_id, kind, value FROM {rp('person_contacts.parquet')}").fetchall()
+        bad_people = {pid for pid, k, v in pcont if (k, v.lower() if k == 'email' else v) in sup}
+        self.state = {}
+        self.people = set()
+        for pid, st, z, by in people:
+            if by is not None and (by >= cutoff or by in extra):
+                continue
+            if pid in bad_people:
+                continue
+            self.people.add(pid); self.state[pid] = st
+        self.minors_in_raw = sum(1 for _, _, _, by in people if by is not None and by >= cutoff)
+        self.ptraits = {}
+        for pid, code in c.execute(f"SELECT source_person_id, trait_code FROM {rp('person_traits.parquet')}").fetchall():
+            if pid in self.people:
+                self.ptraits.setdefault(code, set()).add(pid)
+        for pid, st in self.state.items():
+            self.ptraits.setdefault(f"geo.state={st}", set()).add(pid)
+        bcont = c.execute(f"SELECT source_business_id, kind, value FROM {rp('business_contacts.parquet')}").fetchall()
+        bad_biz = {b for b, k, v in bcont if (k, v.lower() if k == 'email' else v) in sup}
+        self.biz = {b for (b,) in c.execute(f"SELECT source_business_id FROM {rp('businesses.parquet')}").fetchall()} - bad_biz
+        self.btraits = {}
+        for b, code in c.execute(f"SELECT source_business_id, trait_code FROM {rp('business_traits.parquet')}").fetchall():
+            if b in self.biz:
+                self.btraits.setdefault(code, set()).add(b)
+        self.emp = {}
+        for b, p in c.execute(f"SELECT source_business_id, source_person_id FROM {rp('employment.parquet')}").fetchall():
+            if b in self.biz and p in self.people:
+                self.emp.setdefault(b, set()).add(p)
+        cat = c.execute(f"SELECT trait_code, sensitive_category FROM {rp('trait_catalog_person.parquet')}").fetchall()
+        self.sensitive = {code: cat_ for code, cat_ in cat if cat_}
+        self.plain_codes = [code for code, cat_ in cat if not cat_ and code in self.ptraits]
+
+
+def source_ids(store, entity, keys):
+    table, key, col = (("aud.people", "person_key", "source_person_id") if entity == "person"
+                       else ("aud.businesses", "business_key", "source_business_id"))
+    keys = list(keys)
+    if not keys:
+        return set()
+    return {r[0] for r in store.con.execute(f"SELECT {col} FROM {table} WHERE {key} IN (SELECT unnest(?::UINTEGER[]))", [keys]).fetchall()}
+
+
+@pytest.fixture(scope="module")
+def oracle(raw_dir, rules):
+    return Oracle(raw_dir, rules)
+
+
+def test_random_combinations_match_oracle(store, oracle):
+    rng = random.Random(5)
+    codes = oracle.plain_codes
+    for _ in range(120):
+        a, b, c = rng.sample(codes, 3)
+        st = rng.choice(["OH", "CA", "FL", "NY", "TX", "PA"])
+        form = rng.randrange(4)
+        if form == 0:
+            expr, exp = f'"{a}" AND "{b}"', oracle.ptraits[a] & oracle.ptraits[b]
+        elif form == 1:
+            expr, exp = f'("{a}" OR "{b}") AND geo.state={st}', (oracle.ptraits[a] | oracle.ptraits[b]) & oracle.ptraits.get(f"geo.state={st}", set())
+        elif form == 2:
+            expr, exp = f'"{a}" AND NOT "{b}"', oracle.ptraits[a] - oracle.ptraits[b]
+        else:
+            expr, exp = f'"{a}" OR "{b}" AND "{c}"', oracle.ptraits[a] | (oracle.ptraits[b] & oracle.ptraits[c])
+        got = store.resolve(Audience("person", expr))
+        assert len(got) == len(exp), expr
+        assert source_ids(store, "person", got) == exp, expr
+
+
+def test_everyone_count(store, oracle):
+    assert store.count(Audience("person")) == len(oracle.people)
+    assert store.count(Audience("business")) == len(oracle.biz)
+
+
+def test_business_queries_match_oracle(store, oracle):
+    exp = oracle.btraits["techstack.Salesforce"] - oracle.btraits.get("industry.Software", set())
+    got = store.resolve(Audience("business", "techstack.Salesforce AND NOT industry.Software"))
+    assert source_ids(store, "business", got) == exp
+
+
+def test_people_at_businesses_match_oracle(store, oracle):
+    biz = oracle.btraits["techstack.AWS"]
+    employees = set().union(*(oracle.emp.get(b, set()) for b in biz))
+    exp = employees & (oracle.ptraits["employment.job_level=Director"] | oracle.ptraits["employment.job_level=VP"])
+    aud = Audience("person", "employment.job_level=Director OR employment.job_level=VP", "techstack.AWS")
+    got = store.resolve(aud)
+    assert source_ids(store, "person", got) == exp
+    rows = store.preview(aud, limit=5)
+    assert all(r["employer"] for r in rows)
+
+
+def test_no_minors(store, oracle, rules):
+    assert oracle.minors_in_raw > 0, "synthetic data should contain minors to test the filter"
+    n = store.con.execute(f"SELECT count(*) FROM aud.people WHERE birth_year >= {rules['birth_cutoff']}").fetchall()[0][0]
+    assert n == 0
+
+
+def test_sensitive_traits_withheld_by_state(store, oracle, rules):
+    withheld = {}
+    for cat, st in rules["withheld"]:
+        withheld.setdefault(cat, set()).add(st)
+    checked = 0
+    for code, cat in oracle.sensitive.items():
+        if code not in store.index["person"].by_code:
+            continue
+        got = source_ids(store, "person", store.resolve(Audience("person", f'"{code}"')))
+        states = withheld.get(cat, set())
+        assert not any(oracle.state[p] in states for p in got), code
+        exp = {p for p in oracle.ptraits.get(code, set()) if oracle.state[p] not in states}
+        assert got == exp, code
+        checked += 1
+        t = store.trait("person", code)
+        assert t.availability_note and "Withheld" in t.availability_note
+    assert checked >= 5
+
+
+def test_suppressed_people_absent(store, raw_dir):
+    c = duckdb.connect()
+    sup = [v for (v,) in c.execute(f"SELECT lower(value) FROM read_parquet('{raw_dir}/suppression.parquet') WHERE kind='email'").fetchall()]
+    n = store.con.execute("SELECT count(*) FROM aud.contacts WHERE kind='email' AND value IN (SELECT unnest(?::VARCHAR[]))", [sup]).fetchall()[0][0]
+    assert sup and n == 0
+
+
+def test_preview_masks_and_pages(store):
+    aud = Audience("person", "household.is_home_owner=true")
+    page1 = store.preview(aud, limit=10)
+    page2 = store.preview(aud, limit=10, offset=10)
+    assert len(page1) == 10 and len(page2) == 10
+    assert page1 != page2
+    emails = [r["email_1"] for r in page1 if r["email_1"]]
+    assert emails and all("****" in e for e in emails)
+    full = store.preview(aud, limit=10, reveal=True)
+    assert any("@example." in (r["email_1"] or "") for r in full)
+
+
+def test_sorted_preview(store):
+    rows = store.preview(Audience("person", "geo.state=CA"), limit=50, sort="last_name")
+    names = [r["last_name"] for r in rows]
+    assert names == sorted(names)
+
+
+def test_export_csv_and_log(store, drive, tmp_path):
+    aud = Audience("person", "geo.state=OH AND household.is_home_owner=true")
+    path = str(tmp_path / "out.csv")
+    r = store.export(aud, label="t", path=path)
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == r["rows"] == store.count(aud)
+    assert "email_1" in rows[0] and "person_key" not in rows[0] and "source_person_id" not in rows[0]
+    with open(os.path.join(drive, "logs", "exports.log")) as f:
+        last = json.loads(f.read().strip().splitlines()[-1])
+    assert last["rows"] == r["rows"] and last["expr"] == aud.expr
+
+
+def test_optout_removes_and_persists(drive):
+    s = AudienceStore.open(drive, PASSPHRASE)
+    row = s.con.execute("SELECT c.person_key, c.value FROM aud.contacts c WHERE kind='email' LIMIT 1").fetchall()[0]
+    key, email = row
+    before = s.count(Audience("person"))
+    assert s.optout("email", email.upper()) == 1
+    assert s.count(Audience("person")) == before - 1
+    assert key not in s.resolve(Audience("person"))
+    s.close()
+    s2 = AudienceStore.open(drive, PASSPHRASE)
+    assert s2.count(Audience("person")) == before - 1
+    s2.close()
+    with open(os.path.join(drive, "data", "optouts.enc"), "rb") as f:
+        assert email.encode() not in f.read()
+
+
+def test_wrong_passphrase(drive):
+    with pytest.raises(UnlockError):
+        AudienceStore.open(drive, "not the passphrase")
+
+
+def test_database_has_no_plaintext(drive):
+    with open(os.path.join(drive, "data", "audience.duckdb"), "rb") as f:
+        blob = f.read()
+    assert b"example.com" not in blob and b"Smith" not in blob
+
+
+def test_open_without_key_fails(drive):
+    c = duckdb.connect()
+    with pytest.raises(duckdb.Error):
+        c.execute(f"ATTACH '{drive}/data/audience.duckdb' AS x (READ_ONLY)")
+
+
+def test_trait_search(store):
+    labels = [m.trait.code for m in store.index["person"].search("homeowners in ohio interested in solar", limit=5)]
+    assert "geo.state=OH" in labels and "household.is_home_owner=true" in labels
+    assert "intent.Home>Solar Energy" in labels
+
+
+def test_unknown_trait_is_clear_error(store):
+    with pytest.raises(KeyError):
+        store.count(Audience("person", "no.such=trait"))
+
+
+def test_verify_drive_detects_tampering(drive, tmp_path):
+    import shutil
+    copy = tmp_path / "copy"
+    shutil.copytree(drive, copy)
+    ok = subprocess.run([sys.executable, os.path.join(ROOT, "build", "verify_drive.py"), str(copy)], capture_output=True)
+    assert ok.returncode == 0
+    with open(copy / "data" / "keyinfo.json", "a") as f:
+        f.write(" ")
+    bad = subprocess.run([sys.executable, os.path.join(ROOT, "build", "verify_drive.py"), str(copy)], capture_output=True)
+    assert bad.returncode == 1

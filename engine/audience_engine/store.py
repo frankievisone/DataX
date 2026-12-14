@@ -1,0 +1,387 @@
+"""Open the drive, resolve audiences, preview, export, and manage opt-outs.
+
+    store = AudienceStore.open("/Volumes/T7/AUDIENCE", passphrase)
+    aud = Audience("person", 'geo.state=OH AND household.is_home_owner=true')
+    store.count(aud); store.preview(aud); store.export(aud, label="Ohio homeowners")
+
+The database is opened READ-ONLY. DuckDB can read an encrypted file without its httpfs
+extension, so the app needs no network and no extension downloads. The only file the app
+writes is the small opt-out file, which it encrypts itself (AES-256-GCM, crypto.py).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from typing import Optional
+
+import duckdb
+import numpy as np
+import pyarrow as pa
+from pyroaring import BitMap
+
+from .compat import arrow_table, one, scalar
+from .crypto import decrypt_blob, derive_keys, encrypt_blob, load_keyinfo
+from .query import Or, evaluate, parse, refs, to_text
+from .search import Trait, TraitIndex
+
+PERSON_COLUMNS = ["first_name", "last_name", "street", "city", "state", "zip5", "county", "dma",
+                  "cbsa", "birth_year", "gender"]
+BUSINESS_COLUMNS = ["name", "street", "city", "state", "zip5", "county", "dma", "cbsa", "website",
+                    "industry", "employee_range"]
+SAFE_FILE = re.compile(r"[^A-Za-z0-9 ._-]+")
+
+
+class UnlockError(Exception):
+    pass
+
+
+@dataclass
+class Audience:
+    entity: str = "person"                 # "person" or "business"
+    expr: Optional[str] = None             # traits of the entity itself; None = everyone
+    employer_expr: Optional[str] = None    # person only: traits of their employer
+
+    def describe(self) -> str:
+        def txt(e):
+            node = parse(e)
+            return f"({to_text(node)})" if isinstance(node, Or) else to_text(node)
+        parts = []
+        if self.expr:
+            parts.append(txt(self.expr))
+        if self.employer_expr:
+            parts.append(f"works at a business where {txt(self.employer_expr)}")
+        what = "People" if self.entity == "person" else "Businesses"
+        return f"{what}: " + (" AND ".join(parts) if parts else "everyone")
+
+
+def total_ram_bytes() -> int:
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("l", ctypes.c_ulong), ("m", ctypes.c_ulong), ("t", ctypes.c_ulonglong),
+                            ("a", ctypes.c_ulonglong), ("tp", ctypes.c_ulonglong),
+                            ("ap", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong),
+                            ("av", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+            s = MS(); s.l = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))
+            return int(s.t)
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except Exception:
+        return 16 << 30
+
+
+def mask_email(v: Optional[str]) -> Optional[str]:
+    if not v or "@" not in v:
+        return v
+    user, dom = v.split("@", 1)
+    host, _, tld = dom.rpartition(".")
+    return f"{user[:2]}****{user[-1:]}@{host[:1]}****.{tld}"
+
+
+def mask_phone(v: Optional[str]) -> Optional[str]:
+    return f"(***) ***-{v[-4:]}" if v and len(v) >= 4 else v
+
+
+class BitmapCache:
+    """Keeps recently used trait bitmaps in RAM, up to a byte budget."""
+
+    def __init__(self, budget_bytes: int):
+        self.budget, self.used, self.items = budget_bytes, 0, OrderedDict()
+
+    def get(self, key):
+        bm = self.items.get(key)
+        if bm is not None:
+            self.items.move_to_end(key)
+        return bm
+
+    def put(self, key, bm: BitMap, size: int):
+        self.items[key] = (bm, size)
+        self.used += size
+        while self.used > self.budget and len(self.items) > 1:
+            _, (_, s) = self.items.popitem(last=False)
+            self.used -= s
+
+
+class OptOuts:
+    """Opt-out entries, kept in data/optouts.enc (AES-256-GCM)."""
+
+    def __init__(self, path: str, key: bytes):
+        self.path, self.key = path, key
+        self.entries: list[dict] = []
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                self.entries = json.loads(decrypt_blob(key, f.read()))
+
+    def save(self):
+        tmp = self.path + ".new"
+        with open(tmp, "wb") as f:
+            f.write(encrypt_blob(self.key, json.dumps(self.entries).encode()))
+        os.replace(tmp, self.path)
+
+    def bitmap(self, entity: str) -> BitMap:
+        return BitMap(e["key"] for e in self.entries if e["entity"] == entity)
+
+
+def normalize(kind: str, value: str) -> str:
+    if kind == "email":
+        return value.strip().lower()
+    return re.sub(r"\D", "", value)[-10:]
+
+
+class AudienceStore:
+    def __init__(self, con, root, keys, low_memory: bool):
+        self.con, self.root, self.low_memory = con, root, low_memory
+        self.meta = {k: json.loads(v) for k, v in con.execute("SELECT key, value FROM aud.meta").fetchall()}
+        self.n = {"person": int(self.meta["people"]), "business": int(self.meta["businesses"])}
+        self.index = {"person": self._load_index("traits"), "business": self._load_index("business_traits")}
+        ram = total_ram_bytes()
+        self.cache = BitmapCache(int(ram * (0.05 if low_memory else 0.25)))
+        self.optouts = OptOuts(os.path.join(root, "data", "optouts.enc"), keys.optout_key)
+        self._universe = {}
+
+    # ------------------------------------------------------------ opening
+    @classmethod
+    def open(cls, root: str, passphrase: str, memory_limit: Optional[str] = None,
+             threads: Optional[int] = None, low_memory: Optional[bool] = None) -> "AudienceStore":
+        root = os.path.abspath(root)
+        db_path = os.path.join(root, "data", "audience.duckdb")
+        if not os.path.exists(db_path):
+            raise UnlockError(f"No database found at {db_path}")
+        keys = derive_keys(passphrase, load_keyinfo(os.path.join(root, "data", "keyinfo.json")))
+        ram = total_ram_bytes()
+        if low_memory is None:
+            low_memory = ram < 30 * (1 << 30)
+        tmp = os.path.join(root, "tmp")
+        os.makedirs(tmp, exist_ok=True)
+        con = duckdb.connect()
+        con.execute(f"SET temp_directory = '{tmp}'")
+        con.execute(f"SET memory_limit = '{memory_limit or f'{int(ram * (0.5 if low_memory else 0.7)) >> 20}MB'}'")
+        if threads:
+            con.execute(f"SET threads = {int(threads)}")
+        try:
+            con.execute(f"ATTACH '{db_path}' AS aud (ENCRYPTION_KEY '{keys.db_key_hex}', READ_ONLY)")
+        except duckdb.Error as e:
+            con.close()
+            if "Wrong encryption key" in str(e):
+                raise UnlockError("Wrong passphrase") from None
+            raise UnlockError(f"Could not open the database: {e}") from None
+        return cls(con, root, keys, low_memory)
+
+    def close(self):
+        self.con.close()
+        tmp = os.path.join(self.root, "tmp")
+        for name in os.listdir(tmp) if os.path.isdir(tmp) else []:
+            try:
+                p = os.path.join(tmp, name)
+                if os.path.isfile(p):
+                    os.remove(p)
+            except OSError:
+                pass
+
+    def _load_index(self, table) -> TraitIndex:
+        rows = self.con.execute(f"""SELECT trait_id, trait_code, domain, name, value, label,
+            description, availability_note, size, search_text FROM aud.{table} ORDER BY trait_id""").fetchall()
+        return TraitIndex([Trait(*r) for r in rows])
+
+    # ------------------------------------------------------------ bitmaps
+    def trait(self, entity: str, code: str) -> Trait:
+        t = self.index[entity].by_code.get(code)
+        if t is None:
+            raise KeyError(f"Unknown {entity} trait: {code}")
+        return t
+
+    def bitmap(self, entity: str, code: str) -> BitMap:
+        t = self.trait(entity, code)
+        hit = self.cache.get((entity, t.trait_id))
+        if hit is not None:
+            return hit[0]
+        table = "trait_bitmaps" if entity == "person" else "business_bitmaps"
+        row = one(self.con, f"SELECT bitmap FROM aud.{table} WHERE trait_id = ?", [t.trait_id])
+        blob = row[0] if row else None
+        bm = BitMap.deserialize(blob) if blob else BitMap()
+        self.cache.put((entity, t.trait_id), bm, len(blob) if blob else 0)
+        return bm
+
+    def universe(self, entity: str) -> BitMap:
+        if entity not in self._universe:
+            u = BitMap(); u.add_range(0, self.n[entity])
+            self._universe[entity] = u
+        return BitMap(self._universe[entity])
+
+    def _eval(self, entity: str, expr: Optional[str]) -> BitMap:
+        if not expr:
+            return self.universe(entity)
+        node = parse(expr)
+        for code in refs(node):
+            self.trait(entity, code)  # fail early with a clear message
+        return evaluate(node, lambda c: self.bitmap(entity, c), lambda: self.universe(entity))
+
+    def _with_keys(self, name: str, keys: BitMap, col: str):
+        arr = keys.to_array() if hasattr(keys, "to_array") else np.fromiter(keys, dtype=np.uint32)
+        self.con.register(name, pa.table({col: pa.array(np.asarray(arr, dtype=np.uint32))}))
+
+    def employees_of(self, businesses: BitMap) -> BitMap:
+        if not businesses:
+            return BitMap()
+        self._with_keys("sel_biz", businesses, "business_key")
+        try:
+            arr = self.con.execute("""SELECT e.person_key FROM aud.employment e
+                JOIN sel_biz USING (business_key)""").fetchnumpy()["person_key"]
+        finally:
+            self.con.unregister("sel_biz")
+        return BitMap(np.asarray(arr, dtype=np.uint32))
+
+    def resolve(self, aud: Audience) -> BitMap:
+        if aud.entity not in ("person", "business"):
+            raise ValueError("entity must be 'person' or 'business'")
+        if aud.employer_expr and aud.entity != "person":
+            raise ValueError("An employer filter only applies to people")
+        out = self._eval(aud.entity, aud.expr)
+        if aud.employer_expr:
+            biz = self._eval("business", aud.employer_expr) - self.optouts.bitmap("business")
+            out &= self.employees_of(biz)
+        out -= self.optouts.bitmap(aud.entity)
+        return out
+
+    def count(self, aud: Audience) -> int:
+        return len(self.resolve(aud))
+
+    # ------------------------------------------------------------ rows
+    def _rows_sql(self, aud: Audience, columns, k: int, sort: Optional[str], desc: bool,
+                  limit: Optional[int], offset: int) -> str:
+        person = aud.entity == "person"
+        base, key = ("aud.people", "person_key") if person else ("aud.businesses", "business_key")
+        contacts = "aud.contacts" if person else "aud.business_contacts"
+        allowed = PERSON_COLUMNS if person else BUSINESS_COLUMNS
+        cols = columns or allowed
+        bad = [c for c in cols if c not in allowed and c not in ("emails", "phones", "employer")]
+        if bad:
+            raise ValueError(f"Unknown columns: {bad}")
+        if sort and sort not in allowed:
+            raise ValueError(f"Cannot sort by {sort}")
+        select = [f"b.{c}" for c in cols if c in allowed]
+        joins = ""
+        if "emails" in cols or columns is None:
+            select += [f"em.v[{i}] AS email_{i}" for i in range(1, k + 1)]
+            joins += f"""LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c
+                JOIN sel USING ({key}) WHERE c.kind = 'email' GROUP BY 1) em USING ({key}) """
+        if "phones" in cols or columns is None:
+            select += [f"ph.v[{i}] AS phone_{i}" for i in range(1, k + 1)]
+            joins += f"""LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c
+                JOIN sel USING ({key}) WHERE c.kind = 'phone' GROUP BY 1) ph USING ({key}) """
+        if person and (aud.employer_expr or "employer" in cols):
+            match = "JOIN sel_emp USING (business_key)" if aud.employer_expr else ""
+            select.append("emp.employer")
+            joins += f"""LEFT JOIN (SELECT e.person_key, min(bz.name) AS employer FROM aud.employment e
+                JOIN sel USING (person_key) {match}
+                JOIN aud.businesses bz USING (business_key) GROUP BY 1) emp USING (person_key) """
+        order = f"b.{sort} {'DESC' if desc else 'ASC'} NULLS LAST, b.{key}" if sort else f"b.{key}"
+        lim = f"LIMIT {int(limit)} OFFSET {int(offset)}" if limit is not None else ""
+        return f"""SELECT {', '.join(select)} FROM {base} b JOIN sel USING ({key}) {joins}
+                   ORDER BY {order} {lim}"""
+
+    def _prepare(self, aud: Audience, keys: BitMap):
+        key = "person_key" if aud.entity == "person" else "business_key"
+        self._with_keys("sel", keys, key)
+        if aud.employer_expr:
+            self._with_keys("sel_emp", self._eval("business", aud.employer_expr), "business_key")
+
+    def _cleanup(self):
+        for name in ("sel", "sel_emp"):
+            try:
+                self.con.unregister(name)
+            except Exception:
+                pass
+
+    def preview(self, aud: Audience, limit: int = 100, offset: int = 0, sort: Optional[str] = None,
+                desc: bool = False, columns=None, max_identifiers: int = 3, reveal: bool = False):
+        keys = self.resolve(aud)
+        if not sort:  # no sort: take the page straight from the bitmap
+            page = BitMap(keys[offset:offset + limit]) if len(keys) > offset else BitMap()
+            keys, offset = page, 0
+        self._prepare(aud, keys)
+        try:
+            tbl = arrow_table(self.con, self._rows_sql(aud, columns, max_identifiers, sort, desc, limit, offset))
+        finally:
+            self._cleanup()
+        rows = tbl.to_pylist()
+        if not reveal:
+            for r in rows:
+                for c in r:
+                    if c.startswith("email_"):
+                        r[c] = mask_email(r[c])
+                    elif c.startswith("phone_"):
+                        r[c] = mask_phone(r[c])
+        return rows
+
+    def export(self, aud: Audience, label: str = "audience", path: Optional[str] = None,
+               columns=None, max_identifiers: int = 3) -> dict:
+        t0 = time.time()
+        keys = self.resolve(aud)
+        if path is None:
+            name = SAFE_FILE.sub("", label).strip().replace(" ", "-") or "audience"
+            path = os.path.join(self.root, "exports", f"{name}-{dt.date.today().isoformat()}.csv")
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        self._prepare(aud, keys)
+        try:
+            sql = self._rows_sql(aud, columns, max_identifiers, None, False, None, 0)
+            safe_path = path.replace("'", "''")
+            self.con.execute(f"COPY ({sql}) TO '{safe_path}' (HEADER, DELIMITER ',')")
+        finally:
+            self._cleanup()
+        rec = {"time": dt.datetime.now().isoformat(timespec="seconds"), "audience": aud.describe(),
+               "entity": aud.entity, "expr": aud.expr, "employer_expr": aud.employer_expr,
+               "rows": len(keys), "file": os.path.basename(path),
+               "seconds": round(time.time() - t0, 2)}
+        os.makedirs(os.path.join(self.root, "logs"), exist_ok=True)
+        with open(os.path.join(self.root, "logs", "exports.log"), "a") as f:
+            f.write(json.dumps(rec) + "\n")
+        return {**rec, "path": path}
+
+    # ------------------------------------------------------------ opt-outs
+    def optout(self, kind: str, value: str, entity: str = "person") -> int:
+        """Opt out every record of `entity` with this email or phone. Returns records matched."""
+        if kind not in ("email", "phone"):
+            raise ValueError("kind must be 'email' or 'phone'")
+        v = normalize(kind, value)
+        table, key = ("aud.contacts", "person_key") if entity == "person" else ("aud.business_contacts", "business_key")
+        keys = [r[0] for r in self.con.execute(f"SELECT DISTINCT {key} FROM {table} WHERE kind = ? AND value = ?", [kind, v]).fetchall()]
+        now = dt.datetime.now().isoformat(timespec="seconds")
+        have = {(e["entity"], e["key"]) for e in self.optouts.entries}
+        for k in keys:
+            if (entity, k) not in have:
+                self.optouts.entries.append({"entity": entity, "key": int(k), "kind": kind, "value": v, "added_at": now})
+        # Keep the identifier even with no match today, as a record of the request.
+        if not keys:
+            self.optouts.entries.append({"entity": entity, "key": -1, "kind": kind, "value": v, "added_at": now})
+        self.optouts.save()
+        return len(keys)
+
+    def optout_person_by_name(self, first_name: str, last_name: str, zip5: str) -> int:
+        rows = self.con.execute("""SELECT person_key FROM aud.people
+            WHERE lower(first_name) = lower(?) AND lower(last_name) = lower(?) AND zip5 = ?""",
+                                [first_name.strip(), last_name.strip(), zip5.strip().zfill(5)]).fetchall()
+        now = dt.datetime.now().isoformat(timespec="seconds")
+        for (k,) in rows:
+            self.optouts.entries.append({"entity": "person", "key": int(k), "kind": "name",
+                                         "value": f"{first_name} {last_name} {zip5}", "added_at": now})
+        self.optouts.save()
+        return len(rows)
+
+    def optout_import_csv(self, path: str, entity: str = "person") -> int:
+        tbl = arrow_table(self.con, f"SELECT kind, value FROM read_csv('{path.replace(chr(39), chr(39) * 2)}', header=true)")
+        return sum(self.optout(k, v, entity) for k, v in zip(tbl.column("kind").to_pylist(), tbl.column("value").to_pylist()))
+
+    def info(self) -> dict:
+        return {**self.meta, "low_memory_mode": self.low_memory,
+                "opt_outs": sum(1 for e in self.optouts.entries if e["key"] >= 0),
+                "person_traits": len(self.index["person"].traits),
+                "business_traits": len(self.index["business"].traits)}

@@ -1,0 +1,570 @@
+"""One-time build pipeline: raw delivery -> encrypted, read-only search database.
+
+Runs once, on the build machine (64 GB+ RAM, 2 TB+ free internal disk), never inside a
+Claude Code session when the input is real data. Steps follow SPEC.md, "One-time build
+pipeline":
+
+  1 receive   2 validate   3 compliance filters   4 keys   5 tables   6 trait catalog
+  7 bitmaps   8 verify     9 encrypt (throughout) 10 ship (folder layout + manifest)
+
+Usage:
+    AUD_PASSPHRASE='...' python build/pipeline.py --raw raw/ --out out/AUDIENCE
+
+The passphrase can also be typed at the prompt. Keep it somewhere safe: without it the
+database cannot be opened, and there is no recovery.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import getpass
+import hashlib
+import json
+import os
+import random
+import shutil
+import sys
+import time
+
+import duckdb
+import numpy as np
+import pyarrow as pa
+import yaml
+from pyroaring import BitMap
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine"))
+from audience_engine import SCHEMA_VERSION  # noqa: E402
+from audience_engine.compat import arrow_reader, one, scalar  # noqa: E402
+from audience_engine.crypto import derive_keys, new_keyinfo, save_keyinfo  # noqa: E402
+
+RAW_FILES = {
+    "people.parquet": ["source_person_id", "first_name", "last_name", "street", "city", "state",
+                       "zip5", "county", "dma", "cbsa", "birth_year", "gender"],
+    "person_contacts.parquet": ["source_person_id", "kind", "value", "rank", "phone_type"],
+    "person_traits.parquet": ["source_person_id", "trait_code"],
+    "trait_catalog_person.parquet": ["trait_code", "domain", "name", "value", "label",
+                                     "description", "sensitive_category"],
+    "businesses.parquet": ["source_business_id", "name", "street", "city", "state", "zip5",
+                           "county", "dma", "cbsa", "website", "industry", "employee_range"],
+    "business_contacts.parquet": ["source_business_id", "kind", "value", "rank"],
+    "business_traits.parquet": ["source_business_id", "trait_code"],
+    "trait_catalog_business.parquet": ["trait_code", "domain", "name", "value", "label",
+                                       "description", "sensitive_category"],
+    "employment.parquet": ["source_business_id", "source_person_id"],
+    "suppression.parquet": ["kind", "value"],
+}
+GEO_COLUMNS = ["state", "zip5", "county", "dma", "cbsa"]
+
+
+class BuildError(SystemExit):
+    pass
+
+
+class Log:
+    def __init__(self, path):
+        self.path, self.t0 = path, time.time()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.f = open(path, "a")
+
+    def step(self, name, **info):
+        rec = {"t": round(time.time() - self.t0, 2), "step": name, **info}
+        self.f.write(json.dumps(rec, default=str) + "\n"); self.f.flush()
+        extra = ", ".join(f"{k}={v:,}" if isinstance(v, int) else f"{k}={v}" for k, v in info.items())
+        print(f"[{rec['t']:>8.1f}s] {name}" + (f": {extra}" if extra else ""))
+
+
+def q(path: str) -> str:
+    return "'" + path.replace("'", "''") + "'"
+
+
+# ---------------------------------------------------------------- setup
+
+def enable_encrypted_writes(con, insecure: bool, log: Log):
+    """Secure encrypted writes need DuckDB's httpfs extension (it provides OpenSSL)."""
+    for stmt in ("LOAD httpfs", "INSTALL httpfs", "LOAD httpfs"):
+        try:
+            con.execute(stmt)
+            if stmt == "LOAD httpfs":
+                log.step("crypto", module="httpfs (OpenSSL)")
+                return
+        except Exception:
+            continue
+    if not insecure:
+        raise BuildError(
+            "Could not load DuckDB's httpfs extension, which secure encryption needs.\n"
+            "On the build machine (with internet), run once: python -c \"import duckdb; "
+            "duckdb.connect().execute('INSTALL httpfs')\"\n"
+            "For synthetic test builds only, pass --insecure-test-crypto.")
+    con.execute("SET force_mbedtls_unsafe = 'true'")
+    log.step("crypto", module="mbedtls (TEST ONLY: not secure)")
+
+
+def load_rules(path: str, build_date: dt.date):
+    with open(path) as f:
+        cfg = yaml.safe_load(f)
+    age = cfg.get("age", {})
+    cutoff = build_date.year - int(age.get("minimum_age", 18))
+    extra = [int(e["year"]) for e in age.get("extra_excluded_birth_years", [])
+             if build_date < dt.date.fromisoformat(str(e["until"]))]
+    future = bool(cfg.get("apply_future_rules", True))
+    withheld = []  # (category, state)
+    notes = {}     # category -> sorted states
+    for r in cfg.get("sensitive_rules", []):
+        eff = r.get("effective_from")
+        active = eff is None or future or dt.date.fromisoformat(str(eff)) <= build_date
+        if not active:
+            continue
+        for cat in r["categories"]:
+            for st in r["states"]:
+                withheld.append((cat, st))
+                notes.setdefault(cat, set()).add(st)
+    return {
+        "confirmed": bool(cfg.get("confirmed_by_data_team", False)),
+        "birth_cutoff": cutoff,
+        "extra_years": extra,
+        "exclude_unknown": bool(age.get("exclude_unknown_birth_year", False)),
+        "withheld": withheld,
+        "notes": {k: sorted(v) for k, v in notes.items()},
+        "suppression": bool(cfg.get("suppression", {}).get("enabled", True)),
+    }
+
+
+# ---------------------------------------------------------------- steps
+
+def step_validate(con, raw, manifest, log):
+    counts = manifest.get("row_counts", {})
+    for name, cols in RAW_FILES.items():
+        path = os.path.join(raw, name)
+        if not os.path.exists(path):
+            raise BuildError(f"Missing file in delivery: {name}")
+        have = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet({q(path)})").fetchall()]
+        missing = [c for c in cols if c not in have]
+        if missing:
+            raise BuildError(f"{name} is missing columns: {missing}")
+        n = scalar(con, f"SELECT count(*) FROM read_parquet({q(path)})")
+        if name in counts and int(counts[name]) != n:
+            raise BuildError(f"{name}: manifest says {counts[name]:,} rows, file has {n:,}")
+        log.step("validate", file=name, rows=n)
+    for name, col in [("people.parquet", "source_person_id"),
+                      ("businesses.parquet", "source_business_id")]:
+        path = q(os.path.join(raw, name))
+        dup = scalar(con, f"SELECT count(*) - count(DISTINCT {col}) FROM read_parquet({path})")
+        if dup:
+            raise BuildError(f"{name}: {dup:,} duplicate {col} values")
+
+
+def create_views(con, raw):
+    for name in RAW_FILES:
+        view = "raw_" + name.replace(".parquet", "")
+        con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM read_parquet({q(os.path.join(raw, name))})")
+    norm = ("CASE WHEN kind = 'email' THEN lower(trim(value)) "
+            "ELSE right(regexp_replace(value, '[^0-9]', '', 'g'), 10) END")
+    con.execute(f"CREATE OR REPLACE VIEW n_person_contacts AS SELECT source_person_id, kind, {norm} AS value, rank, phone_type FROM raw_person_contacts")
+    con.execute(f"CREATE OR REPLACE VIEW n_business_contacts AS SELECT source_business_id, kind, {norm} AS value, rank FROM raw_business_contacts")
+    con.execute(f"CREATE OR REPLACE VIEW n_suppression AS SELECT DISTINCT kind, {norm} AS value FROM raw_suppression")
+
+
+def step_compliance_and_keys(con, rules, log):
+    extra = ",".join(str(y) for y in rules["extra_years"]) or "NULL"
+    unknown = "TRUE" if rules["exclude_unknown"] else "FALSE"
+    con.execute(f"""
+        CREATE TABLE excl_people AS
+        SELECT source_person_id, 'age' AS reason FROM raw_people
+        WHERE birth_year >= {rules['birth_cutoff']} OR birth_year IN ({extra})
+           OR (birth_year IS NULL AND {unknown})
+           OR source_person_id IS NULL OR source_person_id = ''
+    """)
+    log.step("compliance", removed_under_age=scalar(con, "SELECT count(*) FROM excl_people"))
+    if rules["suppression"]:
+        con.execute("""INSERT INTO excl_people
+            SELECT DISTINCT c.source_person_id, 'suppressed' FROM n_person_contacts c
+            JOIN n_suppression s USING (kind, value)""")
+        con.execute("""CREATE TABLE excl_biz AS
+            SELECT DISTINCT c.source_business_id FROM n_business_contacts c
+            JOIN n_suppression s USING (kind, value)""")
+    else:
+        con.execute("CREATE TABLE excl_biz (source_business_id VARCHAR)")
+    log.step("compliance",
+             removed_suppressed_people=scalar(con, "SELECT count(DISTINCT source_person_id) FROM excl_people WHERE reason='suppressed'"),
+             removed_suppressed_businesses=scalar(con, "SELECT count(*) FROM excl_biz"))
+
+    con.execute("""
+        CREATE TABLE people_k AS
+        SELECT (row_number() OVER (ORDER BY state, zip5, source_person_id) - 1)::UINTEGER AS person_key, p.*
+        FROM raw_people p
+        WHERE NOT EXISTS (SELECT 1 FROM excl_people e WHERE e.source_person_id = p.source_person_id)
+    """)
+    con.execute("""
+        CREATE TABLE biz_k AS
+        SELECT (row_number() OVER (ORDER BY state, zip5, source_business_id) - 1)::UINTEGER AS business_key, b.*
+        FROM raw_businesses b
+        WHERE b.source_business_id IS NOT NULL AND b.source_business_id <> ''
+          AND NOT EXISTS (SELECT 1 FROM excl_biz e WHERE e.source_business_id = b.source_business_id)
+    """)
+    log.step("keys", people=scalar(con, "SELECT count(*) FROM people_k"),
+             businesses=scalar(con, "SELECT count(*) FROM biz_k"))
+
+
+def step_tables(con, log):
+    con.execute("""CREATE TABLE tgt.people AS
+        SELECT person_key, source_person_id, first_name, last_name, street, city, state,
+               lpad(zip5, 5, '0') AS zip5, county, dma, cbsa, birth_year, gender
+        FROM people_k ORDER BY person_key""")
+    con.execute("""CREATE TABLE tgt.contacts AS
+        SELECT k.person_key, c.kind, c.value, c.rank, c.phone_type
+        FROM n_person_contacts c JOIN people_k k USING (source_person_id)
+        WHERE c.value IS NOT NULL AND c.value <> ''
+        ORDER BY k.person_key, c.kind, c.rank""")
+    con.execute("""CREATE TABLE tgt.businesses AS
+        SELECT business_key, source_business_id, name, street, city, state,
+               lpad(zip5, 5, '0') AS zip5, county, dma, cbsa, website, industry, employee_range
+        FROM biz_k ORDER BY business_key""")
+    con.execute("""CREATE TABLE tgt.business_contacts AS
+        SELECT k.business_key, c.kind, c.value, c.rank
+        FROM n_business_contacts c JOIN biz_k k USING (source_business_id)
+        WHERE c.value IS NOT NULL AND c.value <> ''
+        ORDER BY k.business_key, c.kind, c.rank""")
+    con.execute("""CREATE TABLE tgt.employment AS
+        SELECT DISTINCT b.business_key, p.person_key
+        FROM raw_employment e
+        JOIN biz_k b USING (source_business_id)
+        JOIN people_k p USING (source_person_id)
+        ORDER BY b.business_key, p.person_key""")
+    dropped = scalar(con, "SELECT count(*) FROM raw_employment") - scalar(con, "SELECT count(*) FROM tgt.employment")
+    log.step("tables", contacts=scalar(con, "SELECT count(*) FROM tgt.contacts"),
+             business_contacts=scalar(con, "SELECT count(*) FROM tgt.business_contacts"),
+             employment_links=scalar(con, "SELECT count(*) FROM tgt.employment"),
+             employment_links_dropped=dropped)
+
+
+def build_catalog(con, entity, raw_catalog_view, keyed_table, rules):
+    """Create temp catalog `cat_<entity>` with integer trait_id, including geo traits."""
+    geo_union = " UNION ALL ".join(
+        f"SELECT DISTINCT 'geo.{c}=' || {c} AS trait_code, 'geo' AS domain, '{c}' AS name, "
+        f"{c} AS value, '{c.upper() if c in ('dma', 'cbsa') else c.title()}: ' || {c} AS label, "
+        f"'Lives or is located in {c} ' || {c} AS description, NULL AS sensitive_category "
+        f"FROM {keyed_table} WHERE {c} IS NOT NULL"
+        for c in GEO_COLUMNS)
+    con.execute(f"""
+        CREATE TABLE cat_{entity} AS
+        SELECT (row_number() OVER (ORDER BY domain, trait_code) - 1)::INTEGER AS trait_id, *
+        FROM (SELECT trait_code, domain, name, value, label, description, sensitive_category
+              FROM {raw_catalog_view} UNION ALL {geo_union})
+    """)
+    notes = [(cat, "Withheld for residents of " + ", ".join(sts)
+              + " under state privacy laws, so counts are lower than the trait's national size.")
+             for cat, sts in rules["notes"].items()]
+    con.execute(f"CREATE TABLE notes_{entity} (sensitive_category VARCHAR, availability_note VARCHAR)")
+    if notes and entity == "person":
+        con.executemany(f"INSERT INTO notes_{entity} VALUES (?, ?)", notes)
+
+
+def step_memberships(con, rules, log):
+    con.execute("CREATE TABLE withheld (category VARCHAR, state VARCHAR)")
+    if rules["withheld"]:
+        con.executemany("INSERT INTO withheld VALUES (?, ?)", rules["withheld"])
+    geo_p = " UNION ALL ".join(
+        f"SELECT c.trait_id, p.person_key FROM people_k p JOIN cat_person c "
+        f"ON c.trait_code = 'geo.{g}=' || p.{g}" for g in GEO_COLUMNS)
+    con.execute(f"""
+        CREATE TABLE mem_person AS
+        SELECT c.trait_id, p.person_key
+        FROM raw_person_traits r
+        JOIN people_k p USING (source_person_id)
+        JOIN cat_person c ON c.trait_code = r.trait_code
+        WHERE c.sensitive_category IS NULL OR NOT EXISTS (
+            SELECT 1 FROM withheld w WHERE w.category = c.sensitive_category
+              AND (w.state = 'ALL' OR w.state = p.state))
+        UNION ALL {geo_p}
+    """)
+    raw_sensitive = scalar(con, """SELECT count(*) FROM raw_person_traits r
+        JOIN people_k p USING (source_person_id) JOIN cat_person c ON c.trait_code = r.trait_code
+        WHERE c.sensitive_category IS NOT NULL""")
+    kept_sensitive = scalar(con, """SELECT count(*) FROM mem_person m JOIN cat_person c USING (trait_id)
+        WHERE c.sensitive_category IS NOT NULL""")
+    geo_b = " UNION ALL ".join(
+        f"SELECT c.trait_id, b.business_key FROM biz_k b JOIN cat_business c "
+        f"ON c.trait_code = 'geo.{g}=' || b.{g}" for g in GEO_COLUMNS)
+    con.execute(f"""
+        CREATE TABLE mem_business AS
+        SELECT DISTINCT c.trait_id, b.business_key
+        FROM raw_business_traits r
+        JOIN biz_k b USING (source_business_id)
+        JOIN cat_business c ON c.trait_code = r.trait_code
+        UNION ALL {geo_b}
+    """)
+    unknown = scalar(con, """SELECT count(DISTINCT trait_code) FROM raw_person_traits r
+        WHERE NOT EXISTS (SELECT 1 FROM cat_person c WHERE c.trait_code = r.trait_code)""")
+    log.step("memberships", person_rows=scalar(con, "SELECT count(*) FROM mem_person"),
+             business_rows=scalar(con, "SELECT count(*) FROM mem_business"),
+             sensitive_withheld=raw_sensitive - kept_sensitive,
+             unknown_trait_codes=unknown)
+
+
+def step_bitmaps(con, entity, key_col, log, flush_every=256):
+    table = f"tgt.{'trait' if entity == 'person' else 'business'}_bitmaps"
+    con.execute(f"CREATE TABLE {table} (trait_id INTEGER, cardinality BIGINT, bitmap BLOB)")
+    stream = con.cursor()  # separate connection, so inserts can run while streaming
+    reader = arrow_reader(stream, f"SELECT trait_id, {key_col} FROM mem_{entity} ORDER BY trait_id, {key_col}")
+    pending, cur_id, cur_bm, n_traits = [], None, None, 0
+
+    def flush():
+        if not pending:
+            return
+        tbl = pa.table({"trait_id": pa.array([p[0] for p in pending], pa.int32()),
+                        "cardinality": pa.array([p[1] for p in pending], pa.int64()),
+                        "bitmap": pa.array([p[2] for p in pending], pa.binary())})
+        con.register("bm_batch", tbl)
+        con.execute(f"INSERT INTO {table} SELECT * FROM bm_batch")
+        con.unregister("bm_batch")
+        pending.clear()
+
+    for batch in reader:
+        tid = batch.column(0).to_numpy()
+        keys = batch.column(1).to_numpy().astype(np.uint32)
+        if len(tid) == 0:
+            continue
+        cuts = np.flatnonzero(np.diff(tid)) + 1
+        starts = np.concatenate([[0], cuts]); ends = np.concatenate([cuts, [len(tid)]])
+        for s, e in zip(starts, ends):
+            t = int(tid[s])
+            if t != cur_id:
+                if cur_bm is not None:
+                    cur_bm.run_optimize()
+                    pending.append((cur_id, len(cur_bm), cur_bm.serialize())); n_traits += 1
+                    if len(pending) >= flush_every:
+                        flush()
+                cur_id, cur_bm = t, BitMap()
+            cur_bm.update(keys[s:e])
+    if cur_bm is not None:
+        cur_bm.run_optimize()
+        pending.append((cur_id, len(cur_bm), cur_bm.serialize())); n_traits += 1
+    flush()
+    stream.close()
+    log.step("bitmaps", entity=entity, traits=n_traits)
+
+
+def step_catalog_tables(con):
+    for entity, bm_table, out in [("person", "trait_bitmaps", "traits"),
+                                  ("business", "business_bitmaps", "business_traits")]:
+        con.execute(f"""
+            CREATE TABLE tgt.{out} AS
+            SELECT c.trait_id, c.trait_code, c.domain, c.name, c.value, c.label, c.description,
+                   c.sensitive_category, n.availability_note,
+                   lower(concat_ws(' ', c.label, c.description, c.domain, c.value)) AS search_text,
+                   coalesce(b.cardinality, 0) AS size,
+                   NULL::FLOAT[] AS embedding
+            FROM cat_{entity} c
+            LEFT JOIN tgt.{bm_table} b USING (trait_id)
+            LEFT JOIN notes_{entity} n USING (sensitive_category)
+            ORDER BY c.trait_id
+        """)
+
+
+def step_verify(con, rules, raw, log, sample=1000):
+    problems = []
+    # 1. bitmap counts match membership counts
+    for entity, bm in [("person", "trait_bitmaps"), ("business", "business_bitmaps")]:
+        bad = scalar(con, f"""SELECT count(*) FROM (
+            SELECT trait_id, count(*) n FROM (SELECT DISTINCT * FROM mem_{entity}) GROUP BY trait_id) m
+            FULL JOIN tgt.{bm} b USING (trait_id)
+            WHERE m.n IS DISTINCT FROM b.cardinality""")
+        if bad:
+            problems.append(f"{entity}: {bad} traits whose bitmap count differs from memberships")
+    # 2. nobody under age
+    extra = ",".join(str(y) for y in rules["extra_years"]) or "NULL"
+    minors = scalar(con, f"SELECT count(*) FROM tgt.people WHERE birth_year >= {rules['birth_cutoff']} OR birth_year IN ({extra})")
+    if minors:
+        problems.append(f"{minors} people at or under the age cutoff remain")
+    # 3. no withheld trait for a listed state (bitmap intersection)
+    sens = con.execute("SELECT trait_id, sensitive_category FROM tgt.traits WHERE sensitive_category IS NOT NULL").fetchall()
+    state_ids = dict(con.execute("SELECT value, trait_id FROM tgt.traits WHERE domain='geo' AND name='state'").fetchall())
+    bms = {}
+
+    def bm(tid):
+        if tid not in bms:
+            row = one(con, "SELECT bitmap FROM tgt.trait_bitmaps WHERE trait_id = ?", [tid])
+            bms[tid] = BitMap.deserialize(row[0]) if row else BitMap()
+        return bms[tid]
+    withheld = {}
+    for cat, st in rules["withheld"]:
+        withheld.setdefault(cat, set()).add(st)
+    leaks = 0
+    for tid, cat in sens:
+        for st in withheld.get(cat, ()):
+            if st == "ALL":
+                leaks += len(bm(tid))
+            elif st in state_ids:
+                leaks += bm(tid).intersection_cardinality(bm(state_ids[st]))
+    if leaks:
+        problems.append(f"{leaks} withheld sensitive memberships leaked")
+    # 4. no suppressed identifier remains
+    if rules["suppression"]:
+        sup = scalar(con, """SELECT count(*) FROM tgt.contacts c JOIN n_suppression s USING (kind, value)""")
+        sup += scalar(con, """SELECT count(*) FROM tgt.business_contacts c JOIN n_suppression s USING (kind, value)""")
+        if sup:
+            problems.append(f"{sup} suppressed identifiers remain")
+    # 5. employment keys valid
+    orphans = scalar(con, """SELECT count(*) FROM tgt.employment e
+        WHERE e.person_key >= (SELECT count(*) FROM tgt.people)
+           OR e.business_key >= (SELECT count(*) FROM tgt.businesses)""")
+    if orphans:
+        problems.append(f"{orphans} employment links point outside the tables")
+    # 6. keys dense and ordered
+    n = scalar(con, "SELECT count(*) FROM tgt.people")
+    if n and scalar(con, "SELECT max(person_key) FROM tgt.people") != n - 1:
+        problems.append("person_key is not dense 0..N-1")
+    # 7. random round trip against the raw file
+    ids = [r[0] for r in con.execute(f"SELECT source_person_id FROM tgt.people USING SAMPLE {sample} ROWS").fetchall()]
+    if ids:
+        mism = scalar(con, f"""SELECT count(*) FROM tgt.people t JOIN raw_people r USING (source_person_id)
+            WHERE t.source_person_id IN (SELECT unnest(?::VARCHAR[]))
+              AND (t.last_name IS DISTINCT FROM r.last_name OR t.state IS DISTINCT FROM r.state
+                   OR t.birth_year IS DISTINCT FROM r.birth_year)""", [ids])
+        if mism:
+            problems.append(f"{mism} of {len(ids)} sampled people differ from the raw file")
+    log.step("verify", checks=7, problems=len(problems))
+    if problems:
+        raise BuildError("Verification failed:\n  - " + "\n  - ".join(problems))
+
+
+def sha256(path, buf=8 << 20):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(buf):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_manifest(out):
+    lines = []
+    for rel in ["data/audience.duckdb", "data/keyinfo.json"]:
+        lines.append(f"{sha256(os.path.join(out, rel))}  {rel}")
+    with open(os.path.join(out, "MANIFEST.sha256"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+README = """AUDIENCE SEARCH DRIVE
+
+1. Plug this drive into a USB-C port (10 Gbps or faster). Computer needs 32 GB RAM.
+2. Open app/mac/AudienceSearch.app (Mac) or app/windows/AudienceSearch.exe (Windows).
+3. Enter the passphrase. Without it the data cannot be opened. There is no recovery.
+
+Always eject this drive before unplugging it (it is formatted exFAT, which has no journal).
+Exports in exports/ are NOT encrypted: delete them once used.
+To check a backup copy: python build/verify_drive.py <drive>/AUDIENCE
+"""
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--raw", required=True, help="folder with the raw delivery")
+    ap.add_argument("--out", required=True, help="output drive folder, e.g. /Volumes/T7/AUDIENCE")
+    ap.add_argument("--compliance", default=os.path.join(os.path.dirname(__file__), "..", "compliance.yaml"))
+    ap.add_argument("--build-date", default=dt.date.today().isoformat())
+    ap.add_argument("--work", default=None, help="spill folder on the build machine's internal disk")
+    ap.add_argument("--memory-limit", default=None, help="DuckDB memory limit, e.g. 48GB")
+    ap.add_argument("--allow-unconfirmed-rules", action="store_true",
+                    help="allow compliance.yaml with confirmed_by_data_team: false (synthetic only)")
+    ap.add_argument("--insecure-test-crypto", action="store_true",
+                    help="TEST ONLY: encrypt without OpenSSL when httpfs is unavailable")
+    ap.add_argument("--test-kdf", action="store_true", help="TEST ONLY: fast key derivation")
+    ap.add_argument("--force", action="store_true", help="overwrite an existing output database")
+    a = ap.parse_args(argv)
+
+    build_date = dt.date.fromisoformat(a.build_date)
+    with open(os.path.join(a.raw, "manifest.json")) as f:
+        manifest = json.load(f)
+    synthetic = bool(manifest.get("synthetic", False))
+    rules = load_rules(a.compliance, build_date)
+    if not rules["confirmed"] and not a.allow_unconfirmed_rules:
+        raise BuildError("compliance.yaml is not confirmed by the data team "
+                         "(confirmed_by_data_team: false). Confirm it before a real build.")
+    if not rules["confirmed"] and not synthetic:
+        raise BuildError("Unconfirmed compliance rules may only be used with synthetic data.")
+    if (a.insecure_test_crypto or a.test_kdf) and not synthetic:
+        raise BuildError("Test-only crypto flags may only be used with synthetic data.")
+
+    out = os.path.abspath(a.out)
+    db_path = os.path.join(out, "data", "audience.duckdb")
+    if os.path.exists(db_path):
+        if not a.force:
+            raise BuildError(f"{db_path} already exists (use --force to rebuild)")
+        os.remove(db_path)
+        if os.path.exists(db_path + ".wal"):
+            os.remove(db_path + ".wal")
+    for sub in ["data/models", "exports", "logs", "tmp", "app/mac", "app/windows"]:
+        os.makedirs(os.path.join(out, sub), exist_ok=True)
+    log = Log(os.path.join(out, "logs", "build.log"))
+    log.step("receive", snapshot=manifest.get("snapshot_id"), synthetic=synthetic,
+             build_date=build_date.isoformat())
+
+    passphrase = os.environ.get("AUD_PASSPHRASE")
+    if not passphrase:
+        passphrase = getpass.getpass("New passphrase for the database: ")
+        if passphrase != getpass.getpass("Repeat passphrase: "):
+            raise BuildError("Passphrases do not match")
+    if len(passphrase) < 12 and not synthetic:
+        raise BuildError("Use a passphrase of at least 12 characters")
+    keyinfo = new_keyinfo(test_mode=a.test_kdf)
+    keys = derive_keys(passphrase, keyinfo)
+    save_keyinfo(os.path.join(out, "data", "keyinfo.json"), keyinfo)
+
+    work = a.work or os.path.join(out, "tmp")
+    os.makedirs(work, exist_ok=True)
+    con = duckdb.connect()
+    con.execute(f"SET temp_directory = {q(work)}")
+    con.execute("SET preserve_insertion_order = false")
+    if a.memory_limit:
+        con.execute(f"SET memory_limit = {q(a.memory_limit)}")
+    enable_encrypted_writes(con, a.insecure_test_crypto, log)
+    con.execute(f"ATTACH {q(db_path)} AS tgt (ENCRYPTION_KEY '{keys.db_key_hex}', ENCRYPTION_CIPHER 'GCM')")
+
+    create_views(con, a.raw)
+    step_validate(con, a.raw, manifest, log)
+    step_compliance_and_keys(con, rules, log)
+    step_tables(con, log)
+    build_catalog(con, "person", "raw_trait_catalog_person", "people_k", rules)
+    build_catalog(con, "business", "raw_trait_catalog_business", "biz_k", rules)
+    step_memberships(con, rules, log)
+    step_bitmaps(con, "person", "person_key", log)
+    step_bitmaps(con, "business", "business_key", log)
+    step_catalog_tables(con)
+    log.step("catalog", person_traits=scalar(con, "SELECT count(*) FROM tgt.traits"),
+             business_traits=scalar(con, "SELECT count(*) FROM tgt.business_traits"))
+    step_verify(con, rules, a.raw, log)
+
+    meta = {
+        "schema_version": SCHEMA_VERSION, "build_date": build_date.isoformat(),
+        "snapshot_id": manifest.get("snapshot_id"), "synthetic": synthetic,
+        "people": scalar(con, "SELECT count(*) FROM tgt.people"),
+        "businesses": scalar(con, "SELECT count(*) FROM tgt.businesses"),
+        "compliance_confirmed": rules["confirmed"], "duckdb_version": duckdb.__version__,
+        "insecure_test_crypto": bool(a.insecure_test_crypto),
+    }
+    con.execute("CREATE TABLE tgt.meta (key VARCHAR, value VARCHAR)")
+    con.executemany("INSERT INTO tgt.meta VALUES (?, ?)", [(k, json.dumps(v)) for k, v in meta.items()])
+    con.execute("CHECKPOINT tgt")
+    con.execute("DETACH tgt")
+    con.close()
+    log.step("encrypt", database=db_path, size_mb=round(os.path.getsize(db_path) / 1e6, 1))
+
+    # Confirm the finished file opens read-only with the key, in a fresh DuckDB instance.
+    chk = duckdb.connect()
+    chk.execute(f"ATTACH {q(db_path)} AS aud (ENCRYPTION_KEY '{keys.db_key_hex}', READ_ONLY)")
+    n = scalar(chk, "SELECT count(*) FROM aud.people")
+    chk.close()
+    if n != meta["people"]:
+        raise BuildError("Reopened database does not match the build")
+    shutil.rmtree(os.path.join(out, "tmp"), ignore_errors=True)
+    os.makedirs(os.path.join(out, "tmp"), exist_ok=True)
+    with open(os.path.join(out, "README.txt"), "w") as f:
+        f.write(README)
+    write_manifest(out)
+    log.step("ship", out=out, people=meta["people"], businesses=meta["businesses"])
+    print("\nDone. Next: copy this folder to the drive, run build/verify_drive.py on the copy, "
+          "then securely delete the raw files from the build machine.")
+
+
+if __name__ == "__main__":
+    main()

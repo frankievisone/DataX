@@ -1,0 +1,18 @@
+# Never commit data of any kind: real or synthetic.
+data/
+raw/
+out/
+exports/
+logs/
+tmp/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.csv
+*.optout
+keyinfo.json
+MANIFEST.sha256
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.venv/

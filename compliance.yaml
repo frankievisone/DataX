@@ -1,0 +1,49 @@
+# Compliance rules applied by the one-time build (build/pipeline.py).
+#
+# The values below are a STARTING TEMPLATE taken from Exact Match's privacy notice as of
+# December 2026. The data engineers must confirm or replace them with the authoritative
+# rule table before the real build. The pipeline refuses to run on real data while
+# `confirmed_by_data_team` is false (synthetic builds pass --allow-unconfirmed-rules).
+
+confirmed_by_data_team: false
+
+age:
+  # Only birth year is available, so anyone who could still be under 18 on the build
+  # date is removed: birth_year >= build_year - 18.
+  minimum_age: 18
+  # Extra birth years removed outright, with the date the extra rule ends.
+  extra_excluded_birth_years:
+    - year: 2008
+      until: "2027-01-01"
+  # People with no birth year: keep (false) or remove (true). Decide with the data team.
+  exclude_unknown_birth_year: false
+
+# The dataset is frozen after the build, so rules that start later still apply to it.
+# Leave this true unless the data team says otherwise.
+apply_future_rules: true
+
+# Person traits whose catalog `sensitive_category` is listed are withheld for residents
+# of the listed states. The real table varies by category; the data team supplies it.
+sensitive_rules:
+  - name: consent_states_core_sensitive
+    categories: [ethnicity, religion, health, sexual_orientation, gender_identity, immigration_status]
+    states: [CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OR, RI, TX, VA]
+    effective_from: null
+  - name: oklahoma
+    categories: [ethnicity, religion, health, sexual_orientation, gender_identity, immigration_status]
+    states: [OK]
+    effective_from: "2027-01-01"
+  - name: alabama
+    categories: [ethnicity, religion, health, sexual_orientation, gender_identity, immigration_status]
+    states: [AL]
+    effective_from: "2027-05-01"
+  # Colorado-only topics (clergy occupations, religious media, ethnic affinity scores, ...)
+  - name: colorado_extra
+    categories: [colorado_only]
+    states: [CO]
+    effective_from: null
+  # Categories Exact Match withholds for everyone, if any, use states: [ALL].
+
+suppression:
+  # Remove any person or business whose email or phone matches suppression.parquet.
+  enabled: true

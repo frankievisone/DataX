@@ -1,0 +1,142 @@
+"""Plain-words trait search, fully offline.
+
+Today this is keyword scoring (token match + prefix match + a few synonyms + state names),
+weighted by how rare each word is across the catalog. SPEC.md also calls for a bundled
+embedding model: when trait embeddings are present and an `embed` function is supplied,
+`TraitIndex.search` blends cosine similarity into the score. Nothing is ever added to an
+audience automatically; these are suggestions the user picks from.
+"""
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+import numpy as np
+
+WORD = re.compile(r"[a-z0-9]+")
+STOP = {"the", "a", "an", "of", "in", "and", "or", "for", "to", "who", "with", "people", "that",
+        "are", "is", "on", "at", "by"}
+SYNONYMS = {
+    "homeowner": ["home", "owner", "owns"], "homeowners": ["home", "owner", "owns"],
+    "renter": ["rents", "renter"], "renters": ["rents", "renter"],
+    "kids": ["children"], "parents": ["children"],
+    "ev": ["electric", "vehicles"], "evs": ["electric", "vehicles"],
+    "solar": ["solar", "panels"], "conservative": ["conservative"],
+    "liberal": ["public", "radio"], "christian": ["christian"],
+    "execs": ["c", "team", "vp", "director"], "executives": ["c", "team", "vp", "director"],
+    "decision": ["director", "vp", "c", "team"], "owners": ["owner"],
+}
+STATE_NAMES = {
+    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
+    "colorado": "CO", "connecticut": "CT", "delaware": "DE", "florida": "FL", "georgia": "GA",
+    "hawaii": "HI", "idaho": "ID", "illinois": "IL", "indiana": "IN", "iowa": "IA",
+    "kansas": "KS", "kentucky": "KY", "louisiana": "LA", "maine": "ME", "maryland": "MD",
+    "massachusetts": "MA", "michigan": "MI", "minnesota": "MN", "mississippi": "MS",
+    "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV", "ohio": "OH",
+    "oklahoma": "OK", "oregon": "OR", "pennsylvania": "PA", "tennessee": "TN", "texas": "TX",
+    "utah": "UT", "vermont": "VT", "virginia": "VA", "washington": "WA", "wisconsin": "WI",
+    "wyoming": "WY", "district of columbia": "DC", "new hampshire": "NH", "new jersey": "NJ",
+    "new mexico": "NM", "new york": "NY", "north carolina": "NC", "north dakota": "ND",
+    "rhode island": "RI", "south carolina": "SC", "south dakota": "SD", "west virginia": "WV",
+}
+
+
+@dataclass
+class Trait:
+    trait_id: int
+    code: str
+    domain: str
+    name: str
+    value: str
+    label: str
+    description: str
+    availability_note: Optional[str]
+    size: int
+    search_text: str
+
+
+@dataclass
+class Match:
+    trait: Trait
+    score: float
+
+
+def stem(w: str) -> str:
+    """Very light plural folding: 'owners' -> 'owner', 'vehicles' -> 'vehicle'."""
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
+
+
+def words(text: str):
+    return [stem(w) for w in WORD.findall(text.lower()) if w not in STOP]
+
+
+class TraitIndex:
+    def __init__(self, traits: list[Trait], embeddings: Optional[np.ndarray] = None):
+        self.traits = traits
+        self.by_code = {t.code: t for t in traits}
+        self.by_id = {t.trait_id: t for t in traits}
+        self.tokens = [set(words(t.search_text)) for t in traits]
+        df = Counter(w for toks in self.tokens for w in toks)
+        n = max(len(traits), 1)
+        self.idf = {w: math.log(1 + n / c) for w, c in df.items()}
+        self.vocab = sorted(df)
+        self.embeddings = embeddings
+
+    def _expand(self, query: str):
+        q = query.lower()
+        geo = []
+        for name, code in STATE_NAMES.items():
+            if re.search(rf"\b{name}\b", q):
+                geo.append(f"geo.state={code}")
+                q = re.sub(rf"\b{name}\b", " ", q)
+        toks = []
+        for raw in WORD.findall(q):
+            if raw in STOP:
+                continue
+            toks.append(stem(raw))
+            toks.extend(stem(x) for x in SYNONYMS.get(raw, SYNONYMS.get(stem(raw), [])))
+        return toks, geo, q.strip()
+
+    def search(self, query: str, limit: int = 15, include_geo: bool = True,
+               embed: Optional[Callable[[str], np.ndarray]] = None) -> list[Match]:
+        if query in self.by_code:
+            return [Match(self.by_code[query], 100.0)]
+        toks, geo_codes, phrase = self._expand(query)
+        scores = np.zeros(len(self.traits))
+        for i, (t, ttoks) in enumerate(zip(self.traits, self.tokens)):
+            if t.domain == "geo" and not include_geo:
+                continue
+            s = 0.0
+            for w in toks:
+                if w in ttoks:
+                    s += self.idf.get(w, 1.0)
+                elif len(w) >= 3 and any(x.startswith(w) for x in ttoks):
+                    s += 0.5 * self.idf.get(w, 1.0)
+            if phrase and len(phrase) > 3 and phrase in t.search_text:
+                s += 3.0
+            if t.domain == "geo":
+                s *= 0.3  # places are matched by name below; keep loose geo hits low
+            scores[i] = s
+        if embed is not None and self.embeddings is not None:
+            v = embed(query)
+            sims = self.embeddings @ (v / (np.linalg.norm(v) or 1.0))
+            scores = scores + 4.0 * np.clip(sims, 0, None)
+        for code in geo_codes:
+            t = self.by_code.get(code)
+            if t is not None:
+                scores[self.traits.index(t)] += 50.0
+        order = np.argsort(-scores, kind="stable")
+        out = []
+        for i in order[: limit * 3]:
+            if scores[i] <= 0:
+                break
+            out.append(Match(self.traits[i], float(scores[i])))
+        out.sort(key=lambda m: (-round(m.score, 3), -m.trait.size))
+        return out[:limit]
