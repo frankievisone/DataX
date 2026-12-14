@@ -1,0 +1,37 @@
+[package]
+name = "audience-search-app"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.97"
+description = "Offline audience search (desktop shell)"
+
+[lib]
+name = "audience_search_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "audience-search"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+audience_core = { path = "../../core", features = ["db"] }
+
+# Same release settings as core/, so the bundled DuckDB build is shared and reused.
+[profile.release]
+lto = true
+codegen-units = 1
+
+[dev-dependencies]
+sha2 = "0.11.3"
+
+[features]
+# `tauri build` turns this on: the UI is embedded in the binary instead of loaded from
+# the Vite dev server. Plain `cargo build --release` must pass it too (see app/README.md).
+custom-protocol = ["tauri/custom-protocol"]

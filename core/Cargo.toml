@@ -2,6 +2,7 @@
 name = "audience_core"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.97"
 
 [dependencies]
 aes-gcm = "0.11.1"
@@ -12,7 +13,7 @@ hex = "0.4.3"
 rand = "0.10.5"
 roaring = "0.12.0"
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 
 [features]
 default = []

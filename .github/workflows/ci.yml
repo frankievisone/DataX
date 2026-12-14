@@ -1,0 +1,101 @@
+# Runs on all three platforms. CI only ever sees synthetic data.
+name: ci
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"   # nightly: full Rust suite with bundled DuckDB + answer key
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Python engine + pipeline tests
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q tests
+
+      - uses: dtolnay/rust-toolchain@1.97.0  # pinned: rebuilds stay identical (docs/evergreen.md)
+      - name: Rust core tests (no DuckDB)
+        working-directory: core
+        run: cargo test
+
+      - uses: actions/setup-node@v4
+        with: { node-version-file: app/ui/.nvmrc }
+      - name: UI tests, type-check, build, offline check
+        working-directory: app/ui
+        run: |
+          npm ci
+          npx tsc -b --noEmit
+          npm test
+          npm run build
+          npm run check:offline
+
+      - name: Linux launcher shell check
+        if: runner.os == 'Linux'
+        run: sh -n packaging/linux/start-linux.sh
+
+  full-rust:
+    # Bundled DuckDB takes 10-20 minutes to compile, so this runs nightly or on demand.
+    if: github.event_name == 'schedule' || contains(github.event.head_commit.message, '[full]')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: dtolnay/rust-toolchain@1.97.0  # pinned: rebuilds stay identical (docs/evergreen.md)
+      - name: Build the reference drive
+        shell: bash
+        run: |
+          pip install -r requirements.txt
+          python tests/golden/make_golden.py --check --keep "$RUNNER_TEMP/golden-drive"
+      - name: Full Rust suite against the answer key
+        working-directory: core
+        shell: bash
+        env:
+          AUD_GOLDEN_DRIVE: ${{ runner.temp }}/golden-drive
+        run: cargo test --release --features db
+
+      - name: Desktop app command tests (Tauri shell, no window)
+        working-directory: app/src-tauri
+        shell: bash
+        env:
+          AUD_GOLDEN_DRIVE: ${{ runner.temp }}/golden-drive
+          CARGO_TARGET_DIR: ${{ github.workspace }}/core/target   # reuse the DuckDB build
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+          fi
+          cargo test --release --locked
+
+      - uses: actions/setup-node@v4
+        with: { node-version-file: app/ui/.nvmrc }
+      - name: Build the desktop app for this OS (unsigned; Phase 5 adds signing)
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/core/target
+        run: |
+          (cd app/ui && npm ci && npm run build && npm run check:offline)
+          cd app/src-tauri && cargo build --release --locked --features custom-protocol
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audience-search-${{ runner.os }}
+          path: |
+            core/target/release/audience-search
+            core/target/release/audience-search.exe
+            core/target/release/audience-core
+            core/target/release/audience-core.exe
+          if-no-files-found: warn

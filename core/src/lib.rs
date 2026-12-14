@@ -4,6 +4,7 @@
 //! oracle; every result here must match it. See CLAUDE.md.
 
 pub mod crypto;
+pub mod drives;
 pub mod query;
 pub mod search;
 pub mod sysinfo;

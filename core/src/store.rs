@@ -303,6 +303,16 @@ impl Store {
         Ok(TraitIndex::new(traits))
     }
 
+    /// The AUDIENCE folder this store was opened from.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Opt-out entries matched to a record (key >= 0) count as active opt-outs.
+    pub fn active_optouts(&self) -> usize {
+        self.optouts.iter().filter(|o| o.key >= 0).count()
+    }
+
     pub fn traits(&self, e: Entity) -> &[Trait] {
         &self.traits[&e].traits
     }

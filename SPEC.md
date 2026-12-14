@@ -13,7 +13,7 @@ The app searches about 175 million person records and about 19 million business 
 - One user. No accounts, no sharing, no server.
 - One dataset, built once. There are no monthly imports; the database is read-only after the build.
 - Fully offline. The app contains no network code and makes no network calls.
-- Runs from a Samsung T7 1 TB portable SSD (USB 3.2 Gen 2, 10 Gbps) on macOS (Apple silicon) and Windows 11 x64.
+- Runs from a Samsung T7 1 TB portable SSD (USB 3.2 Gen 2, 10 Gbps) on Windows 10/11, macOS 13+ (Apple silicon and Intel) and Linux (x86_64; Ubuntu 22.04+, Debian 12+, Fedora 36+). It keeps working for years with no updates: everything it needs is frozen on the drive (docs/evergreen.md).
 - The database file is unreadable without a passphrase.
 
 **Success criteria** (targets to confirm in testing, on a 32 GB host with the Samsung T7)
@@ -33,15 +33,18 @@ Everything the app needs lives in one folder on the drive; nothing is installed 
 | --- | --- |
 | Working drive | Samsung T7 Portable SSD, 1 TB (model MU-PC1T0T/AM), USB 3.2 Gen 2 (10 Gbps), up to 1,050 MB/s read; formatted exFAT. Check health and update firmware with Samsung Magician before first use |
 | Backup drives | 2 × portable USB hard drives, 500 GB or larger (the finished database is 60–180 GB), from a known brand such as WD Elements; identical clones, one kept off-site |
-| Host computer | 32 GB RAM minimum, 64 GB recommended; a USB-C port of 10 Gbps or faster; macOS 13+ on Apple silicon or Windows 11 x64 |
+| Host computer | 32 GB RAM minimum, 64 GB recommended; a USB-C port of 10 Gbps or faster; Windows 10/11 x64, macOS 13+ (Apple silicon or Intel), or Linux x86_64 with glibc 2.35+ |
 | Build machine (one time) | 64 GB+ RAM and 2 TB+ free internal NVMe for the raw data and build step |
 
 **Drive folder layout**
 
 ```
 /AUDIENCE/
-  app/mac/AudienceSearch.app      macOS build
-  app/windows/AudienceSearch.exe  Windows build (plus its DLLs)
+  app/mac/Audience Search.app     macOS build (universal, notarized, stapled)
+  app/windows/AudienceSearch.exe  Windows build + webview2/ (frozen runtime)
+  app/linux/AudienceSearch.AppImage  Linux build (bundles WebKitGTK)
+  app/<os>/audience-core          command-line fallback, needs no web view
+  start-linux.sh, START HERE.txt  launch help
   data/audience.duckdb            the dataset: encrypted, read-only
   data/optouts.enc                opt-out list: AES-256-GCM, written by the app
   data/models/                    offline embedding model for plain-words search
@@ -57,7 +60,7 @@ Everything the app needs lives in one folder on the drive; nothing is installed 
 - DuckDB's temporary files go to `/AUDIENCE/tmp`, never to the host's disk, so no data is left behind on a borrowed computer.
 - exFAT has no journaling: always eject the drive before unplugging it.
 - Backups are byte-for-byte clones. After copying, verify them against `MANIFEST.sha256`.
-- An unsigned app run from an external drive triggers macOS Gatekeeper and Windows SmartScreen warnings. Sign and notarize both builds, or accept the warning on first launch.
+- An unsigned app run from an external drive triggers macOS Gatekeeper and Windows SmartScreen warnings. Sign the Windows build (with a timestamp) and sign, notarize and staple the Mac build, or accept the warning on first launch. On Linux, exFAT has no run permission, so `start-linux.sh` starts a temporary copy of the AppImage (no data copied).
 
 ## Architecture and tech stack
 
@@ -66,7 +69,7 @@ The app is a Tauri desktop program with a Rust query core and DuckDB built in, r
 ```
  Samsung T7, 1 TB (the drive)               Host computer (32-64 GB RAM)
  +--------------------------------+         +--------------------------------------+
- | App binaries (Mac, Windows)    | ------> | Desktop UI: unlock, builder, results |
+ | App binaries (Win, Mac, Linux) | ------> | Desktop UI: unlock, builder, results |
  | optout file (small, encrypted) | --+     | Trait matcher: words -> traits       |
  | audience.duckdb (encrypted,    | --+---> | Query core: Roaring bitmaps + DuckDB |
  |   read-only, 60-180 GB)        |         | CSV writer                           |
@@ -78,7 +81,7 @@ The query core is the only part that touches the data: the UI asks it for counts
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| App shell | Tauri 2 (Rust) | Small portable binaries for Mac and Windows; network access can be denied outright |
+| App shell | Tauri 2 (Rust) | One codebase for Windows, macOS and Linux; small portable binaries; network access can be denied outright |
 | UI | React and TypeScript, TanStack Table | Fast virtualized table for millions of rows |
 | Database | DuckDB 1.4+ via `duckdb-rs` | Embedded, columnar, built-in AES-GCM encryption |
 | Set math | Roaring bitmaps (`roaring` crate) | AND, OR and NOT across 175 million people in milliseconds |
@@ -229,7 +232,7 @@ All development and load testing runs on a synthetic dataset of 175 million fake
 
 These are targets, not measurements. Phase 3 benchmarks set the real numbers.
 
-**Test matrix:** Apple silicon Mac and Windows 11 PC; the Samsung T7 on a 10 Gbps USB-C port and on a slower 5 Gbps port; 32 GB and 64 GB of RAM.
+**Test matrix:** Windows 10 and 11 PCs, an Apple silicon Mac (and Intel if available), Ubuntu 22.04/24.04 and Fedora (one with an NVIDIA GPU); the Samsung T7 on a 10 Gbps USB-C port and on a slower 5 Gbps port; 32 GB and 64 GB of RAM.
 
 **Correctness tests**
 
@@ -259,12 +262,12 @@ audience-search/
 
 | Phase | What gets built | Done when |
 | --- | --- | --- |
-| 0. Setup | Repo, toolchains (Rust, Node, Python 3.11+, DuckDB 1.4+), CI with lint and tests | CI passes on Mac and Windows |
+| 0. Setup | Repo, toolchains (Rust, Node, Python 3.11+, DuckDB 1.4+), CI with lint and tests | CI passes on Windows, macOS and Linux |
 | 1. Synthetic data | Generator for 175 million fake people and 19 million fake businesses, with realistic trait sizes and employer links, plus a 1 million sample | Full set generated as Parquet in the expected raw format |
 | 2. Build pipeline | Steps 1–10 of the pipeline, run on synthetic data | Encrypted `audience.duckdb` built, verified and opened read-only |
 | 3. Query core | Rust library and CLI: bitmaps, count, preview, sort, export, opt-outs, people-at-business searches | Correctness tests pass; benchmarks recorded against the targets |
 | 4. Desktop app | Tauri app with all five screens on top of the core | Full flow works on synthetic data on both platforms |
-| 5. Portable packaging | Signed Mac and Windows builds running from the Samsung T7, no network permission | End-to-end test passes on two different host computers |
+| 5. Portable packaging | Signed Windows and notarized Mac builds and a Linux AppImage, all running from the Samsung T7 with no network permission and no updater | End-to-end test passes on a fresh, offline computer of each OS |
 | 6. Real data | Pipeline run on the real snapshot, verification, clones | Spot checks match the source; backups verified against the manifest |
 
 **Prompting tips for Claude Code**
@@ -289,7 +292,7 @@ Phases 0–5 can start now on synthetic data; phase 6 waits on these inputs from
 
 **Open questions**
 
-- Do you need both Mac and Windows, or can phase 5 ship one platform first?
+- All three platforms are in scope (Windows, macOS, Linux). Which one should phase 5 finish first?
 - Should emails and phones be masked in the results table by default?
 - Should there be a maximum export size?
-- Will the app be signed with an Apple Developer ID and a Windows code-signing certificate?
+- Will the app be signed with an Apple Developer ID ($99/year) and a Windows code-signing certificate? Linux needs no signing.

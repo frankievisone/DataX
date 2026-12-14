@@ -47,7 +47,7 @@ type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TR
 
 | Command | Args | Returns | Notes |
 | --- | --- | --- | --- |
-| `find_drives` | none | `{ path: string, label: string }[]` | Folders named `AUDIENCE` with `data/audience.duckdb` on mounted volumes, plus the folder the app was launched from |
+| `find_drives` | none | `{ path: string, label: string }[]` | Folders with `data/audience.duckdb`, in this order: the `--drive <path>` argument (the Linux launcher passes it), the folder the app runs from (walking up), then `AUDIENCE` folders on mounted volumes: Windows drive letters, macOS `/Volumes/*`, Linux `/media/$USER/*`, `/run/media/$USER/*`, `/media/*`, `/mnt/*` |
 | `unlock` | `{ drive: string, passphrase: string }` | `Info` | Argon2id takes ~0.5 s by design; show a spinner |
 | `lock` | none | `null` | |
 | `info` | none | `Info` | `{ people, businesses, build_date, snapshot_id, schema_version, low_memory_mode, opt_outs, synthetic }` |
@@ -69,6 +69,18 @@ type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TR
 | --- | --- |
 | `locked` | `{ reason: "idle" \| "drive_removed" \| "user" }` |
 | `export_progress` | `{ done: number, total: number }` |
+
+## Command-line arguments
+
+- `--drive <path>` or `--drive=<path>`: the `AUDIENCE` folder to offer first. Needed on
+  Linux when the launcher runs a copy of the AppImage from `$XDG_RUNTIME_DIR`.
+
+## Implementation
+
+`app/src-tauri/src/api.rs` holds each command as a plain function (tested in
+`app/src-tauri/tests/api.rs`); `src/lib.rs` wraps them with `#[tauri::command(async)]` so
+long work never blocks the window. Error codes: `WRONG_PASSPHRASE`, `DRIVE_NOT_FOUND`,
+`UNKNOWN_TRAIT`, `BAD_EXPRESSION`, `INVALID`, `DISK_FULL`, `LOCKED`, `INTERNAL`.
 
 ## Tauri configuration requirements
 

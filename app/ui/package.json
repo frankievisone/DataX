@@ -11,6 +11,7 @@
     "check:offline": "node scripts/check-offline.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

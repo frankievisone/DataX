@@ -1,0 +1,325 @@
+//! The app's commands as plain functions over `Mutex<Session>`, so they can be tested
+//! without a window. `lib.rs` wraps each one as a Tauri command. Contract: docs/app-api.md.
+
+use audience_core::drives::{self, FoundDrive};
+use audience_core::search::Match;
+use audience_core::session::{LockReason, Session, SessionError};
+use audience_core::store::{Audience, Entity, SavedAudience, Store, StoreError};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Instant;
+
+/// Error body sent to the UI: `{ code, message }` (app-api.md, "Types").
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct ApiError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl From<StoreError> for ApiError {
+    fn from(e: StoreError) -> Self {
+        let code = match &e {
+            StoreError::WrongPassphrase => "WRONG_PASSPHRASE",
+            StoreError::NotFound(_) => "DRIVE_NOT_FOUND",
+            StoreError::UnknownTrait(_) => "UNKNOWN_TRAIT",
+            StoreError::Expression(_) => "BAD_EXPRESSION",
+            StoreError::Invalid(_) => "INVALID",
+            StoreError::Io(io) if io.kind() == std::io::ErrorKind::StorageFull => "DISK_FULL",
+            _ => "INTERNAL",
+        };
+        ApiError { code, message: e.to_string() }
+    }
+}
+
+impl From<SessionError> for ApiError {
+    fn from(e: SessionError) -> Self {
+        match e {
+            SessionError::Locked(_) => ApiError { code: "LOCKED", message: e.to_string() },
+            SessionError::Store(s) => s.into(),
+        }
+    }
+}
+
+pub type ApiResult<T> = Result<T, ApiError>;
+
+pub struct AppState {
+    pub session: Mutex<Session>,
+    /// --drive from the command line (the Linux launcher passes it), checked first.
+    pub drive_arg: Option<PathBuf>,
+    /// Folder of the running executable, for finding the drive the app lives on.
+    pub app_dir: Option<PathBuf>,
+}
+
+impl AppState {
+    pub fn new(session: Session, drive_arg: Option<PathBuf>, app_dir: Option<PathBuf>) -> Self {
+        AppState { session: Mutex::new(session), drive_arg, app_dir }
+    }
+    fn session(&self) -> std::sync::MutexGuard<'_, Session> {
+        self.session.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+/// `--drive <path>` or `--drive=<path>` from the process arguments.
+pub fn parse_drive_arg(args: &[String]) -> Option<PathBuf> {
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--drive" {
+            return it.next().map(PathBuf::from);
+        }
+        if let Some(v) = a.strip_prefix("--drive=") {
+            return Some(PathBuf::from(v));
+        }
+    }
+    None
+}
+
+#[derive(Debug, Serialize)]
+pub struct Info {
+    pub people: u64,
+    pub businesses: u64,
+    pub build_date: String,
+    pub snapshot_id: String,
+    pub schema_version: u64,
+    pub low_memory_mode: bool,
+    pub opt_outs: usize,
+    pub synthetic: bool,
+}
+
+fn info_of(s: &Store) -> Info {
+    let m = &s.meta;
+    let str_of = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let num = |k: &str| m.get(k).and_then(Value::as_u64).unwrap_or(0);
+    Info {
+        people: num("people"),
+        businesses: num("businesses"),
+        build_date: str_of("build_date"),
+        snapshot_id: str_of("snapshot_id"),
+        schema_version: num("schema_version"),
+        low_memory_mode: s.low_memory,
+        opt_outs: s.active_optouts(),
+        synthetic: m.get("synthetic").and_then(Value::as_bool).unwrap_or(false),
+    }
+}
+
+pub fn find_drives(st: &AppState) -> Vec<FoundDrive> {
+    let mut out = Vec::new();
+    if let Some(d) = &st.drive_arg {
+        if d.join("data").join("audience.duckdb").is_file() {
+            let label = d.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Drive".into());
+            out.push(FoundDrive { path: d.clone(), label });
+        }
+    }
+    for d in drives::find_drives(st.app_dir.as_deref()) {
+        if !out.iter().any(|x| x.path == d.path) {
+            out.push(d);
+        }
+    }
+    out
+}
+
+pub fn unlock(st: &AppState, drive: &str, passphrase: &str) -> ApiResult<Info> {
+    let mut sess = st.session();
+    sess.unlock(drive, passphrase)?;
+    Ok(sess.with_store(|s| Ok(info_of(s)))?)
+}
+
+pub fn lock(st: &AppState) {
+    st.session().lock(LockReason::User);
+}
+
+pub fn info(st: &AppState) -> ApiResult<Info> {
+    Ok(st.session().with_store(|s| Ok(info_of(s)))?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct TraitHit {
+    pub code: String,
+    pub label: String,
+    pub domain: String,
+    pub size: i64,
+    pub availability_note: Option<String>,
+    pub score: f64,
+}
+
+impl From<Match> for TraitHit {
+    fn from(m: Match) -> Self {
+        TraitHit { code: m.trait_.code, label: m.trait_.label, domain: m.trait_.domain, size: m.trait_.size,
+                   availability_note: m.trait_.availability_note, score: m.score }
+    }
+}
+
+pub fn search_traits(st: &AppState, entity: &str, query: &str, limit: Option<usize>, include_geo: Option<bool>) -> ApiResult<Vec<TraitHit>> {
+    let e = Entity::parse(entity)?;
+    Ok(st.session().with_store(|s| {
+        Ok(s.search_traits(e, query, limit.unwrap_or(15), include_geo.unwrap_or(true)).into_iter().map(TraitHit::from).collect())
+    })?)
+}
+
+pub fn list_places(st: &AppState, entity: &str, level: &str, parent: Option<&str>) -> ApiResult<Vec<TraitHit>> {
+    let e = Entity::parse(entity)?;
+    Ok(st.session().with_store(|s| {
+        Ok(s.list_places(e, level, parent)?
+            .into_iter()
+            .map(|t| TraitHit { code: t.code, label: t.label, domain: t.domain, size: t.size, availability_note: t.availability_note, score: 0.0 })
+            .collect())
+    })?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct CountResult {
+    pub count: u64,
+    pub ms: u64,
+    pub description: String,
+}
+
+pub fn count(st: &AppState, audience: &Audience) -> ApiResult<CountResult> {
+    let t0 = Instant::now();
+    Ok(st.session().with_store(|s| {
+        let n = s.count(audience)?;
+        Ok(CountResult { count: n, ms: t0.elapsed().as_millis() as u64, description: audience.describe()? })
+    })?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct PreviewResult {
+    pub columns: Vec<String>,
+    pub rows: Vec<Map<String, Value>>,
+    pub total: u64,
+    pub ms: u64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct PreviewOpts {
+    pub limit: Option<usize>,
+    pub offset: Option<usize>,
+    pub sort: Option<String>,
+    pub desc: Option<bool>,
+    pub reveal: Option<bool>,
+}
+
+pub fn preview(st: &AppState, audience: &Audience, o: &PreviewOpts) -> ApiResult<PreviewResult> {
+    let t0 = Instant::now();
+    Ok(st.session().with_store(|s| {
+        let total = s.count(audience)?;
+        let rows = s.preview(audience, o.limit.unwrap_or(100).min(1000), o.offset.unwrap_or(0), o.sort.as_deref(),
+                             o.desc.unwrap_or(false), o.reveal.unwrap_or(false))?;
+        let columns = rows.first().map(|r| r.keys().cloned().collect()).unwrap_or_default();
+        Ok(PreviewResult { columns, rows, total, ms: t0.elapsed().as_millis() as u64 })
+    })?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExportResult {
+    pub rows: u64,
+    pub path: String,
+    pub seconds: f64,
+}
+
+/// "Ohio homeowners!" -> "Ohio-homeowners" (same rule as the Python engine).
+pub fn safe_label(label: &str) -> String {
+    let kept: String = label.chars().filter(|c| c.is_ascii_alphanumeric() || " ._-".contains(*c)).collect();
+    let t = kept.trim().replace(' ', "-");
+    if t.is_empty() { "audience".into() } else { t }
+}
+
+/// Today's date as YYYY-MM-DD in UTC, without a date crate.
+pub fn today() -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86_400).unwrap_or(0) as i64;
+    // Howard Hinnant's civil-from-days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+pub fn export<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label: &str, path: Option<&str>,
+                                   max_identifiers: Option<usize>, progress: F) -> ApiResult<ExportResult> {
+    let t0 = Instant::now();
+    Ok(st.session().with_store(|s| {
+        let target: PathBuf = match path {
+            Some(p) => PathBuf::from(p),
+            None => s.root().join("exports").join(format!("{}-{}.csv", safe_label(label), today())),
+        };
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let rows = s.export_with_progress(audience, &target, max_identifiers.unwrap_or(3).clamp(1, 10), progress)?;
+        Ok(ExportResult { rows, path: target.display().to_string(), seconds: t0.elapsed().as_secs_f64() })
+    })?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Matched {
+    pub matched: usize,
+}
+
+pub fn optout_add(st: &AppState, entity: &str, kind: &str, value: &str) -> ApiResult<Matched> {
+    let e = Entity::parse(entity)?;
+    Ok(st.session().with_store(|s| Ok(Matched { matched: s.optout(kind, value, e)? }))?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct OptOutView {
+    pub entity: String,
+    pub kind: String,
+    pub value_masked: String,
+    pub added_at: String,
+    pub matched: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OptOutList {
+    pub entries: Vec<OptOutView>,
+    pub total: usize,
+}
+
+pub fn optout_list(st: &AppState) -> ApiResult<OptOutList> {
+    use audience_core::store::{mask_email, mask_phone};
+    Ok(st.session().with_store(|s| {
+        let entries: Vec<OptOutView> = s.optouts.iter().rev().map(|o| OptOutView {
+            entity: o.entity.clone(),
+            kind: o.kind.clone(),
+            value_masked: match o.kind.as_str() { "email" => mask_email(&o.value), "phone" => mask_phone(&o.value), _ => "(name)".into() },
+            added_at: o.added_at.clone(),
+            matched: o.key >= 0,
+        }).collect();
+        let total = entries.len();
+        Ok(OptOutList { entries, total })
+    })?)
+}
+
+pub fn saved_list(st: &AppState) -> ApiResult<Vec<SavedAudience>> {
+    Ok(st.session().with_store(|s| Ok(s.saved_list()))?)
+}
+
+pub fn saved_put(st: &AppState, name: &str, audience: &Audience) -> ApiResult<()> {
+    Ok(st.session().with_store(|s| s.saved_put(name, audience))?)
+}
+
+pub fn saved_delete(st: &AppState, name: &str) -> ApiResult<bool> {
+    Ok(st.session().with_store(|s| s.saved_delete(name))?)
+}
+
+/// Called by the background timer; returns the reason if the session just locked.
+pub fn check_lock(st: &AppState) -> Option<LockReason> {
+    st.session().check()
+}
+
+pub fn reason_str(r: LockReason) -> &'static str {
+    match r {
+        LockReason::Idle => "idle",
+        LockReason::DriveRemoved => "drive_removed",
+        LockReason::User => "user",
+    }
+}
+
+#[allow(dead_code)]
+fn _assert_path(_: &Path) {}

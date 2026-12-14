@@ -40,7 +40,7 @@ the data. Allow a full day the first time.
    ```
    Compare a few counts with the Exact Match web app for the same snapshot (state totals,
    one common trait). Small differences from the compliance filters are expected.
-6. **Copy to the T7** as `/AUDIENCE`, then the app builds into `app/mac` and `app/windows`.
+6. **Copy to the T7** as `/AUDIENCE`, then copy the app builds into `app/windows`, `app/mac` and `app/linux`, and `start-linux.sh` plus `START HERE.txt` to the drive root (docs/cross-platform.md). Run `build/verify_drive.py` on the drive and on each backup.
 7. **Verify the copy:** `python build/verify_drive.py /Volumes/T7/AUDIENCE` must print
    "All files match."
 8. **Benchmark on the T7:** `python bench/benchmark.py /Volumes/T7/AUDIENCE`, on the computer

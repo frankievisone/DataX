@@ -1,0 +1,7 @@
+# Windows: link the C runtime statically, so AudienceSearch.exe needs no separately
+# installed Microsoft Visual C++ Redistributable on the host computer.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

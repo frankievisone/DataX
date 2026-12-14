@@ -1,6 +1,8 @@
 # CLAUDE.md: Offline audience search app
 
-Read this first, then SPEC.md (the full build spec). Work one phase at a time and end each
+Read this first, then SPEC.md (the full build spec). The app must run on **Windows, macOS
+and Linux** from the same drive (docs/cross-platform.md) and keep working for years with
+no updates (docs/evergreen.md). Work one phase at a time and end each
 phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 
 ## Hard rules
@@ -16,7 +18,7 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 5. **The Python engine is the oracle.** Any Rust or UI code must return exactly the same
    counts and rows as `engine/audience_engine` on the same drive. Port the tests.
 
-## Status (built and tested in the first two sessions)
+## Status (built and tested in the first three sessions)
 
 | Phase | State | Where |
 | --- | --- | --- |
@@ -25,19 +27,26 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 | 2. Build pipeline | Done, all 10 steps, 7 verification checks | `build/pipeline.py`, `build/verify_drive.py` |
 | 3. Query core | **Done (Phase 3b complete except Mac/Windows verification).** Python reference + Rust core: parser, crypto, trait search (identical rankings), places, resolve/count, preview (masked), sorting, batched export with progress (byte-identical to Python), opt-outs, saved audiences, LRU cache, low-memory mode, session with auto-lock, CLI and benchmark | `engine/audience_engine/`, `core/` |
 | 3c. Offline embedding model | Not started (needs a model download: do it on your machine) | |
-| 4. Desktop app (Tauri) | **UI started:** React screens (unlock, builder, results, export, opt-outs, saved) run in a browser against a mock backend; 24 tests. **Not yet:** the Tauri shell (`app/src-tauri`) wiring commands to `core::session::Session` | `app/ui/` |
-| 5. Portable packaging | Not started | |
+| 4. Desktop app (Tauri) | **Shell done and running on Linux:** all 14 commands from docs/app-api.md over `core::session::Session`, `locked` + `export_progress` events, 30 s auto-lock timer, `--drive` argument, `{code, message}` errors, strict CSP and capabilities; 5 command tests against the answer key; launched under Xvfb and unlocked the test drive. **UI:** React screens work in the browser (mock) and in the real window. **Not yet:** UI finishing list in docs/phase-plans.md; compiling on Windows and macOS | `app/src-tauri/`, `app/ui/` |
+| 5. Portable packaging | **Planned for all three OSes**, launcher and CI written: `packaging/linux/start-linux.sh` (tested on a `noexec` mount), `packaging/START HERE.txt`, `.github/workflows/ci.yml` (Linux, macOS, Windows). Not yet: signing, notarizing, AppImage, frozen WebView2 | docs/cross-platform.md, docs/evergreen.md |
 | 6. Real data | Waiting on inputs from the data engineers | see SPEC.md last section |
 
-Tests (all passing at the end of session two):
+Tests (all passing at the end of session three):
 
 | Suite | Command | Count |
 | --- | --- | --- |
 | Python engine + pipeline | `python -m pytest -q tests` | 41 |
-| Rust, no DuckDB | `cd core && cargo test` | 10 (parser, search, RAM, cross-language crypto + bitmaps) |
-| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 17 (adds answer key, store, session) |
+| Rust, no DuckDB | `cd core && cargo test` | 12 (parser, search, RAM, drive finding, cross-language crypto + bitmaps) |
+| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 19 (adds answer key, store, session) |
 | UI | `cd app/ui && npm install && npm test` | 24 (builder + masking vs Python cases, end-to-end flows on the mock) |
 | UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL |
+| App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 5 (every command vs the answer key, LOCKED/error codes, opt-outs + saved survive relock) |
+| Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
+
+Build the desktop app: `cd app/ui && npm run build`, then
+`cd app/src-tauri && cargo build --release --features custom-protocol` (or `npx tauri build`).
+Without `custom-protocol` the window looks for the Vite dev server instead of the embedded UI.
+Tip: `CARGO_TARGET_DIR=../../core/target` reuses the DuckDB already compiled for `core/`.
 
 The answer key (`tests/golden/answers.json`) holds 14 audiences, 11 trait searches, 4 place
 lists and 3 full-export SHA-256 fingerprints. Python generates it; Rust must reproduce it
@@ -111,6 +120,16 @@ core/                      Rust query core (Cargo crate audience_core)
   tests/compat.rs          Python-written keys, opt-out file, bitmaps read identically
   tests/golden.rs          must reproduce tests/golden/answers.json [db]
   tests/store.rs           opt-outs, saved audiences, errors, sorting, masking, session [db]
+app/src-tauri/             Tauri 2 desktop shell (one codebase for Windows, macOS, Linux)
+  src/api.rs               every command as a plain, testable function over Session
+  src/lib.rs               Tauri commands, auto-lock timer, events
+  src/main.rs              entry; on Windows uses a frozen WebView2 from the drive if present
+  tests/api.rs             commands vs the answer key [needs AUD_GOLDEN_DRIVE]
+  tauri.conf.json          window, strict CSP, bundle targets (app, appimage, nsis)
+core/src/drives.rs         find the AUDIENCE folder on any OS (mount points, drive letters)
+packaging/                 START HERE.txt and linux/start-linux.sh for the drive
+.github/workflows/ci.yml   test matrix on Linux, macOS and Windows (pinned versions)
+.cargo/config.toml         Windows: static C runtime (no Visual C++ install needed)
 app/ui/                    React + TypeScript UI (Vite). `npm run dev` = browser + mock data
   src/api/                 types (docs/app-api.md), tauri.ts (real), mock.ts (browser dev)
   src/lib/                 builder (groups -> expression), expr parser, masking, formatting
@@ -124,6 +143,8 @@ docs/ui-screens.md         the five screens, states and copy
 docs/phase-plans.md        checklist + Claude Code prompt + done-check for each phase
 docs/real-data-runbook.md  build day with the real data (no AI tools)
 docs/data-request.md       message to send the data engineers
+docs/cross-platform.md     Windows / macOS / Linux: support matrix, drive layout, per-OS rules
+docs/evergreen.md          what is frozen on the drive so OS updates can't break the app
 ```
 
 Drive folder produced by the build (copy to the T7 as `/AUDIENCE`):
@@ -133,7 +154,10 @@ data/audience.duckdb   encrypted (AES-GCM), opened read-only by the app
 data/keyinfo.json      Argon2id salt and settings (not secret)
 data/optouts.enc       created on first opt-out; AES-256-GCM, written by the app
 data/models/           offline embedding model goes here (not yet chosen)
-exports/  logs/  tmp/  app/mac/  app/windows/  README.txt  MANIFEST.sha256
+exports/  logs/  tmp/  README.txt  MANIFEST.sha256  START HERE.txt
+app/windows/AudienceSearch.exe  + webview2/ (frozen runtime)  + audience-core.exe
+app/mac/Audience Search.app     (universal, notarized, stapled) + audience-core
+app/linux/AudienceSearch.AppImage + audience-core   and  start-linux.sh at the top
 ```
 
 ## Decisions made in the first session (differences from SPEC.md)
@@ -165,15 +189,25 @@ exports/  logs/  tmp/  app/mac/  app/windows/  README.txt  MANIFEST.sha256
 - **DuckDB 2.x API:** fetch results fully (`compat.one`) before the next statement; stream
   on a separate `con.cursor()`. `compat.py` covers 1.4+ and 2.x.
 
+- **Cross-platform from one codebase:** Tauri 2 + Rust + React. Windows uses WebView2
+  (frozen copy on the drive), macOS WKWebView, Linux WebKitGTK inside the AppImage. Paths
+  always via `std::path`; no shell commands; fonts bundled locally; ⌘ on Mac, Ctrl elsewhere.
+- **Evergreen:** no updater, pinned Rust 1.97.0 (`rust-version`, CI) / Node (`.nvmrc`) /
+  Python, static Windows C runtime, notarization stapled, Linux built on Ubuntu 22.04.
+  No `rust-toolchain.toml` on purpose (it forces a download where rust-lang.org is blocked).
+- **Linux on exFAT:** exFAT has no "run" permission and some distros mount drives
+  `noexec`, so `start-linux.sh` copies only the AppImage to `$XDG_RUNTIME_DIR` and starts it
+  with `--drive`. No data is copied.
+
 ## Next steps, in order
 
 Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
 
-1. **Phase 4, Tauri shell** (`app/src-tauri`): commands from docs/app-api.md on top of
-   `core::session::Session`, the 30-second `check()` timer emitting `locked`, export
-   progress events, strict capabilities. The UI in `app/ui` already calls these commands.
-2. **Phase 4, UI finishing:** virtualized results table, location picker, opt-out CSV import,
+1. **Push to a private GitHub repo** so CI compiles and tests on Windows and macOS too
+   (or run the same commands on a Windows PC and a Mac). Fix anything platform-specific.
+2. **Phase 4, UI finishing** (and your UI/UX refinement pass): virtualized results table, location picker, opt-out CSV import,
    export log view (see docs/phase-plans.md).
 3. **Phase 3c, offline embedding model** for plain-words search.
-4. **Phase 5, packaging:** signed Mac and Windows builds that run from the drive.
+4. **Phase 5, packaging:** docs/cross-platform.md + the checklist in docs/evergreen.md
+   (signed Windows exe + frozen WebView2, notarized universal Mac app, AppImage).
 5. **Phase 6, real data:** docs/real-data-runbook.md, outside Claude Code.

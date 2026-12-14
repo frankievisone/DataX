@@ -2,7 +2,7 @@
 :root {
   --bg: #f6f7f9; --panel: #fff; --ink: #1d2330; --muted: #6b7280; --line: #e3e6eb;
   --accent: #2f5bea; --accent-ink: #fff; --warn-bg: #fff6e0; --warn: #8a5a00; --err: #b42318;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: var(--ink);
+  font-family: "Manrope Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: var(--ink);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }

@@ -1,0 +1,177 @@
+//! Every app command against the golden drive, without a window.
+//! Run: AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release
+//! The drive is copied to a temp folder first, because opt-outs and saved audiences write to it.
+
+use audience_core::session::Session;
+use audience_core::store::{Audience, Entity};
+use audience_search_app::api::{self, AppState, PreviewOpts};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+fn answers() -> Value {
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden/answers.json");
+    serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let t = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() { copy_dir(&e.path(), &t) } else { std::fs::copy(e.path(), &t).unwrap(); }
+    }
+}
+
+/// Fresh copy of the golden drive, or None (test skipped) when AUD_GOLDEN_DRIVE is unset.
+fn drive(name: &str) -> Option<PathBuf> {
+    let src = PathBuf::from(std::env::var("AUD_GOLDEN_DRIVE").ok()?);
+    let dst = std::env::temp_dir().join(format!("aud-app-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dst);
+    copy_dir(&src, &dst);
+    Some(dst)
+}
+
+fn audience(a: &Value) -> Audience {
+    Audience {
+        entity: Entity::parse(a["entity"].as_str().unwrap()).unwrap(),
+        expr: a["expr"].as_str().map(String::from),
+        employer_expr: a["employer_expr"].as_str().map(String::from),
+    }
+}
+
+fn state(d: &Path) -> AppState {
+    AppState::new(Session::new(Duration::from_secs(900)), Some(d.to_path_buf()), None)
+}
+
+#[test]
+fn drive_arg_parsing() {
+    let a = |v: &[&str]| api::parse_drive_arg(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(a(&["app", "--drive", "/x/AUDIENCE"]), Some(PathBuf::from("/x/AUDIENCE")));
+    assert_eq!(a(&["app", "--drive=E:\\AUDIENCE"]), Some(PathBuf::from("E:\\AUDIENCE")));
+    assert_eq!(a(&["app", "--appimage-extract-and-run"]), None);
+    assert_eq!(a(&["app", "--drive"]), None);
+}
+
+#[test]
+fn labels_and_dates() {
+    assert_eq!(api::safe_label("Ohio homeowners!"), "Ohio-homeowners");
+    assert_eq!(api::safe_label("  ///  "), "audience");
+    let t = api::today();
+    assert_eq!(t.len(), 10);
+    assert!(t.starts_with("20") && &t[4..5] == "-" && &t[7..8] == "-");
+}
+
+#[test]
+fn locked_until_unlocked_and_errors_have_codes() {
+    let Some(d) = drive("lock") else { return };
+    let st = state(&d);
+    // Before unlock every data command answers LOCKED.
+    assert_eq!(api::info(&st).unwrap_err().code, "LOCKED");
+    assert_eq!(api::saved_list(&st).unwrap_err().code, "LOCKED");
+    // The --drive argument is found first.
+    let found = api::find_drives(&st);
+    assert_eq!(found.first().map(|f| f.path.clone()), Some(d.clone()));
+    // Wrong passphrase.
+    assert_eq!(api::unlock(&st, d.to_str().unwrap(), "nope").unwrap_err().code, "WRONG_PASSPHRASE");
+    // Missing drive.
+    assert_eq!(api::unlock(&st, "/definitely/not/here", "x").unwrap_err().code, "DRIVE_NOT_FOUND");
+    // Right passphrase.
+    let info = api::unlock(&st, d.to_str().unwrap(), answers()["passphrase"].as_str().unwrap()).unwrap();
+    assert!(info.people > 0 && info.synthetic);
+    // Bad input comes back as codes, not crashes.
+    let bad = Audience { entity: Entity::Person, expr: Some("no.such.trait".into()), employer_expr: None };
+    assert_eq!(api::count(&st, &bad).unwrap_err().code, "UNKNOWN_TRAIT");
+    let bad = Audience { entity: Entity::Person, expr: Some("(".into()), employer_expr: None };
+    assert_eq!(api::count(&st, &bad).unwrap_err().code, "BAD_EXPRESSION");
+    assert_eq!(api::search_traits(&st, "planet", "x", None, None).unwrap_err().code, "INVALID");
+    // Lock ends it.
+    api::lock(&st);
+    assert_eq!(api::info(&st).unwrap_err().code, "LOCKED");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn golden_answers_through_the_app_commands() {
+    let Some(d) = drive("golden") else { return };
+    let st = state(&d);
+    let ans = answers();
+    api::unlock(&st, d.to_str().unwrap(), ans["passphrase"].as_str().unwrap()).unwrap();
+
+    for a in ans["audiences"].as_array().unwrap() {
+        let aud = audience(a);
+        let c = api::count(&st, &aud).unwrap();
+        assert_eq!(c.count, a["count"].as_u64().unwrap(), "{}", a["description"]);
+        assert_eq!(c.description, a["description"].as_str().unwrap());
+        // Preview: masked by default, total matches, column order kept.
+        let p = api::preview(&st, &aud, &PreviewOpts { limit: Some(10), ..Default::default() }).unwrap();
+        assert_eq!(p.total, c.count);
+        if let Some(row) = p.rows.first() {
+            assert_eq!(p.columns, row.keys().cloned().collect::<Vec<_>>());
+            if let Some(Value::String(e)) = row.get("email_1") { assert!(e.contains('*'), "email not masked: {e}"); }
+            if let Some(Value::String(ph)) = row.get("phone_1") { assert!(ph.contains('*'), "phone not masked"); }
+        }
+    }
+
+    for s in ans["searches"].as_array().unwrap() {
+        let hits = api::search_traits(&st, s["entity"].as_str().unwrap(), s["query"].as_str().unwrap(), Some(s["codes"].as_array().unwrap().len()), s["include_geo"].as_bool()).unwrap();
+        let codes: Vec<&str> = hits.iter().map(|h| h.code.as_str()).collect();
+        let want: Vec<&str> = s["codes"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
+        assert_eq!(codes, want, "search {}", s["query"]);
+    }
+
+    for p in ans["places"].as_array().unwrap() {
+        let hits = api::list_places(&st, p["entity"].as_str().unwrap(), p["level"].as_str().unwrap(), p["parent"].as_str()).unwrap();
+        let codes: Vec<&str> = hits.iter().map(|h| h.code.as_str()).collect();
+        let want: Vec<&str> = p["codes"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
+        assert_eq!(codes, want);
+    }
+
+    // Exports: byte-identical to the Python reference, default path on the drive, progress events fire.
+    for x in ans["exports"].as_array().unwrap() {
+        let a = &ans["audiences"][x["audience_index"].as_u64().unwrap() as usize];
+        let mut events = 0;
+        let r = api::export(&st, &audience(a), "Golden test!", None, Some(3), |_, _| events += 1).unwrap();
+        assert_eq!(r.rows, x["rows"].as_u64().unwrap());
+        assert!(r.path.contains("exports") && r.path.ends_with(&format!("Golden-test-{}.csv", api::today())), "{}", r.path);
+        assert!(events >= 1);
+        let digest: String = Sha256::digest(std::fs::read(&r.path).unwrap()).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(digest, x["sha256"].as_str().unwrap());
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn saved_and_optouts_round_trip_and_survive_relock() {
+    let Some(d) = drive("saved") else { return };
+    let st = state(&d);
+    let ans = answers();
+    let pass = ans["passphrase"].as_str().unwrap();
+    api::unlock(&st, d.to_str().unwrap(), pass).unwrap();
+
+    let a = &ans["audiences"][2];
+    api::saved_put(&st, "Test audience", &audience(a)).unwrap();
+    assert!(api::saved_list(&st).unwrap().iter().any(|s| s.name == "Test audience"));
+
+    // Opt out the first previewed person by email (revealed, since masked can't match).
+    let aud = audience(&ans["audiences"][0]);
+    let before = api::count(&st, &aud).unwrap().count;
+    let p = api::preview(&st, &aud, &PreviewOpts { limit: Some(1), reveal: Some(true), ..Default::default() }).unwrap();
+    let email = p.rows[0]["email_1"].as_str().unwrap().to_string();
+    assert_eq!(api::optout_add(&st, "person", "email", &email).unwrap().matched, 1);
+    assert_eq!(api::count(&st, &aud).unwrap().count, before - 1);
+    let list = api::optout_list(&st).unwrap();
+    assert_eq!(list.total, 1);
+    assert!(list.entries[0].matched && list.entries[0].value_masked.contains('*'));
+    assert!(!list.entries[0].value_masked.contains(&email));
+    assert_eq!(api::info(&st).unwrap().opt_outs, 1);
+
+    // Lock and unlock: both persisted (encrypted on the drive).
+    api::lock(&st);
+    api::unlock(&st, d.to_str().unwrap(), pass).unwrap();
+    assert_eq!(api::count(&st, &aud).unwrap().count, before - 1);
+    assert!(api::saved_delete(&st, "Test audience").unwrap());
+    assert!(!api::saved_list(&st).unwrap().iter().any(|s| s.name == "Test audience"));
+    let _ = std::fs::remove_dir_all(&d);
+}
