@@ -1,6 +1,6 @@
 # CLAUDE.md: Offline audience search app
 
-Read this first, then SPEC.md (the full build spec). The app must run on **Windows, macOS
+Read this first, then SPEC.md (the full build spec). New to the project? Start with HANDOFF.md. The app must run on **Windows, macOS
 and Linux** from the same drive (docs/cross-platform.md) and keep working for years with
 no updates (docs/evergreen.md). Work one phase at a time and end each
 phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
@@ -99,6 +99,7 @@ Reading an encrypted file does not, so the app needs no extension and no network
 ```
 SPEC.md                    full build spec (exported from the planning doc)
 CLAUDE.md                  this file
+HANDOFF.md                 handoff: how to restore, verify, what is left, prompt for the next session
 compliance.yaml            age, sensitive-trait and suppression rules (template, unconfirmed)
 docs/raw-format.md         the delivery format to send to the data engineers
 synth/generate.py          fake data in that exact format, any scale
