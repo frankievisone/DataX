@@ -48,6 +48,26 @@ AUDIENCES = [
 ]
 
 
+SEARCHES = [
+    ("person", "homeowners in ohio interested in solar", True),
+    ("person", "christian conservatives", True),
+    ("person", "decision makers", True),
+    ("person", "dog owners in west virginia and new york", True),
+    ("person", "renters with kids", False),
+    ("person", "electric vehicles", True),
+    ("person", "household.is_home_owner=true", True),
+    ("person", "zzzz nothing matches", True),
+    ("business", "salesforce", True),
+    ("business", "companies hiring engineers in california", True),
+    ("business", "software", False),
+]
+
+
+PLACES = [("person", "state", None), ("person", "county", "OH"), ("person", "zip5", "CA"),
+          ("business", "dma", "TX")]
+EXPORTS = [2, 9, 12]  # indexes into AUDIENCES whose full CSV export is fingerprinted
+
+
 def build(tmp):
     raw = os.path.join(tmp, "raw")
     out = os.path.join(tmp, "AUDIENCE")
@@ -59,6 +79,8 @@ def build(tmp):
 
 
 def answers(drive):
+    import shutil
+    logs = os.path.join(drive, "logs", "exports.log")
     s = AudienceStore.open(drive, PASSPHRASE)
     out = []
     try:
@@ -70,10 +92,30 @@ def answers(drive):
             out.append({"entity": entity, "expr": expr, "employer_expr": emp,
                         "description": aud.describe(), "count": len(keys),
                         "first_keys": [int(k) for k in first], "first_rows": rows})
+        searches = []
+        for entity, query, include_geo in SEARCHES:
+            hits = s.index[entity].search(query, limit=10, include_geo=include_geo)
+            searches.append({"entity": entity, "query": query, "include_geo": include_geo,
+                             "codes": [m.trait.code for m in hits],
+                             "scores": [round(m.score, 9) for m in hits]})
+        places = []
+        for entity, level, parent in PLACES:
+            places.append({"entity": entity, "level": level, "parent": parent,
+                           "codes": [t.code for t in s.list_places(entity, level, parent)]})
+        exports = []
+        import hashlib, tempfile as _tf
+        for i in EXPORTS:
+            entity, expr, emp = AUDIENCES[i]
+            with _tf.TemporaryDirectory() as d:
+                path = os.path.join(d, "x.csv")
+                r = s.export(Audience(entity, expr, emp), path=path)
+                with open(path, "rb") as f:
+                    digest = hashlib.sha256(f.read()).hexdigest()
+            exports.append({"audience_index": i, "rows": r["rows"], "sha256": digest})
     finally:
         s.close()
     return {"generator_args": GEN_ARGS, "build_date": BUILD_DATE, "passphrase": PASSPHRASE,
-            "audiences": out}
+            "audiences": out, "searches": searches, "places": places, "exports": exports}
 
 
 def main(argv=None):
@@ -94,6 +136,9 @@ def main(argv=None):
             for g, w in zip(got["audiences"], want["audiences"]):
                 if g != w:
                     print("MISMATCH:", w["description"], "want", w["count"], "got", g["count"])
+            for g, w in zip(got.get("searches", []), want.get("searches", [])):
+                if g != w:
+                    print("SEARCH MISMATCH:", w["query"], "want", w["codes"][:3], "got", g["codes"][:3])
             return 1
         print("Answer key matches.")
         return 0

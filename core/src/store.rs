@@ -4,6 +4,9 @@
 
 use crate::crypto::{decrypt_blob, derive_keys, encrypt_blob, random_nonce, KeyInfo};
 use crate::query::{evaluate, parse, refs, to_text, ExpressionError, Node};
+use crate::search::{Match, Trait, TraitIndex};
+use crate::sysinfo::total_ram_bytes;
+use std::collections::VecDeque;
 use duckdb::types::Value as DValue;
 use duckdb::{params, Connection};
 use roaring::RoaringBitmap;
@@ -131,17 +134,6 @@ impl Audience {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct Trait {
-    pub trait_id: i32,
-    pub code: String,
-    pub domain: String,
-    pub label: String,
-    pub description: String,
-    pub availability_note: Option<String>,
-    pub size: i64,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OptOutEntry {
     pub entity: String,
@@ -151,34 +143,68 @@ pub struct OptOutEntry {
     pub added_at: String,
 }
 
+/// Least-recently-used cache of trait bitmaps, bounded by serialized size in bytes.
+struct BitmapCache {
+    budget: usize,
+    used: usize,
+    items: HashMap<(Entity, i32), (RoaringBitmap, usize)>,
+    order: VecDeque<(Entity, i32)>,
+}
+
+impl BitmapCache {
+    fn new(budget: usize) -> Self {
+        BitmapCache { budget, used: 0, items: HashMap::new(), order: VecDeque::new() }
+    }
+    fn touch(&mut self, key: (Entity, i32)) {
+        if let Some(pos) = self.order.iter().position(|k| *k == key) {
+            self.order.remove(pos);
+        }
+        self.order.push_back(key);
+    }
+    fn get(&mut self, key: &(Entity, i32)) -> Option<RoaringBitmap> {
+        let bm = self.items.get(key)?.0.clone();
+        self.touch(*key);
+        Some(bm)
+    }
+    fn put(&mut self, key: (Entity, i32), bm: RoaringBitmap, size: usize) {
+        if let Some((_, old)) = self.items.insert(key, (bm, size)) {
+            self.used -= old;
+        }
+        self.used += size;
+        self.touch(key);
+        while self.used > self.budget && self.order.len() > 1 {
+            if let Some(k) = self.order.pop_front() {
+                if let Some((_, s)) = self.items.remove(&k) {
+                    self.used -= s;
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SavedAudience {
+    pub name: String,
+    pub entity: Entity,
+    pub expr: Option<String>,
+    pub employer_expr: Option<String>,
+    pub saved_at: String,
+}
+
+pub const PLACE_LEVELS: &[&str] = &["state", "county", "zip5", "dma", "cbsa"];
+pub const EXPORT_BATCH: usize = 100_000;
+
 pub struct Store {
     con: Connection,
     root: PathBuf,
     pub low_memory: bool,
     pub meta: Map<String, Value>,
     counts: HashMap<Entity, u32>,
-    traits: HashMap<Entity, HashMap<String, Trait>>,
-    cache: HashMap<(Entity, i32), RoaringBitmap>,
-    cache_bytes: usize,
-    cache_budget: usize,
+    traits: HashMap<Entity, TraitIndex>,
+    cache: BitmapCache,
     optout_key: [u8; 32],
     pub optouts: Vec<OptOutEntry>,
-}
-
-/// Total physical RAM, best effort (falls back to 16 GB).
-pub fn total_ram_bytes() -> u64 {
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(s) = fs::read_to_string("/proc/meminfo") {
-            if let Some(kb) = s.lines().find(|l| l.starts_with("MemTotal")).and_then(|l| {
-                l.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok())
-            }) {
-                return kb * 1024;
-            }
-        }
-    }
-    // TODO(phase 5): sysctl hw.memsize on macOS, GlobalMemoryStatusEx on Windows.
-    16 << 30
+    pub saved: Vec<SavedAudience>,
 }
 
 fn sql_str(s: &str) -> String {
@@ -232,11 +258,10 @@ impl Store {
             meta,
             counts,
             traits: HashMap::new(),
-            cache: HashMap::new(),
-            cache_bytes: 0,
-            cache_budget: (ram as f64 * if low { 0.05 } else { 0.25 }) as usize,
+            cache: BitmapCache::new((ram as f64 * if low { 0.05 } else { 0.25 }) as usize),
             optout_key: keys.optout_key,
             optouts: Vec::new(),
+            saved: Vec::new(),
         };
         for e in [Entity::Person, Entity::Business] {
             let t = store.load_traits(e)?;
@@ -247,12 +272,17 @@ impl Store {
             let plain = decrypt_blob(&store.optout_key, &fs::read(opt)?).map_err(StoreError::Crypto)?;
             store.optouts = serde_json::from_slice(&plain).map_err(|e| StoreError::Invalid(e.to_string()))?;
         }
+        let saved = store.root.join("data").join("saved.enc");
+        if saved.exists() {
+            let plain = decrypt_blob(&store.optout_key, &fs::read(saved)?).map_err(StoreError::Crypto)?;
+            store.saved = serde_json::from_slice(&plain).map_err(|e| StoreError::Invalid(e.to_string()))?;
+        }
         Ok(store)
     }
 
-    fn load_traits(&self, e: Entity) -> Result<HashMap<String, Trait>> {
+    fn load_traits(&self, e: Entity) -> Result<TraitIndex> {
         let mut st = self.con.prepare(&format!(
-            "SELECT trait_id, trait_code, domain, label, description, availability_note, size FROM {}",
+            "SELECT trait_id, trait_code, domain, name, value, label, description, availability_note, size, search_text FROM {}",
             e.trait_table()
         ))?;
         let rows = st.query_map([], |r| {
@@ -260,33 +290,38 @@ impl Store {
                 trait_id: r.get(0)?,
                 code: r.get(1)?,
                 domain: r.get(2)?,
-                label: r.get(3)?,
-                description: r.get(4)?,
-                availability_note: r.get(5)?,
-                size: r.get(6)?,
+                name: r.get(3)?,
+                value: r.get(4)?,
+                label: r.get(5)?,
+                description: r.get(6)?,
+                availability_note: r.get(7)?,
+                size: r.get(8)?,
+                search_text: r.get(9)?,
             })
         })?;
-        let mut m = HashMap::new();
-        for t in rows {
-            let t = t?;
-            m.insert(t.code.clone(), t);
-        }
-        Ok(m)
+        let traits = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(TraitIndex::new(traits))
     }
 
-    pub fn traits(&self, e: Entity) -> impl Iterator<Item = &Trait> {
-        self.traits[&e].values()
+    pub fn traits(&self, e: Entity) -> &[Trait] {
+        &self.traits[&e].traits
     }
 
     pub fn trait_by_code(&self, e: Entity, code: &str) -> Result<&Trait> {
         self.traits[&e].get(code).ok_or_else(|| StoreError::UnknownTrait(code.to_string()))
     }
 
+    /// Plain-words trait suggestions (see search.rs). Nothing is added to an audience.
+    pub fn search_traits(&self, e: Entity, query: &str, limit: usize, include_geo: bool) -> Vec<Match> {
+        self.traits[&e].search(query, limit, include_geo)
+    }
+
     pub fn bitmap(&mut self, e: Entity, code: &str) -> Result<RoaringBitmap> {
         let id = self.trait_by_code(e, code)?.trait_id;
         if let Some(b) = self.cache.get(&(e, id)) {
-            return Ok(b.clone());
+            return Ok(b);
         }
+        let _t = Prof::new(format!("bitmap {code}"));
         let blob: Option<Vec<u8>> = self
             .con
             .query_row(&format!("SELECT bitmap FROM {} WHERE trait_id = ?", e.bitmap_table()), params![id], |r| r.get(0))
@@ -296,12 +331,7 @@ impl Store {
             None => RoaringBitmap::new(),
         };
         let size = blob.map(|b| b.len()).unwrap_or(0);
-        if self.cache_bytes + size > self.cache_budget {
-            self.cache.clear();
-            self.cache_bytes = 0;
-        }
-        self.cache_bytes += size;
-        self.cache.insert((e, id), bm.clone());
+        self.cache.put((e, id), bm.clone(), size);
         Ok(bm)
     }
 
@@ -327,6 +357,7 @@ impl Store {
     }
 
     fn load_keys(&self, table: &str, col: &str, keys: &RoaringBitmap) -> Result<()> {
+        let _t = Prof::new(format!("load_keys {table} n={}", keys.len()));
         self.con.execute_batch(&format!("CREATE OR REPLACE TEMP TABLE {table} ({col} UINTEGER)"))?;
         let mut app = self.con.appender(table)?;
         for k in keys.iter() {
@@ -364,7 +395,11 @@ impl Store {
     }
 
     /// Same SQL as Python's `_rows_sql` (default columns, contacts as email_1.., phone_1..).
-    fn rows_sql(&self, aud: &Audience, k: usize, sort: Option<&str>, desc: bool, limit: Option<usize>, offset: usize) -> Result<String> {
+    /// `range` = (first, last) key of the batch. Tables are stored in key order, so the
+    /// BETWEEN filters let DuckDB skip every row group outside the batch instead of
+    /// rescanning whole tables per batch. Results are unchanged.
+    #[allow(clippy::too_many_arguments)]
+    fn rows_sql_range(&self, aud: &Audience, k: usize, sort: Option<&str>, desc: bool, limit: Option<usize>, offset: usize, range: Option<(u32, u32)>) -> Result<String> {
         let person = aud.entity == Entity::Person;
         let (base, key, contacts, cols) = if person {
             ("aud.people", "person_key", "aud.contacts", PERSON_COLUMNS)
@@ -376,26 +411,36 @@ impl Store {
                 return Err(StoreError::Invalid(format!("Cannot sort by {s}")));
             }
         }
+        let within = |alias: &str, col: &str| match range {
+            Some((lo, hi)) => format!(" AND {alias}.{col} BETWEEN {lo} AND {hi}"),
+            None => String::new(),
+        };
+        let cw = within("c", key);
+        let ew = within("e", "person_key");
+        let bw = match range {
+            Some((lo, hi)) => format!("WHERE b.{key} BETWEEN {lo} AND {hi}"),
+            None => String::new(),
+        };
         let mut select: Vec<String> = cols.iter().map(|c| format!("b.{c}")).collect();
         select.extend((1..=k).map(|i| format!("em.v[{i}] AS email_{i}")));
         select.extend((1..=k).map(|i| format!("ph.v[{i}] AS phone_{i}")));
         let mut joins = format!(
-            "LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'email' GROUP BY 1) em USING ({key}) \
-             LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'phone' GROUP BY 1) ph USING ({key}) "
+            "LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'email'{cw} GROUP BY 1) em USING ({key}) \
+             LEFT JOIN (SELECT c.{key}, list(c.value ORDER BY c.rank) AS v FROM {contacts} c JOIN sel USING ({key}) WHERE c.kind = 'phone'{cw} GROUP BY 1) ph USING ({key}) "
         );
         if person && aud.employer_expr.is_some() {
             select.push("emp.employer".into());
-            joins.push_str(
+            joins.push_str(&format!(
                 "LEFT JOIN (SELECT e.person_key, min(bz.name) AS employer FROM aud.employment e JOIN sel USING (person_key) \
-                 JOIN sel_emp USING (business_key) JOIN aud.businesses bz USING (business_key) GROUP BY 1) emp USING (person_key) ",
-            );
+                 JOIN sel_emp USING (business_key) JOIN aud.businesses bz USING (business_key) WHERE TRUE{ew} GROUP BY 1) emp USING (person_key) "
+            ));
         }
         let order = match sort {
             Some(s) => format!("b.{s} {} NULLS LAST, b.{key}", if desc { "DESC" } else { "ASC" }),
             None => format!("b.{key}"),
         };
         let lim = limit.map(|l| format!("LIMIT {l} OFFSET {offset}")).unwrap_or_default();
-        Ok(format!("SELECT {} FROM {base} b JOIN sel USING ({key}) {joins} ORDER BY {order} {lim}", select.join(", ")))
+        Ok(format!("SELECT {} FROM {base} b JOIN sel USING ({key}) {joins} {bw} ORDER BY {order} {lim}", select.join(", ")))
     }
 
     fn prepare_rows(&mut self, aud: &Audience, keys: &RoaringBitmap) -> Result<()> {
@@ -409,14 +454,21 @@ impl Store {
 
     /// Rows as JSON objects. Emails and phones are masked unless `reveal` (see app-api.md).
     pub fn preview(&mut self, aud: &Audience, limit: usize, offset: usize, sort: Option<&str>, desc: bool, reveal: bool) -> Result<Vec<Map<String, Value>>> {
+        let _total = Prof::new("preview total".to_string());
+        let t_res = Prof::new("preview resolve".to_string());
         let mut keys = self.resolve(aud)?;
+        drop(t_res);
         let mut off = offset;
         if sort.is_none() {
             keys = keys.iter().skip(offset).take(limit).collect();
             off = 0;
         }
+        let t_prep = Prof::new("preview prepare".to_string());
         self.prepare_rows(aud, &keys)?;
-        let sql = self.rows_sql(aud, 3, sort, desc, Some(limit), off)?;
+        drop(t_prep);
+        let range = if sort.is_none() { keys.min().zip(keys.max()) } else { None };
+        let sql = self.rows_sql_range(aud, 3, sort, desc, Some(limit), off, range)?;
+        let _t = Prof::new("preview query".to_string());
         let mut st = self.con.prepare(&sql)?;
         let mut rows = st.query([])?;
         let names: Vec<String> = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
@@ -451,21 +503,112 @@ impl Store {
     }
 
     pub fn export(&mut self, aud: &Audience, path: &Path, max_identifiers: usize) -> Result<u64> {
+        self.export_with_progress(aud, path, max_identifiers, |_, _| {})
+    }
+
+    /// Export in batches of EXPORT_BATCH keys (in key order, so the file is identical to a
+    /// single-pass export), calling `progress(done, total)` after each batch.
+    pub fn export_with_progress<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, max_identifiers: usize, progress: F) -> Result<u64> {
+        self.export_batched(aud, path, max_identifiers, EXPORT_BATCH, progress)
+    }
+
+    /// As `export_with_progress`, with an explicit batch size (tests use small batches).
+    pub fn export_batched<F: FnMut(u64, u64)>(&mut self, aud: &Audience, path: &Path, max_identifiers: usize, batch: usize, mut progress: F) -> Result<u64> {
+        use std::io::Write;
         let keys = self.resolve(aud)?;
-        self.prepare_rows(aud, &keys)?;
-        let sql = self.rows_sql(aud, max_identifiers, None, false, None, 0)?;
-        self.con.execute_batch(&format!("COPY ({sql}) TO {} (HEADER, DELIMITER ',')", sql_str(&path.display().to_string())))?;
+        let total = keys.len();
+        if let Some(emp) = aud.employer_expr.clone() {
+            let biz = self.eval(Entity::Business, Some(&emp))?;
+            self.load_keys("sel_emp", "business_key", &biz)?;
+        }
+        let part = path.with_extension("part.csv");
+        let mut out = fs::File::create(path)?;
+        let all: Vec<u32> = keys.iter().collect();
+        let mut chunks: Vec<&[u32]> = all.chunks(batch.max(1)).collect();
+        if chunks.is_empty() {
+            chunks.push(&[]); // still write the header
+        }
+        let mut done = 0u64;
+        for (i, chunk) in chunks.iter().enumerate() {
+            let bm: RoaringBitmap = chunk.iter().copied().collect();
+            self.load_keys("sel", aud.entity.key(), &bm)?;
+            let range = chunk.first().zip(chunk.last()).map(|(a, b)| (*a, *b));
+            let sql = self.rows_sql_range(aud, max_identifiers, None, false, None, 0, range)?;
+            let header = if i == 0 { "true" } else { "false" };
+            self.con.execute_batch(&format!(
+                "COPY ({sql}) TO {} (HEADER {header}, DELIMITER ',')",
+                sql_str(&part.display().to_string())
+            ))?;
+            out.write_all(&fs::read(&part)?)?;
+            done += chunk.len() as u64;
+            progress(done, total);
+        }
+        out.flush()?;
+        let _ = fs::remove_file(&part);
         let rec = serde_json::json!({
             "time": chrono_like_now(), "audience": aud.describe()?, "entity": aud.entity.as_str(),
-            "expr": aud.expr, "employer_expr": aud.employer_expr, "rows": keys.len(),
+            "expr": aud.expr, "employer_expr": aud.employer_expr, "rows": total,
             "file": path.file_name().map(|f| f.to_string_lossy().to_string()),
         });
         let logs = self.root.join("logs");
         fs::create_dir_all(&logs)?;
-        use std::io::Write;
         let mut f = fs::OpenOptions::new().create(true).append(true).open(logs.join("exports.log"))?;
         writeln!(f, "{rec}")?;
-        Ok(keys.len())
+        Ok(total)
+    }
+
+    /// Places for the location picker, largest first; `parent` = state code (see Python).
+    pub fn list_places(&self, e: Entity, level: &str, parent: Option<&str>) -> Result<Vec<Trait>> {
+        if !PLACE_LEVELS.contains(&level) {
+            return Err(StoreError::Invalid(format!("level must be one of {PLACE_LEVELS:?}")));
+        }
+        let idx = &self.traits[&e];
+        let mut out: Vec<Trait> = match parent {
+            None => idx.traits.iter().filter(|t| t.domain == "geo" && t.name == level).cloned().collect(),
+            Some(st) => {
+                let table = if e == Entity::Person { "aud.people" } else { "aud.businesses" };
+                let mut q = self.con.prepare(&format!("SELECT DISTINCT {level} FROM {table} WHERE state = ? AND {level} IS NOT NULL"))?;
+                let vals: Vec<String> = q.query_map(params![st], |r| r.get(0))?.filter_map(|r| r.ok()).collect();
+                vals.iter().filter_map(|v| idx.get(&format!("geo.{level}={v}")).cloned()).collect()
+            }
+        };
+        out.sort_by(|a, b| b.size.cmp(&a.size).then(a.code.cmp(&b.code)));
+        Ok(out)
+    }
+
+    fn save_list<T: Serialize>(&self, file: &str, items: &T) -> Result<()> {
+        let blob = encrypt_blob(&self.optout_key, &serde_json::to_vec(items).unwrap(), random_nonce());
+        let path = self.root.join("data").join(file);
+        let tmp = path.with_extension("enc.new");
+        fs::write(&tmp, blob)?;
+        fs::rename(tmp, path)?;
+        Ok(())
+    }
+
+    pub fn saved_put(&mut self, name: &str, aud: &Audience) -> Result<()> {
+        if name.trim().is_empty() {
+            return Err(StoreError::Invalid("A saved audience needs a name".into()));
+        }
+        aud.describe()?;
+        self.saved.retain(|s| s.name != name);
+        self.saved.push(SavedAudience {
+            name: name.into(), entity: aud.entity, expr: aud.expr.clone(),
+            employer_expr: aud.employer_expr.clone(), saved_at: chrono_like_now(),
+        });
+        self.save_list("saved.enc", &self.saved)
+    }
+
+    pub fn saved_delete(&mut self, name: &str) -> Result<bool> {
+        let before = self.saved.len();
+        self.saved.retain(|s| s.name != name);
+        self.save_list("saved.enc", &self.saved)?;
+        Ok(self.saved.len() < before)
+    }
+
+    pub fn saved_list(&self) -> Vec<SavedAudience> {
+        let mut v = self.saved.clone();
+        v.sort_by_key(|s| s.name.to_lowercase());
+        v
     }
 
     pub fn optout(&mut self, kind: &str, value: &str, e: Entity) -> Result<usize> {
@@ -489,11 +632,7 @@ impl Store {
         if keys.is_empty() {
             self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: -1, kind: kind.into(), value: v, added_at: now });
         }
-        let blob = encrypt_blob(&self.optout_key, &serde_json::to_vec(&self.optouts).unwrap(), random_nonce());
-        let path = self.root.join("data").join("optouts.enc");
-        let tmp = path.with_extension("enc.new");
-        fs::write(&tmp, blob)?;
-        fs::rename(tmp, path)?;
+        self.save_list("optouts.enc", &self.optouts)?;
         Ok(keys.len())
     }
 }
@@ -521,4 +660,19 @@ pub fn mask_phone(v: &str) -> String {
 fn chrono_like_now() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     format!("unix:{secs}")
+}
+
+/// Prints elapsed time on drop when AUD_PROFILE is set (development aid).
+struct Prof(String, std::time::Instant);
+impl Prof {
+    fn new(label: String) -> Self {
+        Prof(label, std::time::Instant::now())
+    }
+}
+impl Drop for Prof {
+    fn drop(&mut self) {
+        if std::env::var_os("AUD_PROFILE").is_some() {
+            eprintln!("[prof] {:>8.3}s  {}", self.1.elapsed().as_secs_f64(), self.0);
+        }
+    }
 }

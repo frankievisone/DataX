@@ -20,3 +20,7 @@ __pycache__/
 # Rust build output
 core/target/
 target/
+
+# UI
+app/ui/node_modules/
+app/ui/dist/

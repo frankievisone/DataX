@@ -92,7 +92,8 @@ class TraitIndex:
     def _expand(self, query: str):
         q = query.lower()
         geo = []
-        for name, code in STATE_NAMES.items():
+        # Longest names first, so "west virginia" is not read as "virginia".
+        for name, code in sorted(STATE_NAMES.items(), key=lambda kv: (-len(kv[0]), kv[0])):
             if re.search(rf"\b{name}\b", q):
                 geo.append(f"geo.state={code}")
                 q = re.sub(rf"\b{name}\b", " ", q)
@@ -138,5 +139,6 @@ class TraitIndex:
             if scores[i] <= 0:
                 break
             out.append(Match(self.traits[i], float(scores[i])))
-        out.sort(key=lambda m: (-round(m.score, 3), -m.trait.size))
+        # Tie-break on score rounded to 3 places (same formula in the Rust port), then size.
+        out.sort(key=lambda m: (-math.floor(m.score * 1000 + 0.5), -m.trait.size))
         return out[:limit]

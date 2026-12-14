@@ -1,0 +1,257 @@
+// Mock backend for browser development (`npm run dev`): a few thousand fake people and
+// businesses generated in memory from a fixed seed. It follows the same API contract and
+// rules as the core (masking unless reveal, opt-outs excluded, sensitive-trait notes), so
+// screens can be built and reviewed without the drive. Never used inside the Tauri app.
+import { compact } from "../lib/format";
+import { maskEmail, maskPhone } from "../lib/format";
+import { evaluate, parse, refs } from "../lib/expr";
+import {
+  ApiError,
+  type Api,
+  type Audience,
+  type Entity,
+  type LockReason,
+  type OptOutEntry,
+  type PlaceLevel,
+  type Row,
+  type SavedAudience,
+  type TraitHit,
+} from "./types";
+
+function rng(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const STATES = ["CA", "TX", "FL", "NY", "PA", "IL", "OH", "GA", "NC", "MI", "CO", "VA"];
+const FIRST = ["James", "Mary", "Robert", "Patricia", "John", "Jennifer", "Maria", "Wei", "Aisha", "Raj"];
+const LAST = ["Smith", "Johnson", "Garcia", "Miller", "Davis", "Lopez", "Lee", "Nguyen", "Patel", "Kim"];
+const NOTE = "Withheld for residents of CO, TX, VA and other states under state privacy laws, so counts are lower than the trait's national size.";
+
+type T = { code: string; label: string; domain: string; p: number; note?: string };
+const PERSON_TRAITS: T[] = [
+  { code: "household.is_home_owner=true", label: "Homeowner", domain: "household", p: 0.62 },
+  { code: "household.is_home_owner=false", label: "Renter", domain: "household", p: 0.38 },
+  { code: "household.has_children_in_household=true", label: "Children in household", domain: "household", p: 0.35 },
+  { code: "employment.job_level=Director", label: "Job level: Director", domain: "employment", p: 0.08 },
+  { code: "employment.job_level=VP", label: "Job level: VP", domain: "employment", p: 0.04 },
+  { code: "employment.job_level=C-Team", label: "Job level: C-Team", domain: "employment", p: 0.03 },
+  { code: "intent.Home>Solar Energy", label: "Researching solar panels", domain: "intent", p: 0.04 },
+  { code: "intent.Auto>Electric Vehicles", label: "Researching electric vehicles", domain: "intent", p: 0.05 },
+  { code: "intent.Finance>Mortgages", label: "Shopping for a mortgage", domain: "intent", p: 0.03 },
+  { code: "affinity.Pets>Dog Owners", label: "Dog owner", domain: "affinity", p: 0.3 },
+  { code: "affinity.Outdoors>Fishing", label: "Fishing enthusiast", domain: "affinity", p: 0.08 },
+  { code: "affinity.News>Conservative Talk Radio", label: "Listens to conservative talk radio", domain: "affinity", p: 0.06 },
+  { code: "political.donated_political_cause_recently=true", label: "Recent political donor", domain: "political", p: 0.06 },
+  { code: "religion.Christian", label: "Christian", domain: "religion", p: 0.4, note: NOTE },
+];
+const BUSINESS_TRAITS: T[] = [
+  { code: "techstack.Salesforce", label: "Uses Salesforce", domain: "techstack", p: 0.08 },
+  { code: "techstack.HubSpot", label: "Uses HubSpot", domain: "techstack", p: 0.1 },
+  { code: "techstack.AWS", label: "Uses AWS", domain: "techstack", p: 0.15 },
+  { code: "hiring.Hiring Engineers", label: "Hiring Engineers", domain: "hiring", p: 0.04 },
+  { code: "industry.Software", label: "Industry: Software", domain: "industry", p: 0.1 },
+  { code: "industry.Construction", label: "Industry: Construction", domain: "industry", p: 0.1 },
+];
+
+interface Rec { key: number; row: Row; traits: Set<string> }
+
+function build(entity: Entity, n: number, traits: T[], seed: number): Rec[] {
+  const r = rng(seed);
+  const out: Rec[] = [];
+  for (let key = 0; key < n; key++) {
+    const state = STATES[Math.floor(r() * STATES.length)];
+    const zip = String(10000 + STATES.indexOf(state) * 1800 + Math.floor(r() * 5) * 37).padStart(5, "0");
+    const set = new Set<string>([`geo.state=${state}`, `geo.zip5=${zip}`, `geo.county=${state}:County ${1 + Math.floor(r() * 3)}`]);
+    for (const t of traits) {
+      if (t.note && ["CO", "TX", "VA"].includes(state)) continue; // withheld, as in the real build
+      if (r() < t.p) set.add(t.code);
+    }
+    if (set.has("household.is_home_owner=true")) set.delete("household.is_home_owner=false");
+    const first = FIRST[Math.floor(r() * FIRST.length)];
+    const last = LAST[Math.floor(r() * LAST.length)];
+    const row: Row =
+      entity === "person"
+        ? { first_name: first, last_name: last, city: `${state} City`, state, zip5: zip,
+            birth_year: 1940 + Math.floor(r() * 66), email_1: `${first}.${last}${key}@example.com`.toLowerCase(),
+            phone_1: `${200 + Math.floor(r() * 700)}555${String(Math.floor(r() * 10000)).padStart(4, "0")}` }
+        : { name: `${last} Holdings ${key}`, city: `${state} City`, state, zip5: zip,
+            website: `www.biz${key}.example.com`, email_1: `info@biz${key}.example.com`,
+            phone_1: `${200 + Math.floor(r() * 700)}555${String(Math.floor(r() * 10000)).padStart(4, "0")}` };
+    out.push({ key, row, traits: set });
+  }
+  return out;
+}
+
+const DATA: Record<Entity, Rec[]> = {
+  person: build("person", 4000, PERSON_TRAITS, 7),
+  business: build("business", 400, BUSINESS_TRAITS, 8),
+};
+const EMPLOYER = new Map<number, number>(DATA.person.filter((_, i) => i % 3 === 0).map((p) => [p.key, p.key % 400]));
+
+function catalog(entity: Entity): TraitHit[] {
+  const list = entity === "person" ? PERSON_TRAITS : BUSINESS_TRAITS;
+  const counts = new Map<string, number>();
+  for (const rec of DATA[entity]) for (const c of rec.traits) counts.set(c, (counts.get(c) ?? 0) + 1);
+  const base = list.map((t) => ({ code: t.code, label: t.label, domain: t.domain, availability_note: t.note ?? null }));
+  const geo = [...counts.keys()].filter((c) => c.startsWith("geo.")).map((c) => {
+    const [name, value] = c.slice(4).split("=");
+    return { code: c, label: `${name === "zip5" ? "ZIP" : name[0].toUpperCase() + name.slice(1)}: ${value}`, domain: "geo", availability_note: null };
+  });
+  return [...base, ...geo].map((t) => ({ ...t, size: counts.get(t.code) ?? 0, score: 0 }));
+}
+const CATALOG: Record<Entity, TraitHit[]> = { person: catalog("person"), business: catalog("business") };
+
+const optouts: (OptOutEntry & { key: number })[] = [];
+const saved: SavedAudience[] = [];
+let unlocked = false;
+const lockHandlers = new Set<(r: LockReason) => void>();
+const delay = <V>(v: V, ms = 120) => new Promise<V>((res) => setTimeout(() => res(v), ms));
+
+function need() {
+  if (!unlocked) throw new ApiError("LOCKED", "Locked");
+}
+
+function resolve(a: Audience): Rec[] {
+  const recs = DATA[a.entity];
+  const known = new Set(CATALOG[a.entity].map((t) => t.code));
+  const run = (entity: Entity, expr: string | null): Set<number> => {
+    const all = () => new Set(DATA[entity].map((r) => r.key));
+    if (!expr) return all();
+    let node;
+    try {
+      node = parse(expr);
+    } catch (e) {
+      throw new ApiError("BAD_EXPRESSION", (e as Error).message);
+    }
+    const cat = new Set(CATALOG[entity].map((t) => t.code));
+    for (const c of refs(node)) if (!cat.has(c)) throw new ApiError("UNKNOWN_TRAIT", `Unknown trait: ${c}`);
+    return evaluate(node, (code) => new Set(DATA[entity].filter((r) => r.traits.has(code)).map((r) => r.key)), all);
+  };
+  void known;
+  let keys = run(a.entity, a.expr);
+  if (a.employer_expr) {
+    if (a.entity !== "person") throw new ApiError("INVALID", "An employer filter only applies to people");
+    const biz = run("business", a.employer_expr);
+    keys = new Set([...keys].filter((k) => EMPLOYER.has(k) && biz.has(EMPLOYER.get(k)!)));
+  }
+  const out = new Set(optouts.filter((o) => o.entity === a.entity).map((o) => o.key));
+  return recs.filter((r) => keys.has(r.key) && !out.has(r.key));
+}
+
+function describe(a: Audience): string {
+  const parts = [a.expr, a.employer_expr && `works at a business where ${a.employer_expr}`].filter(Boolean);
+  return `${a.entity === "person" ? "People" : "Businesses"}: ${parts.length ? parts.join(" AND ") : "everyone"}`;
+}
+
+export const mockApi: Api = {
+  findDrives: () => delay([{ path: "/Volumes/T7/AUDIENCE", label: "T7 (mock data)" }]),
+  unlock: async (_drive, passphrase) => {
+    await delay(null, 400);
+    if (passphrase !== "demo") throw new ApiError("WRONG_PASSPHRASE", "Wrong passphrase (the mock passphrase is: demo)");
+    unlocked = true;
+    return mockApi.info();
+  },
+  lock: async () => {
+    unlocked = false;
+    lockHandlers.forEach((h) => h("user"));
+  },
+  info: async () => {
+    need();
+    return { people: DATA.person.length, businesses: DATA.business.length, build_date: "2026-12-13", snapshot_id: "mock",
+             schema_version: 1, low_memory_mode: false, opt_outs: optouts.length, synthetic: true };
+  },
+  searchTraits: async (entity, query, limit = 15, includeGeo = true) => {
+    need();
+    const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+    const hits = CATALOG[entity]
+      .filter((t) => includeGeo || t.domain !== "geo")
+      .map((t) => {
+        const text = `${t.label} ${t.code}`.toLowerCase();
+        const score = words.reduce((s, w) => s + (text.includes(w.replace(/s$/, "")) ? 1 : 0), 0) * (t.domain === "geo" ? 0.3 : 1);
+        return { ...t, score };
+      })
+      .filter((t) => t.score > 0)
+      .sort((a, b) => b.score - a.score || b.size - a.size);
+    return delay(hits.slice(0, limit), 60);
+  },
+  listPlaces: async (entity, level: PlaceLevel, parent) => {
+    need();
+    return CATALOG[entity]
+      .filter((t) => t.code.startsWith(`geo.${level}=`))
+      .filter((t) => !parent || DATA[entity].some((r) => r.traits.has(`geo.state=${parent}`) && r.traits.has(t.code)))
+      .sort((a, b) => b.size - a.size);
+  },
+  count: async (a) => {
+    need();
+    const t0 = performance.now();
+    const n = resolve(a).length;
+    return delay({ count: n, ms: Math.round(performance.now() - t0), description: describe(a) }, 80);
+  },
+  preview: async (a, { limit, offset, sort, desc, reveal }) => {
+    need();
+    const t0 = performance.now();
+    let recs = resolve(a);
+    if (sort) recs = [...recs].sort((x, y) => String(x.row[sort] ?? "").localeCompare(String(y.row[sort] ?? "")) * (desc ? -1 : 1));
+    const rows = recs.slice(offset, offset + limit).map((r) => {
+      const row = { ...r.row };
+      if (a.employer_expr && EMPLOYER.has(r.key)) row.employer = String(DATA.business[EMPLOYER.get(r.key)!].row.name);
+      if (!reveal) {
+        row.email_1 = maskEmail(row.email_1 as string);
+        row.phone_1 = maskPhone(row.phone_1 as string);
+      }
+      return row;
+    });
+    return delay({ columns: rows[0] ? Object.keys(rows[0]) : [], rows, total: recs.length, ms: Math.round(performance.now() - t0) });
+  },
+  export: async (a, { label }, onProgress) => {
+    need();
+    const total = resolve(a).length;
+    for (let done = 0; done < total; done += Math.max(1, Math.ceil(total / 5))) {
+      onProgress?.(done, total);
+      await delay(null, 150);
+    }
+    onProgress?.(total, total);
+    return { rows: total, path: `/Volumes/T7/AUDIENCE/exports/${label.replace(/[^A-Za-z0-9 ._-]+/g, "").replace(/ /g, "-")}-2026-12-13.csv`, seconds: 0.8 };
+  },
+  optoutAdd: async (entity, kind, value) => {
+    need();
+    const v = kind === "email" ? value.trim().toLowerCase() : value.replace(/\D/g, "").slice(-10);
+    const matches = DATA[entity].filter((r) => (kind === "email" ? r.row.email_1 === v : r.row.phone_1 === v));
+    const now = new Date().toISOString().slice(0, 19);
+    for (const m of matches) optouts.push({ entity, kind, value_masked: kind === "email" ? maskEmail(v)! : maskPhone(v)!, added_at: now, matched: true, key: m.key });
+    if (!matches.length) optouts.push({ entity, kind, value_masked: kind === "email" ? maskEmail(v)! : maskPhone(v)!, added_at: now, matched: false, key: -1 });
+    return delay({ matched: matches.length });
+  },
+  optoutList: async () => {
+    need();
+    return { entries: optouts.map(({ key: _k, ...e }) => e), total: optouts.length };
+  },
+  savedList: async () => {
+    need();
+    return [...saved].sort((a, b) => a.name.localeCompare(b.name));
+  },
+  savedPut: async (name, a) => {
+    need();
+    const i = saved.findIndex((s) => s.name === name);
+    if (i >= 0) saved.splice(i, 1);
+    saved.push({ ...a, name, saved_at: new Date().toISOString().slice(0, 19) });
+  },
+  savedDelete: async (name) => {
+    need();
+    const i = saved.findIndex((s) => s.name === name);
+    if (i >= 0) saved.splice(i, 1);
+    return i >= 0;
+  },
+  onLocked: (h) => {
+    lockHandlers.add(h);
+    return () => lockHandlers.delete(h);
+  },
+};
+
+export const mockSummary = `${compact(DATA.person.length)} fake people, ${compact(DATA.business.length)} fake businesses`;

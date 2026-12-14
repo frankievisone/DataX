@@ -7,37 +7,25 @@ Before every session: "Read CLAUDE.md. We're on phase N. Follow docs/phase-plans
 
 ---
 
-## Phase 3b: finish the Rust core
-
-The Python engine is done and tested. The Rust core (`core/`) already has the expression
-parser, the crypto (byte-compatible with Python, proven by `core/tests/compat.rs`), the
-store with a CLI, and passes the golden answer key. What's left:
+## Phase 3b: finish the Rust core (done in session two)
 
 - [x] `cargo test --features db` passes, including `tests/golden.rs` against the reference drive
-- [x] `preview` masks contacts unless `reveal` (match `mask_email` / `mask_phone` in store.py)
-- [ ] Port the remaining Python tests (opt-out persistence, wrong passphrase, export log, sorting)
-- [ ] Trait search: port `search.py` (tokens, plural folding, synonyms, state names, scoring)
-- [ ] `list_places` for the geography picker
-- [ ] Export progress callback (count rows written per 100,000-key batch)
-- [ ] RAM detection on macOS (`sysctl hw.memsize`) and Windows (`GlobalMemoryStatusEx`)
-- [ ] Real LRU bitmap cache (the current one clears everything when full)
-- [ ] Saved audiences file `data/saved.enc` (same AES-GCM format as opt-outs)
-- [ ] Benchmark binary matching `bench/benchmark.py`; compare with Python on the same drive
+- [x] `preview` masks contacts unless `reveal`
+- [x] Trait search ported; identical rankings and scores on 11 answer-key queries
+- [x] `list_places` for the geography picker (Python + Rust, in the answer key)
+- [x] Batched export with progress callback; byte-identical to Python (answer key)
+- [x] Real LRU bitmap cache
+- [x] Saved audiences in `data/saved.enc`
+- [x] Session layer with idle and drive-removal auto-lock (`core/src/session.rs`)
+- [x] Rust benchmark (`audience-bench`), on par with Python
+- [ ] **Verify on your machine:** RAM detection on macOS and Windows (`core/src/sysinfo.rs`
+      was written but could not be compiled for those targets in the cloud session)
 
-**Prompt:**
-> Read CLAUDE.md and docs/app-api.md. Finish Phase 3b in core/. First build the reference
-> drive with `python tests/golden/make_golden.py --check --keep /tmp/golden-drive`, then run
-> `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` and fix anything
-> that fails. Then work through the Phase 3b checklist in docs/phase-plans.md one item at a
-> time, adding a Rust test for each that compares against the Python engine on the same
-> drive. Don't change the on-disk formats.
-
-**Done when:** all Rust tests pass, the golden test passes, and the Rust benchmark is at
-least as fast as the Python one on a 2 million person synthetic drive.
-
-**Watch for:** DuckDB version mismatch (the Rust crate bundles its own DuckDB; the file
-must be readable by it, so build drives with the same major version or newer reader);
-Windows paths in SQL strings (always escape quotes, prefer forward slashes).
+**Check on your machine first:**
+> Read CLAUDE.md. Build the reference drive with
+> `python tests/golden/make_golden.py --check --keep /tmp/golden-drive`, then run
+> `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` in core/ and fix
+> anything platform-specific (sysinfo.rs on this OS, Windows path quoting in SQL).
 
 ---
 
@@ -58,26 +46,43 @@ Windows paths in SQL strings (always escape quotes, prefer forward slashes).
 
 ## Phase 4: Tauri desktop app
 
-- [ ] `app/` with Tauri 2 + React + TypeScript + Vite; Rust side depends on `core/`
-- [ ] Commands and events exactly as docs/app-api.md
-- [ ] Screens exactly as docs/ui-screens.md
-- [ ] Security: no network capabilities; strict CSP; CI check for network permissions and
-      remote URLs in the bundle
-- [ ] Idle auto-lock (15 min) and drive-removal detection
-- [ ] Builder state compiles to the expression syntax; unit tests for the compiler
+Already in `app/ui` (session two): API types, the real (`tauri.ts`) and mock (`mock.ts`)
+backends, builder compiler (matches Python on shared cases), expression parser for instant
+feedback, masking, and the screens: Unlock, Builder (three modes, groups, exclusions, trait
+search with availability notes, live count with stale-reply protection, advanced editor),
+Results (paging, sorting, reveal), Export dialog with progress, Opt-outs, Saved audiences.
+24 tests including two end-to-end flows. `npm run dev` shows it in a browser with mock data
+(passphrase `demo`).
+
+Still to do:
+
+- [ ] `app/src-tauri`: Tauri 2 project depending on `../../core` with feature `db`
+- [ ] Commands exactly as docs/app-api.md, each a thin wrapper over
+      `Session::with_store` returning `{code, message}` errors (map `StoreError` and
+      `SessionError` to the error codes in app-api.md)
+- [ ] `find_drives`: scan mounted volumes (macOS `/Volumes/*`, Windows drive letters) and the
+      app's own location for `AUDIENCE/data/audience.duckdb`
+- [ ] A 30-second timer calling `Session::check()` and emitting `locked` with the reason
+- [ ] `export` emits `export_progress` from `Store::export_with_progress`
+- [ ] Capabilities: only these commands + dialog save/open; no http, shell or updater
+- [ ] UI finishing: virtualized results table (TanStack Virtual) for fast scrolling, location
+      picker using `list_places`, opt-out CSV import, export log view, data info panel
+- [ ] Run `npm run check:offline` in CI
 
 **Prompt:**
-> Read CLAUDE.md, docs/app-api.md and docs/ui-screens.md. Create the Tauri 2 app in app/
-> using the core/ crate. Implement the commands in app-api.md first with tests, then the
-> five screens. No network access of any kind: deny it in capabilities, set a strict CSP,
-> and add a CI check that fails on any network permission or remote URL. Test against a
-> synthetic drive built with build/pipeline.py.
+> Read CLAUDE.md, docs/app-api.md and docs/ui-screens.md. The UI in app/ui is built and
+> tested against a mock. Create the Tauri 2 shell in app/src-tauri that serves app/ui and
+> implements every command in docs/app-api.md on top of core::session::Session (feature
+> db). Map errors to the app-api.md error codes. Add the 30-second lock check and the
+> export_progress events. Deny all network capabilities. Then finish the UI items in
+> docs/phase-plans.md Phase 4. Test with a synthetic drive built by build/pipeline.py.
 
 **Done when:** the full flow (unlock, build an audience, preview, sort, export, opt out,
-lock) works on synthetic data on both Mac and Windows.
+save, lock, auto-lock after idle, lock on drive removal) works on synthetic data on both
+Mac and Windows, and `npm run check:offline` passes.
 
-**Watch for:** large previews freezing the UI (keep pages at 100 rows); stale counts
-arriving after newer ones (tag each `count` call and drop out-of-order replies).
+**Watch for:** large previews freezing the UI (keep pages at 100 rows); counts arriving
+out of order (the UI's `useLatest` already drops stale replies); Windows paths in SQL.
 
 ---
 

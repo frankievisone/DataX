@@ -5,6 +5,10 @@
 
 pub mod crypto;
 pub mod query;
+pub mod search;
+pub mod sysinfo;
 
+#[cfg(feature = "db")]
+pub mod session;
 #[cfg(feature = "db")]
 pub mod store;

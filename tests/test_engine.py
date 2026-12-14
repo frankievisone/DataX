@@ -232,3 +232,32 @@ def test_verify_drive_detects_tampering(drive, tmp_path):
         f.write(" ")
     bad = subprocess.run([sys.executable, os.path.join(ROOT, "build", "verify_drive.py"), str(copy)], capture_output=True)
     assert bad.returncode == 1
+
+
+def test_list_places(store):
+    states = store.list_places("person", "state")
+    assert states[0].size >= states[-1].size and all(t.name == "state" for t in states)
+    counties = store.list_places("person", "county", parent="OH")
+    assert counties and all(t.code.startswith("geo.county=OH:") for t in counties)
+    zips = store.list_places("business", "zip5", parent="CA")
+    assert zips and all(t.domain == "geo" for t in zips)
+    with pytest.raises(ValueError):
+        store.list_places("person", "city")
+
+
+def test_saved_audiences_encrypted_and_persist(drive):
+    s = AudienceStore.open(drive, PASSPHRASE)
+    s.saved_put("Ohio owners", Audience("person", "geo.state=OH AND household.is_home_owner=true"))
+    s.saved_put("SF users", Audience("business", "techstack.Salesforce"))
+    s.saved_put("Ohio owners", Audience("person", "geo.state=OH"))  # overwrite by name
+    with pytest.raises(Exception):
+        s.saved_put("bad", Audience("person", "a AND"))
+    s.close()
+    s2 = AudienceStore.open(drive, PASSPHRASE)
+    names = [e["name"] for e in s2.saved_list()]
+    assert names == ["Ohio owners", "SF users"]
+    assert s2.saved_list()[0]["expr"] == "geo.state=OH"
+    assert s2.saved_delete("SF users") and not s2.saved_delete("nope")
+    s2.close()
+    with open(os.path.join(drive, "data", "saved.enc"), "rb") as f:
+        assert b"Ohio" not in f.read()

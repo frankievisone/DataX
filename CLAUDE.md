@@ -16,29 +16,41 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 5. **The Python engine is the oracle.** Any Rust or UI code must return exactly the same
    counts and rows as `engine/audience_engine` on the same drive. Port the tests.
 
-## Status (built and tested in the first session)
+## Status (built and tested in the first two sessions)
 
 | Phase | State | Where |
 | --- | --- | --- |
 | 0. Setup | Done: layout, git, requirements | repo root |
 | 1. Synthetic data | Done | `synth/generate.py` |
 | 2. Build pipeline | Done, all 10 steps, 7 verification checks | `build/pipeline.py`, `build/verify_drive.py` |
-| 3. Query core | **Python reference done. Rust core working:** parser, crypto, store (resolve, count, preview with masking, export, opt-outs) and CLI; passes the golden answer key; exports byte-identical to Python | `engine/audience_engine/`, `core/` |
-| 4. Desktop app (Tauri) | Not started | `app/` (create) |
+| 3. Query core | **Done (Phase 3b complete except Mac/Windows verification).** Python reference + Rust core: parser, crypto, trait search (identical rankings), places, resolve/count, preview (masked), sorting, batched export with progress (byte-identical to Python), opt-outs, saved audiences, LRU cache, low-memory mode, session with auto-lock, CLI and benchmark | `engine/audience_engine/`, `core/` |
+| 3c. Offline embedding model | Not started (needs a model download: do it on your machine) | |
+| 4. Desktop app (Tauri) | **UI started:** React screens (unlock, builder, results, export, opt-outs, saved) run in a browser against a mock backend; 24 tests. **Not yet:** the Tauri shell (`app/src-tauri`) wiring commands to `core::session::Session` | `app/ui/` |
 | 5. Portable packaging | Not started | |
 | 6. Real data | Waiting on inputs from the data engineers | see SPEC.md last section |
 
-Test suite: `python -m pytest -q tests` (38 tests; about 15 s). Rust:
-`cd core && cargo test` (parser, plus cross-language compatibility of keys, the opt-out
-file and Roaring bitmaps); `cargo test --release --features db` adds the store and the
-golden answer-key test (see docs/phase-plans.md, Phase 3b). The Python suite builds a fresh
+Tests (all passing at the end of session two):
+
+| Suite | Command | Count |
+| --- | --- | --- |
+| Python engine + pipeline | `python -m pytest -q tests` | 41 |
+| Rust, no DuckDB | `cd core && cargo test` | 10 (parser, search, RAM, cross-language crypto + bitmaps) |
+| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 17 (adds answer key, store, session) |
+| UI | `cd app/ui && npm install && npm test` | 24 (builder + masking vs Python cases, end-to-end flows on the mock) |
+| UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL |
+
+The answer key (`tests/golden/answers.json`) holds 14 audiences, 11 trait searches, 4 place
+lists and 3 full-export SHA-256 fingerprints. Python generates it; Rust must reproduce it
+exactly. `tests/golden/ui_cases.json` does the same for the UI's builder and masking. The Python suite builds a fresh
 synthetic drive and checks the engine against an independent brute-force oracle computed
 straight from the raw files, including 120 random audience expressions, people-at-business
 searches, minors removed, sensitive traits withheld by state, suppression, opt-outs,
 encryption and drive verification.
 
 Rust vs Python on the 2 M-person drive: identical counts (incl. people-at-business) and a
-byte-identical 1,165,869-row export CSV (Rust 2.6 s, Python 2.8 s). First `cargo build
+byte-identical 1,165,869-row export CSV. Rust benchmark (`core/target/release/audience-bench`)
+is on par with Python: unlock 0.6 s (Argon2 runs single-threaded in Rust), preview 0.03 s,
+sort 1.2 M rows 1.9 s, export 758 K rows 1.8 s. First `cargo build
 --features db` compiles bundled DuckDB: about 18 minutes on 2 vCPUs, then incremental.
 
 Benchmark on the first-session machine (2 vCPU, 7 GB RAM, synthetic 1.88 M people /
@@ -89,11 +101,21 @@ engine/audience_engine/    reference engine (Python): the oracle for the Rust co
   builder.py               UI groups -> expression (reference for the TypeScript UI)
 core/                      Rust query core (Cargo crate audience_core)
   src/query.rs             parser + bitmap evaluation (port of query.py)
+  src/search.rs            plain-words trait search (port of search.py, identical ranking)
   src/crypto.rs            Argon2id + AES-GCM, byte-compatible with crypto.py
-  src/store.rs             open, resolve, count, preview (masked), export, opt-outs [feature db]
-  src/bin/cli.rs           audience-core CLI [feature db]
+  src/sysinfo.rs           RAM detection (Linux tested; macOS/Windows written, verify in Phase 5)
+  src/store.rs             open, resolve, count, preview, export, places, opt-outs, saved [db]
+  src/session.rs           one session, auto-lock on idle / drive removal (for Tauri) [db]
+  src/bin/cli.rs           audience-core CLI [db]
+  src/bin/bench.rs         audience-bench, same operations as bench/benchmark.py [db]
   tests/compat.rs          Python-written keys, opt-out file, bitmaps read identically
-  tests/golden.rs          must reproduce tests/golden/answers.json [feature db]
+  tests/golden.rs          must reproduce tests/golden/answers.json [db]
+  tests/store.rs           opt-outs, saved audiences, errors, sorting, masking, session [db]
+app/ui/                    React + TypeScript UI (Vite). `npm run dev` = browser + mock data
+  src/api/                 types (docs/app-api.md), tauri.ts (real), mock.ts (browser dev)
+  src/lib/                 builder (groups -> expression), expr parser, masking, formatting
+  src/screens/             Unlock, Builder, Results, Dialogs (Export, Opt-outs)
+  scripts/check-offline.mjs  fails the build on any network URL
 tests/                     pytest suite with independent oracle
 tests/golden/              answer key (answers.json), its generator, Rust fixtures generator
 bench/benchmark.py         timings for SPEC.md performance targets
@@ -131,6 +153,15 @@ exports/  logs/  tmp/  app/mac/  app/windows/  README.txt  MANIFEST.sha256
   `data/models/`, fill embeddings at build time, and pass `embed=` to `TraitIndex.search`.
 - **Low-memory mode** is automatic under 30 GB RAM: smaller bitmap cache (5% of RAM vs
   25%) and DuckDB memory limit 50% (vs 70%). Bitmaps are loaded per trait on demand.
+- **Masking happens in the core** (Python and Rust `preview` mask unless `reveal`); the
+  UI's copy in `format.ts` exists only for the mock and opt-out lists.
+- **Saved audiences** live in `data/saved.enc`, same AES-GCM format and key as opt-outs.
+- **Rust export runs in batches of 100,000 keys** (progress events) with key-range filters
+  per batch; output is byte-identical to a single-pass export (checked by the answer key).
+- **Bitmap building is bucketed by trait_id** (`--rows-per-bucket`, default 150 M rows), so
+  no single sort exceeds memory at full scale; a test proves buckets don't change results.
+- **Library versions are pinned** (requirements.txt and `duckdb = "=1.20001.0"` = DuckDB
+  2.0.1). Upgrade Python and Rust DuckDB together and rerun the answer key.
 - **DuckDB 2.x API:** fetch results fully (`compat.one`) before the next statement; stream
   on a separate `con.cursor()`. `compat.py` covers 1.4+ and 2.x.
 
@@ -138,9 +169,11 @@ exports/  logs/  tmp/  app/mac/  app/windows/  README.txt  MANIFEST.sha256
 
 Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
 
-1. **Phase 3b, finish the Rust core:** golden test green, trait search port, places,
-   export progress, Mac/Windows RAM detection, LRU cache, saved audiences, benchmark.
-2. **Phase 3c, offline embedding model** for plain-words search.
-3. **Phase 4, Tauri app** (`app/`) per docs/app-api.md and docs/ui-screens.md.
+1. **Phase 4, Tauri shell** (`app/src-tauri`): commands from docs/app-api.md on top of
+   `core::session::Session`, the 30-second `check()` timer emitting `locked`, export
+   progress events, strict capabilities. The UI in `app/ui` already calls these commands.
+2. **Phase 4, UI finishing:** virtualized results table, location picker, opt-out CSV import,
+   export log view (see docs/phase-plans.md).
+3. **Phase 3c, offline embedding model** for plain-words search.
 4. **Phase 5, packaging:** signed Mac and Windows builds that run from the drive.
 5. **Phase 6, real data:** docs/real-data-runbook.md, outside Claude Code.

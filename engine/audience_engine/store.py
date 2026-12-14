@@ -110,8 +110,8 @@ class BitmapCache:
             self.used -= s
 
 
-class OptOuts:
-    """Opt-out entries, kept in data/optouts.enc (AES-256-GCM)."""
+class EncryptedList:
+    """A small JSON list kept encrypted on the drive (AES-256-GCM, crypto.py format)."""
 
     def __init__(self, path: str, key: bytes):
         self.path, self.key = path, key
@@ -126,8 +126,13 @@ class OptOuts:
             f.write(encrypt_blob(self.key, json.dumps(self.entries).encode()))
         os.replace(tmp, self.path)
 
+
+
+class OptOuts(EncryptedList):
+    """Opt-out entries, kept in data/optouts.enc."""
+
     def bitmap(self, entity: str) -> BitMap:
-        return BitMap(e["key"] for e in self.entries if e["entity"] == entity)
+        return BitMap(e["key"] for e in self.entries if e["entity"] == entity and e["key"] >= 0)
 
 
 def normalize(kind: str, value: str) -> str:
@@ -145,6 +150,7 @@ class AudienceStore:
         ram = total_ram_bytes()
         self.cache = BitmapCache(int(ram * (0.05 if low_memory else 0.25)))
         self.optouts = OptOuts(os.path.join(root, "data", "optouts.enc"), keys.optout_key)
+        self.saved = EncryptedList(os.path.join(root, "data", "saved.enc"), keys.optout_key)
         self._universe = {}
 
     # ------------------------------------------------------------ opening
@@ -379,6 +385,45 @@ class AudienceStore:
     def optout_import_csv(self, path: str, entity: str = "person") -> int:
         tbl = arrow_table(self.con, f"SELECT kind, value FROM read_csv('{path.replace(chr(39), chr(39) * 2)}', header=true)")
         return sum(self.optout(k, v, entity) for k, v in zip(tbl.column("kind").to_pylist(), tbl.column("value").to_pylist()))
+
+    # ------------------------------------------------------------ places
+    PLACE_LEVELS = ("state", "county", "zip5", "dma", "cbsa")
+
+    def list_places(self, entity: str = "person", level: str = "state", parent: Optional[str] = None):
+        """Places for the location picker, largest first. `parent` = a state code, to list
+        that state's counties, ZIPs, DMAs or CBSAs. Sizes are each place's full trait size."""
+        if level not in self.PLACE_LEVELS:
+            raise ValueError(f"level must be one of {self.PLACE_LEVELS}")
+        idx = self.index[entity]
+        if parent is None:
+            out = [t for t in idx.traits if t.domain == "geo" and t.name == level]
+        else:
+            table = "aud.people" if entity == "person" else "aud.businesses"
+            vals = [r[0] for r in self.con.execute(
+                f"SELECT DISTINCT {level} FROM {table} WHERE state = ? AND {level} IS NOT NULL",
+                [parent]).fetchall()]
+            out = [idx.by_code[c] for c in (f"geo.{level}={v}" for v in vals) if c in idx.by_code]
+        return sorted(out, key=lambda t: (-t.size, t.code))
+
+    # ------------------------------------------------------------ saved audiences
+    def saved_list(self) -> list[dict]:
+        return sorted(self.saved.entries, key=lambda e: e["name"].lower())
+
+    def saved_put(self, name: str, aud: Audience) -> None:
+        if not name.strip():
+            raise ValueError("A saved audience needs a name")
+        aud.describe()  # validates the expressions
+        self.saved.entries = [e for e in self.saved.entries if e["name"] != name]
+        self.saved.entries.append({"name": name, "entity": aud.entity, "expr": aud.expr,
+                                   "employer_expr": aud.employer_expr,
+                                   "saved_at": dt.datetime.now().isoformat(timespec="seconds")})
+        self.saved.save()
+
+    def saved_delete(self, name: str) -> bool:
+        before = len(self.saved.entries)
+        self.saved.entries = [e for e in self.saved.entries if e["name"] != name]
+        self.saved.save()
+        return len(self.saved.entries) < before
 
     def info(self) -> dict:
         return {**self.meta, "low_memory_mode": self.low_memory,

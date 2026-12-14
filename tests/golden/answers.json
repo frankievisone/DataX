@@ -1043,5 +1043,315 @@
         }
       ]
     }
+  ],
+  "searches": [
+    {
+      "entity": "person",
+      "query": "homeowners in ohio interested in solar",
+      "include_geo": true,
+      "codes": [
+        "geo.state=OH",
+        "intent.Home>Solar Energy",
+        "household.is_home_owner=true",
+        "affinity.Pets>Dog Owners",
+        "affinity.Pets>Cat Owners",
+        "iab.IAB>Technology & Computing",
+        "health.Diabetes Interest",
+        "household.is_home_owner=false",
+        "intent.Home>Remodeling",
+        "purchase.Home>Pool Supplies"
+      ],
+      "scores": [
+        50.0,
+        29.498378647,
+        21.721843618,
+        10.972074737,
+        10.972074737,
+        7.083807223,
+        7.083807223,
+        6.168773562,
+        6.168773562,
+        6.168773562
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "christian conservatives",
+      "include_geo": true,
+      "codes": [
+        "religion.Christian",
+        "affinity.News>Conservative Talk Radio"
+      ],
+      "scores": [
+        15.553070056,
+        15.553070056
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "decision makers",
+      "include_geo": true,
+      "codes": [
+        "employment.job_level=C-Team",
+        "employment.job_level=Director",
+        "employment.job_level=VP"
+      ],
+      "scores": [
+        15.553070056,
+        7.776535028,
+        7.776535028
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "dog owners in west virginia and new york",
+      "include_geo": true,
+      "codes": [
+        "geo.state=NY",
+        "geo.state=WV",
+        "affinity.Pets>Dog Owners",
+        "affinity.Pets>Cat Owners"
+      ],
+      "scores": [
+        50.0,
+        50.0,
+        21.944149474,
+        14.167614446
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "renters with kids",
+      "include_geo": false,
+      "codes": [
+        "household.is_home_owner=false",
+        "household.has_children_in_household=false",
+        "household.has_children_in_household=true"
+      ],
+      "scores": [
+        23.329605085,
+        7.083807223,
+        7.083807223
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "electric vehicles",
+      "include_geo": true,
+      "codes": [
+        "intent.Auto>Electric Vehicles"
+      ],
+      "scores": [
+        18.553070056
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "household.is_home_owner=true",
+      "include_geo": true,
+      "codes": [
+        "household.is_home_owner=true"
+      ],
+      "scores": [
+        100.0
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "zzzz nothing matches",
+      "include_geo": true,
+      "codes": [],
+      "scores": []
+    },
+    {
+      "entity": "business",
+      "query": "salesforce",
+      "include_geo": true,
+      "codes": [
+        "techstack.Salesforce"
+      ],
+      "scores": [
+        10.021083964
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "companies hiring engineers in california",
+      "include_geo": true,
+      "codes": [
+        "geo.state=CA",
+        "hiring.Hiring Engineers",
+        "hiring.Hiring Sales",
+        "hiring.Hiring Drivers"
+      ],
+      "scores": [
+        50.0,
+        12.945339762,
+        5.924255797,
+        5.924255797
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "software",
+      "include_geo": false,
+      "codes": [
+        "industry.Software",
+        "intent.Researching Payroll Software"
+      ],
+      "scores": [
+        9.328829243,
+        9.328829243
+      ]
+    }
+  ],
+  "places": [
+    {
+      "entity": "person",
+      "level": "state",
+      "parent": null,
+      "codes": [
+        "geo.state=CA",
+        "geo.state=TX",
+        "geo.state=FL",
+        "geo.state=NY",
+        "geo.state=IL",
+        "geo.state=PA",
+        "geo.state=GA",
+        "geo.state=OH",
+        "geo.state=NC",
+        "geo.state=MI",
+        "geo.state=NJ",
+        "geo.state=VA",
+        "geo.state=AZ",
+        "geo.state=WA",
+        "geo.state=MA",
+        "geo.state=IN",
+        "geo.state=TN",
+        "geo.state=WI",
+        "geo.state=CO",
+        "geo.state=MD",
+        "geo.state=KY",
+        "geo.state=MO",
+        "geo.state=AL",
+        "geo.state=SC",
+        "geo.state=MN",
+        "geo.state=OK",
+        "geo.state=LA",
+        "geo.state=CT",
+        "geo.state=NV",
+        "geo.state=UT",
+        "geo.state=MS",
+        "geo.state=OR",
+        "geo.state=AR",
+        "geo.state=IA",
+        "geo.state=KS",
+        "geo.state=WV",
+        "geo.state=NM",
+        "geo.state=NE",
+        "geo.state=ID",
+        "geo.state=HI",
+        "geo.state=NH",
+        "geo.state=SD",
+        "geo.state=MT",
+        "geo.state=ME",
+        "geo.state=DE",
+        "geo.state=RI",
+        "geo.state=VT",
+        "geo.state=DC",
+        "geo.state=ND",
+        "geo.state=WY",
+        "geo.state=AK"
+      ]
+    },
+    {
+      "entity": "person",
+      "level": "county",
+      "parent": "OH",
+      "codes": [
+        "geo.county=OH:County 1",
+        "geo.county=OH:County 8",
+        "geo.county=OH:County 3",
+        "geo.county=OH:County 6",
+        "geo.county=OH:County 4",
+        "geo.county=OH:County 7",
+        "geo.county=OH:County 5",
+        "geo.county=OH:County 2"
+      ]
+    },
+    {
+      "entity": "person",
+      "level": "zip5",
+      "parent": "CA",
+      "codes": [
+        "geo.zip5=10074",
+        "geo.zip5=10740",
+        "geo.zip5=10888",
+        "geo.zip5=10222",
+        "geo.zip5=11110",
+        "geo.zip5=11369",
+        "geo.zip5=11406",
+        "geo.zip5=10148",
+        "geo.zip5=10666",
+        "geo.zip5=10851",
+        "geo.zip5=11073",
+        "geo.zip5=11295",
+        "geo.zip5=10185",
+        "geo.zip5=10444",
+        "geo.zip5=11258",
+        "geo.zip5=10555",
+        "geo.zip5=10962",
+        "geo.zip5=11147",
+        "geo.zip5=10037",
+        "geo.zip5=10333",
+        "geo.zip5=10518",
+        "geo.zip5=10814",
+        "geo.zip5=10999",
+        "geo.zip5=10296",
+        "geo.zip5=10777",
+        "geo.zip5=10000",
+        "geo.zip5=10111",
+        "geo.zip5=10370",
+        "geo.zip5=10407",
+        "geo.zip5=10481",
+        "geo.zip5=10703",
+        "geo.zip5=11443",
+        "geo.zip5=10259",
+        "geo.zip5=11221",
+        "geo.zip5=11332",
+        "geo.zip5=10629",
+        "geo.zip5=11184",
+        "geo.zip5=10925",
+        "geo.zip5=11036",
+        "geo.zip5=10592"
+      ]
+    },
+    {
+      "entity": "business",
+      "level": "dma",
+      "parent": "TX",
+      "codes": [
+        "geo.dma=504",
+        "geo.dma=505",
+        "geo.dma=503"
+      ]
+    }
+  ],
+  "exports": [
+    {
+      "audience_index": 2,
+      "rows": 114,
+      "sha256": "e22f60127f504cea67f8f9089b00af4b7cfc061fadcf975d218999994a3c00e9"
+    },
+    {
+      "audience_index": 9,
+      "rows": 26,
+      "sha256": "b21bdf84554e5bf27401e743bced2a44a9d0b489774c62f9f4abf646365ef519"
+    },
+    {
+      "audience_index": 12,
+      "rows": 52,
+      "sha256": "bb44e19d8cc8532903042448aa46b534b9f5be461c9b9f4234e8057024e966ac"
+    }
   ]
 }

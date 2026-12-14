@@ -9,7 +9,11 @@ trait and exports CSV lists, running from one encrypted Samsung T7 drive.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q tests      # builds a synthetic drive and runs 32 checks
+python -m pytest -q tests                  # engine + pipeline (41 tests)
+cd core && cargo test                      # Rust core without DuckDB (10 tests)
+cd app/ui && npm install && npm test       # UI (24 tests); npm run dev = browser preview
 ```
+
+See CLAUDE.md for the full Rust test run against the answer key.
 
 No real data belongs in this folder. Everything here runs on generated fake data.
