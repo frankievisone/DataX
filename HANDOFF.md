@@ -37,9 +37,9 @@ the same answers. Python also has the build pipeline and the synthetic data gene
 | --- | --- |
 | 0–2 Setup, synthetic data, build pipeline | Done |
 | 3 Query core (Python + Rust) | Done. Rust matches Python byte-for-byte on the answer key and on a 2 M-person drive |
-| 3c Plain-words search model | Evaluation harness done (55 queries, keyword baseline **61.8 % top-5**). No model chosen: needs huggingface.co |
-| 4 Desktop app | Done and tested **on Linux**: all 18 commands, full UI. Never compiled on Windows or macOS |
-| 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow for all 3 OSes written but **never run** |
+| 3c Plain-words search model | **All code done and tested with a stand-in model**: tokenizer, ONNX inference (Python + pure-Rust, identical), pipeline `--model`, blended search, answer key. Only the model choice is left: needs huggingface.co. Keyword baseline **61.8 % top-5** |
+| 4 Desktop app | Done and tested **on Linux**: all 18 commands, full UI; a whole session leaves nothing on the host and makes no network connection (audited). Windows and macOS **type-check cleanly** (`scripts/cross-check.sh`) but have never been built or run |
+| 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow for all 3 OSes written but **never run**. `source/` (vendored deps) done and an offline rebuild proven |
 | 6 Real data | Waiting on the data engineers; done by the owner, outside Claude |
 
 Both GitHub workflows (`.github/workflows/ci.yml`, `package.yml`) are written but have
@@ -52,10 +52,15 @@ older zips: an earlier zip was missing most of the working tree.
 
 ```bash
 unzip audience-search-handoff.zip && cd audience-search
-git log --oneline -3          # should show the session-four commit and the handoff commit
+git log --oneline -5          # newest: the session-five commits
 ```
 
 ### Option A (recommended): put it on GitHub, then use Claude Code on the web
+
+The owner has created **github.com/frankievisone/audience-explorer** (public) for this.
+Nothing has been pushed there yet: the cloud session had no GitHub account linked. Push
+`master` there (step 2 below, with that URL). It holds code only: data is git-ignored, and
+the test fixtures are synthetic.
 
 1. Create an **empty private** GitHub repo (no README/licence/.gitignore).
 2. From a computer with git, in the unzipped folder:
@@ -83,13 +88,14 @@ Install the pinned tools, then run the checks in section 5.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 45 passed
+python -m pytest -q tests                                        # 54 passed, 1 skipped
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
-cd core && cargo test                                            # 12 passed, no DuckDB
-AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 21 passed
-cd ../app/ui && npm ci && npm test                               # 40 passed
+cd core && cargo test                                            # 15 passed, no DuckDB
+AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 26 passed
+cd ../app/ui && npm ci && npm test                               # 41 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
-cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 6 passed
+cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 7 passed
+cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)
 ```
 
 Build the Linux app (also builds the UI; run from `app/src-tauri`):
@@ -112,22 +118,13 @@ Each item: what to do, then how you know it's done.
 2. **Run the `package` workflow** (manual trigger). *Done when* it produces the AppImage,
    the universal macOS .app and the portable Windows exe, plus `audience-core` for each.
    Unsigned is fine at first.
-3. **Small work that needs nothing from the owner:**
-   - Update `docs/ui-screens.md` for the session-four screens (location picker, export
-     dialog with columns and destination, opt-outs by name and CSV, export log, data info,
-     save dialog, shortcuts). It still describes the earlier screens.
-   - `source/` on the drive: a `packaging/make_source` script that vendors Rust crates
-     (`cargo vendor`) and npm packages so the app can be rebuilt offline; prove one
-     offline rebuild. Add a test like `tests/test_packaging.py`.
-   - Phase 3c prep: a BERT WordPiece tokenizer in Python (`engine/`) and Rust (`core/`)
-     giving identical token ids on shared test cases, so a small model can be dropped in.
-4. **Phase 3c, the search model** (needs huggingface.co, so locally or with that host
-   allowed). Pick a small CPU sentence-embedding model with a permissive licence
-   (MiniLM / bge-small class), store it in `data/models/`, fill `traits.embedding` in
-   pipeline step 6, blend cosine similarity into `TraitIndex.search` (the `embed=` hook
-   exists), and port to Rust with pure-Rust `tract-onnx` (no native ONNX Runtime).
-   Python and Rust must rank identically. *Done when* `bench/search_eval.py` beats 61.8 %
-   top-5, and the answer key covers the new ranking.
+3. **Phase 3c, choose the search model** (needs huggingface.co, so locally or with that
+   host allowed). All the code is done: docs/phase-plans.md, Phase 3c, lists the steps
+   (export to ONNX, `embedder.json`, rebuild with `--model`, tune the blend weight, keep
+   Python and Rust equal). *Done when* `bench/search_eval.py` beats 61.8 % top-5 and Rust
+   search stays under 100 ms.
+4. **Run `scripts/linux-session-audit.sh` again after any app change**, and do the same
+   check by hand on Mac and Windows (nothing in the home folder / AppData after a session).
 5. **The owner's UI/UX pass.** The chosen design is a canvas called `Light.dc.html`,
    which is **not in this repo**: ask the owner for it.
 6. **Signing and the frozen runtime (Phase 5).** Add the secrets below, rerun `package`;
@@ -169,6 +166,16 @@ Each item: what to do, then how you know it's done.
 - **No `rust-toolchain.toml`** on purpose (it forces a download where rust-lang.org is blocked).
 - In the default cloud environment, huggingface.co is blocked; GitHub, npm, PyPI and
   crates.io work.
+- **Web views write to the host even in incognito** (Tauri always gives them a data
+  folder). The window is therefore created in code (`app/src-tauri/src/lib.rs`) with its
+  data folder on the drive. Don't move the window back into `tauri.conf.json`.
+- **Windows needs `icon.ico`** or the build fails; icons are committed in `app/src-tauri/icons`.
+- **`tract-onnx` assembles kernels on Windows** with `ml64.exe`/`lib.exe` (Visual Studio
+  Build Tools have them; the cross-check uses LLVM stand-ins).
+- **`pip download` ignores other platforms' markers**: `make_source.py` fetches
+  `pyreadline3` for Windows explicitly.
+- **Line endings:** `.gitattributes` forces LF; without it a Windows checkout would change
+  file hashes the answer key depends on.
 
 ## 9. Prompt to start the next session
 

@@ -18,7 +18,7 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 5. **The Python engine is the oracle.** Any Rust or UI code must return exactly the same
    counts and rows as `engine/audience_engine` on the same drive. Port the tests.
 
-## Status (built and tested in the first four sessions)
+## Status (built and tested in the first five sessions)
 
 | Phase | State | Where |
 | --- | --- | --- |
@@ -26,22 +26,24 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 | 1. Synthetic data | Done | `synth/generate.py` |
 | 2. Build pipeline | Done, all 10 steps, 7 verification checks | `build/pipeline.py`, `build/verify_drive.py` |
 | 3. Query core | **Done (Phase 3b complete except Mac/Windows verification).** Python reference + Rust core: parser, crypto, trait search (identical rankings), places, resolve/count, preview (masked), sorting, batched export with progress (byte-identical to Python), opt-outs, saved audiences, LRU cache, low-memory mode, session with auto-lock, CLI and benchmark | `engine/audience_engine/`, `core/` |
-| 3c. Offline embedding model | **Evaluation ready, model not yet chosen.** 55-query evaluation set and harness; keyword baseline 61.8% top-5, 0.2 ms. The model download needs huggingface.co (blocked in the cloud session): do it on your machine | `tests/search_eval/`, `bench/search_eval.py` |
-| 4. Desktop app (Tauri) | **Shell done and running on Linux:** the commands in docs/app-api.md over `core::session::Session`, `locked` + `export_progress` events, 30 s auto-lock timer, `--drive` argument, `{code, message}` errors, strict CSP and capabilities; 6 command tests against the answer key; launched under Xvfb and unlocked the test drive. **UI finished (session four):** virtualized results with column picker, location picker, opt-outs by name/ZIP and CSV import, export dialog (columns, destination, show in folder), export log, data info, save dialog, saved audiences reopen as groups, ⌘/Ctrl shortcuts; all 18 commands. **Not yet:** compiling on Windows and macOS; your UI/UX design pass | `app/src-tauri/`, `app/ui/` |
-| 5. Portable packaging | **Release workflow and drive assembly written:** `.github/workflows/package.yml` (AppImage, universal Mac app, portable Windows exe, CLI for each; signs/notarizes when secrets exist), `packaging/assemble_drive.py` (apps onto the drive + `MANIFEST.sha256`), launcher, START HERE. Not yet: run on real machines, certificates, frozen WebView2, `source/` with vendored deps | docs/cross-platform.md, docs/evergreen.md |
+| 3c. Offline embedding model | **Everything built except the model choice.** WordPiece tokenizer and ONNX inference in Python (onnxruntime) and Rust (pure `tract-onnx`), identical; pipeline `--model` fills embeddings; search blends cosine into the keyword score; answer key covers it; all tested with a random stand-in model. Keyword baseline 61.8% top-5. Choosing the real model needs huggingface.co (blocked in the cloud session): docs/phase-plans.md, Phase 3c | `engine/audience_engine/{tokenizer,embedder}.py`, `core/src/{tokenizer,embed}.rs`, `bench/search_eval.py` |
+| 4. Desktop app (Tauri) | **Shell done and running on Linux:** the commands in docs/app-api.md over `core::session::Session`, `locked` + `export_progress` events, 30 s auto-lock timer, `--drive` argument, `{code, message}` errors, strict CSP and capabilities; command tests against the answer key; launched under Xvfb and unlocked the test drive. **UI finished (session four):** virtualized results with column picker, location picker, opt-outs by name/ZIP and CSV import, export dialog (columns, destination, show in folder), export log, data info, save dialog, saved audiences reopen as groups, ⌘/Ctrl shortcuts; all 18 commands. **Session five:** window created in code so all web view files go to the drive's `tmp/webview` (nothing on the host, proven by `scripts/linux-session-audit.sh`); Windows and macOS type-check cleanly (`scripts/cross-check.sh`). **Not yet:** running on Windows and macOS; your UI/UX design pass | `app/src-tauri/`, `app/ui/` |
+| 5. Portable packaging | **Release workflow and drive assembly written:** `.github/workflows/package.yml` (AppImage, universal Mac app, portable Windows exe, CLI for each; signs/notarizes when secrets exist), `packaging/assemble_drive.py` (apps onto the drive + `MANIFEST.sha256`), launcher, START HERE. `packaging/make_source.py` builds `source/` (project + vendored crates + npm cache for 4 platforms + Python 3.12 wheels); offline rebuild proven. Not yet: run on real machines, certificates, frozen WebView2 | docs/cross-platform.md, docs/evergreen.md |
 | 6. Real data | Waiting on inputs from the data engineers | see SPEC.md last section |
 
-Tests (all passing at the end of session four):
+Tests (all passing at the end of session five):
 
 | Suite | Command | Count |
 | --- | --- | --- |
-| Python engine + pipeline | `python -m pytest -q tests` | 45 (adds column exports, name/CSV opt-outs, search baseline, drive assembly) |
-| Rust, no DuckDB | `cd core && cargo test` | 12 (parser, search, RAM, drive finding, cross-language crypto + bitmaps) |
-| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 21 (adds answer key incl. column exports and opt-out cases, store, session) |
-| UI | `cd app/ui && npm install && npm test` | 40 (builder + masking + groups round-trip vs Python cases, 8 end-to-end flows on the mock) |
+| Python engine + pipeline | `python -m pytest -q tests` | 54 + 1 skipped (adds tokenizer, embedder + `--model` pipeline, make_source; the skip is the Hugging Face tokenizer cross-check, run when `tokenizers` is installed) |
+| Rust, no DuckDB | `cd core && cargo test` | 15 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
+| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 26 (adds answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
+| UI | `cd app/ui && npm install && npm test` | 41 (builder + masking + groups round-trip vs Python cases, 9 end-to-end flows on the mock) |
 | UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL, and on any network/shell/opener/updater permission in the Tauri config |
-| App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 6 (every command vs the answer key, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks) |
+| App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 7 (every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
 | Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
+| Windows + macOS compile | `sh scripts/cross-check.sh` | `cargo check` of core and app for x86_64-pc-windows-msvc, aarch64/x86_64-apple-darwin (needs those rustup targets and clang) |
+| Whole-session audit (Linux) | `sh scripts/linux-session-audit.sh <app binary> <AUDIENCE> <passphrase>` | unlock, search, add trait, export, lock under Xvfb + strace with an empty HOME: fails on any network connection or file left on the host |
 
 Build the desktop app: `cd app/ui && npm run build`, then
 `cd app/src-tauri && cargo build --release --features custom-protocol` (or, from `app/src-tauri`, `npx --prefix ../ui tauri build --bundles appimage`,
@@ -50,7 +52,7 @@ drive with `packaging/assemble_drive.py`, verified, and started through `start-l
 Without `custom-protocol` the window looks for the Vite dev server instead of the embedded UI.
 Tip: `CARGO_TARGET_DIR=../../core/target` reuses the DuckDB already compiled for `core/`.
 
-The answer key (`tests/golden/answers.json`) holds 14 audiences, 11 trait searches, 4 place
+The answer key (`tests/golden/answers.json`) holds 14 audiences, 11 trait searches (keywords only, and again with the stand-in model), 4 place
 lists, 7 export SHA-256 fingerprints (3 full, 4 with chosen columns and identifier counts)
 and 3 opt-out steps (by name, no match, CSV import). Python generates it; Rust must reproduce it
 exactly. `tests/golden/ui_cases.json` does the same for the UI's builder and masking. The Python suite builds a fresh
@@ -108,13 +110,17 @@ build/verify_drive.py      check a drive or backup against MANIFEST.sha256
 engine/audience_engine/    reference engine (Python): the oracle for the Rust core
   crypto.py                Argon2id passphrase -> DB key + opt-out key; AES-GCM opt-out file
   query.py                 expression parser and bitmap evaluation
-  search.py                plain-words trait search (keyword now; embedding hook ready)
+  search.py                plain-words trait search (keywords + optional embedding blend)
+  tokenizer.py             BERT WordPiece (identical to core/src/tokenizer.rs)
+  embedder.py              ONNX sentence embeddings for the model in data/models/
   store.py                 open drive, resolve, count, preview, export, opt-outs, low-memory mode
   cli.py                   command-line front end
   builder.py               UI groups -> expression (reference for the TypeScript UI)
 core/                      Rust query core (Cargo crate audience_core)
   src/query.rs             parser + bitmap evaluation (port of query.py)
   src/search.rs            plain-words trait search (port of search.py, identical ranking)
+  src/tokenizer.rs         BERT WordPiece (port of tokenizer.py)
+  src/embed.rs             ONNX embeddings with pure-Rust tract-onnx [embed, part of db]
   src/crypto.rs            Argon2id + AES-GCM, byte-compatible with crypto.py
   src/sysinfo.rs           RAM detection (Linux tested; macOS/Windows written, verify in Phase 5)
   src/store.rs             open, resolve, count, preview, export, places, opt-outs, saved [db]
@@ -124,6 +130,7 @@ core/                      Rust query core (Cargo crate audience_core)
   tests/compat.rs          Python-written keys, opt-out file, bitmaps read identically
   tests/golden.rs          must reproduce tests/golden/answers.json [db]
   tests/store.rs           opt-outs, saved audiences, errors, sorting, masking, session [db]
+  tests/tokenizer.rs       shared tokenizer cases;  tests/embed.rs  vectors vs Python [db]
 app/src-tauri/             Tauri 2 desktop shell (one codebase for Windows, macOS, Linux)
   src/api.rs               every command as a plain, testable function over Session
   src/lib.rs               Tauri commands, auto-lock timer, events
@@ -140,10 +147,15 @@ app/ui/                    React + TypeScript UI (Vite). `npm run dev` = browser
   src/screens/             Unlock, Builder, Results, Dialogs (Export, Opt-outs)
   scripts/check-offline.mjs  fails the build on any network URL
 tests/                     pytest suite with independent oracle
-tests/golden/              answer key (answers.json), its generator, Rust fixtures generator
+tests/golden/              answer key (answers.json), its generator, Rust fixtures generator,
+                           tokenizer and embedding cases, stand-in model generator
+tests/fixtures/standin-model/  32-dim random ONNX model for tests (NOT a real model)
 bench/benchmark.py         timings for SPEC.md performance targets
 bench/search_eval.py       Phase 3c: top-5 hit rate of trait search on tests/search_eval/queries.json
 packaging/assemble_drive.py  put the built apps on a drive folder and extend MANIFEST.sha256
+packaging/make_source.py   build source/: project + vendored crates, npm cache, wheels (offline rebuild)
+scripts/cross-check.sh     type-check core + app for Windows and macOS from Linux
+scripts/linux-session-audit.sh  prove a full app session leaves nothing on the host, no network
 .github/workflows/package.yml  release builds for the three OSes (signing when secrets exist)
 docs/app-api.md            contract between the Tauri UI and the Rust core
 docs/ui-screens.md         the five screens, states and copy
@@ -160,7 +172,7 @@ Drive folder produced by the build (copy to the T7 as `/AUDIENCE`):
 data/audience.duckdb   encrypted (AES-GCM), opened read-only by the app
 data/keyinfo.json      Argon2id salt and settings (not secret)
 data/optouts.enc       created on first opt-out; AES-256-GCM, written by the app
-data/models/           offline embedding model goes here (not yet chosen)
+data/models/<name>/     offline embedding model (model.onnx, vocab.txt, embedder.json)
 exports/  logs/  tmp/  README.txt  MANIFEST.sha256  START HERE.txt
 app/windows/AudienceSearch.exe  + webview2/ (frozen runtime)  + audience-core.exe
 app/mac/Audience Search.app     (universal, notarized, stapled) + audience-core
@@ -179,9 +191,8 @@ app/linux/AudienceSearch.AppImage + audience-core   and  start-linux.sh at the t
 - **Businesses have county, DMA and CBSA** in the raw format, so places work for both.
 - **Geography traits are built by the pipeline** from the people and business columns
   (`geo.state=OH`, `geo.zip5=...`, `geo.county=OH:Cuyahoga`, `geo.dma=...`, `geo.cbsa=...`).
-- **Trait search is keyword-based for now** (with plural folding, synonyms, state names).
-  `traits.embedding` exists (NULL). Next: pick a small ONNX embedding model, store it in
-  `data/models/`, fill embeddings at build time, and pass `embed=` to `TraitIndex.search`.
+- **Trait search is keyword-based** (with plural folding, synonyms, state names), with an
+  optional embedding blend once a model is on the drive (session five, below).
 - **Low-memory mode** is automatic under 30 GB RAM: smaller bitmap cache (5% of RAM vs
   25%) and DuckDB memory limit 50% (vs 70%). Bitmaps are loaded per trait on demand.
 - **Masking happens in the core** (Python and Rust `preview` mask unless `reveal`); the
@@ -225,6 +236,28 @@ app/linux/AudienceSearch.AppImage + audience-core   and  start-linux.sh at the t
 - **Phase 3c inference**: prefer pure-Rust `tract-onnx` to `ort` when the model arrives,
   so no native ONNX Runtime library has to be shipped or downloaded.
 
+## Decisions made in session five
+
+- **Tokenizer is our own** (no `tokenizers`/`tokenizers-rs` in the app): ~200 lines each
+  in Python and Rust, matching Hugging Face BERT uncased, including its odd cases
+  (per-character lowercasing, so no Greek final sigma; accents stripped after NFD).
+- **Inference:** Python uses onnxruntime (build machine only); Rust uses `tract-onnx`, so
+  the app ships no native library. Pooling is done in float64 in both; one text at a time
+  (no padding), so the two agree to ~1e-16.
+- **Blend:** `score += 4.0 * max(cosine, 0)` before the place bonus; place traits get no
+  vector. The model is loaded lazily on the first search; if it fails, search silently
+  uses keywords, the app never errors over it.
+- **Model files are listed in `MANIFEST.sha256`**, so `verify_drive.py` catches a damaged model.
+- **Web view data on the drive:** Tauri always gives WebKit/WebView2 a data folder, even
+  in incognito, so the window is created in code with `data_directory(<drive>/tmp/webview)`.
+  Linux also disables the Mesa shader cache. The session lock clears only files directly
+  in `tmp/`.
+- **Windows drive search** looks only at `X:\AUDIENCE` on each fixed/removable drive
+  letter (no network drives, no folder scanning), so a slow mapped share can't hang start-up.
+- **`.gitattributes`** keeps LF line endings everywhere (Windows checkouts would otherwise
+  change the answer-key fingerprints) and marks binaries.
+- **App icons** (`.ico`, `.icns`) are committed; the Windows build fails without the `.ico`.
+
 ## Next steps, in order
 
 Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
@@ -233,9 +266,10 @@ Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
    (or run the same commands on a Windows PC and a Mac). Fix anything platform-specific.
    Then run the `package` workflow by hand to get the three app builds.
 2. **Your UI/UX refinement pass** (the design canvas Light.dc.html is not in this repo).
-3. **Phase 3c, offline embedding model** on a machine that can reach huggingface.co: pick
-   the model, check its licence, and beat the 61.8% baseline in `bench/search_eval.py`.
+3. **Phase 3c, choose the model** on a machine that can reach huggingface.co: pick it,
+   check its licence, drop it in (docs/phase-plans.md has the steps) and beat the 61.8%
+   baseline in `bench/search_eval.py`. All the code around it is done.
 4. **Phase 5, packaging:** certificates (Apple Developer ID, Windows code signing),
-   frozen WebView2 runtime, `source/` with vendored dependencies, then the testing matrix
+   frozen WebView2 runtime, then the testing matrix
    in docs/cross-platform.md on real machines with the T7.
 5. **Phase 6, real data:** docs/real-data-runbook.md, outside Claude Code.

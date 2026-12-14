@@ -5,7 +5,9 @@
 #
 #   sh scripts/cross-check.sh
 #
-# Needs: rustup, clang (for one small Objective-C file on macOS targets), and the UI built
+# Needs: rustup, clang (for one small Objective-C file on macOS targets), LLVM's
+# llvm-lib, llvm-ml and clang-cl (stand-ins for lib.exe, ml64.exe and cl.exe: tract-onnx
+# assembles its matrix kernels for Windows), and the UI built
 # once (app/ui/dist). DuckDB's C++ is not compiled: a scratch copy of the project uses the
 # non-bundled duckdb crate pointed at an empty library folder, which is enough for checking.
 set -eu
@@ -22,6 +24,13 @@ sed -i.bak 's/features = \["bundled"\], optional = true/optional = true/' "$WORK
 
 export DUCKDB_LIB_DIR="$WORK/fakelib" DUCKDB_INCLUDE_DIR="$WORK/fakelib" CARGO_TARGET_DIR="$WORK/target"
 export CC_aarch64_apple_darwin=clang CC_x86_64_apple_darwin=clang
+# MSVC tool names -> LLVM equivalents, for the Windows target only.
+mkdir -p "$WORK/wintools"
+for pair in lib:llvm-lib ml64:llvm-ml cl:clang-cl; do
+  tool=$(command -v "${pair#*:}" || ls /usr/bin/"${pair#*:}"-[0-9]* 2>/dev/null | tail -1 || true)
+  [ -n "$tool" ] && ln -sf "$tool" "$WORK/wintools/${pair%%:*}.exe" && ln -sf "$tool" "$WORK/wintools/${pair%%:*}"
+done
+export PATH="$WORK/wintools:$PATH" CC_x86_64_pc_windows_msvc="$WORK/wintools/cl" AR_x86_64_pc_windows_msvc="$WORK/wintools/lib"
 status=0
 for t in $TARGETS; do
   for dir in core app/src-tauri; do

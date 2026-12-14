@@ -35,20 +35,39 @@ Before every session: "Read CLAUDE.md. We're on phase N. Follow docs/phase-plans
       traits a person would expect) and `bench/search_eval.py`. **Keyword baseline: 61.8%
       top-5 hit rate, 0.2 ms median** (34 of 55; the misses are paraphrases such as
       "anglers", "law firms", "npr listeners"). `tests/test_search_eval.py` guards it.
-- [ ] Choose a small sentence-embedding model with a permissive licence that runs on CPU via
-      ONNX Runtime (candidates to evaluate: all-MiniLM-L6-v2, Apache-2.0; bge-small-en-v1.5,
-      MIT). Check the licence file yourself before bundling.
-- [ ] Pipeline step 6: compute and store `traits.embedding` (and business traits)
-- [ ] Engine: blend cosine similarity into `TraitIndex.search` (Python `embed=` hook exists)
-- [ ] Rust: `ort` crate, model file in `data/models/`, loaded lazily after unlock
-- [ ] Rust inference: prefer pure-Rust `tract-onnx` over `ort` (no native ONNX Runtime
-      library to ship or download, so nothing on the host can break it). Tokenizer: BERT
-      WordPiece, implemented identically in Python and Rust and checked by the answer key
+- [ ] Choose a small sentence-embedding model with a permissive licence that runs on CPU
+      (candidates: all-MiniLM-L6-v2, Apache-2.0; bge-small-en-v1.5, MIT). Check the licence
+      file yourself before bundling. **This is the only step left in 3c.**
+- [x] Tokenizer: BERT WordPiece, identical in Python (`engine/audience_engine/tokenizer.py`)
+      and Rust (`core/src/tokenizer.rs`); 30 shared cases plus a 20,000-text fuzz run, and
+      matches Hugging Face `tokenizers` on the shared cases
+- [x] Inference: `engine/audience_engine/embedder.py` (onnxruntime) and `core/src/embed.rs`
+      (pure-Rust `tract-onnx`, no native library to ship); vectors agree to 1e-16
+- [x] Pipeline `--model DIR`: copies the model to `data/models/`, fills `traits.embedding`
+      for non-geo traits (people and businesses), lists the model in `MANIFEST.sha256`
+- [x] Search blends `4 x cosine` into the keyword score (Python and Rust identical; answer
+      key `model_searches`); missing or broken model = keywords only
+- [x] All of it tested with a random-weight stand-in model (`tests/fixtures/standin-model`,
+      made by `tests/golden/make_standin_model.py`)
+
+**To drop in the real model** (on a machine that can reach huggingface.co):
+export it to ONNX with outputs `last_hidden_state` (e.g. `optimum-cli export onnx --model
+sentence-transformers/all-MiniLM-L6-v2 out/`), put `model.onnx`, `vocab.txt` and an
+`embedder.json` like the stand-in's (set `dim`, `max_len`, `pooling`, and `query_prefix` /
+`passage_prefix` for bge/e5 style models) in one folder, then:
+1. `pytest tests/test_tokenizer.py` with `tokenizers` installed (HF cross-check).
+2. Rebuild a synthetic drive with `--model` and run `bench/search_eval.py`; tune the blend
+   weight (4.0 in `search.py` and `search.rs`, keep them equal) until it beats 61.8 %.
+3. Point `MODEL` in `tests/golden/make_golden.py` at it only if it is small enough to
+   commit; otherwise keep the stand-in for the answer key and check the real model's
+   Python/Rust agreement with `tests/golden/make_embed_cases.py` (edit its model path).
+4. Check Rust search time stays under 100 ms with the real model (tract, release build).
 
 **Done when:** top-5 hit rate improves on the evaluation set and search stays under 100 ms.
 
 **Blocked in the cloud session:** the model download needs huggingface.co, which that
-environment's network did not allow. Do this step on your machine, or allow the host.
+environment's network did not allow. Do the model choice on your machine, or allow the host;
+everything else is ready.
 
 ---
 
@@ -134,9 +153,9 @@ frozen on the drive so OS updates can't break it, with its own checklist).
       places, export (columns, label, progress), opt-out (email, phone, name, CSV), export log;
       the passphrase is asked for without echo
 - [ ] Command-line fallback `audience-core` for each OS in `app/<os>/`
-- [ ] `source/` on the drive with vendored dependencies; prove an offline rebuild once
-- [ ] `tmp/` on the drive is used for DuckDB spill; nothing written to the host
-- [ ] `START HERE.txt` at the drive root (from `packaging/`)
+- [x] `source/` on the drive with vendored dependencies (`packaging/make_source.py`); offline rebuild proven under `unshare -rn` (UI, Python 3.12, Rust app + core)
+- [x] `tmp/` on the drive is used for DuckDB spill and the web view's files; nothing written to the host. Proven on Linux by `scripts/linux-session-audit.sh` (whole session under strace with an empty HOME: 0 network connections, HOME still empty). Repeat on Mac and Windows
+- [x] `START HERE.txt` at the drive root (copied by `packaging/assemble_drive.py`)
 - [ ] End-to-end test with the Samsung T7 on: Windows 10 and 11, macOS 13+ (Apple silicon
       and, if available, Intel), Ubuntu 22.04/24.04 and Fedora; 16 GB and 32 GB+ machines
 
