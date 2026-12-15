@@ -27,7 +27,11 @@ headings, Inter for text, IBM Plex Mono (uppercase, tracked) for column heads, r
 black with the centre cell lit orange: everyone on the drive, and the exact match
 (`packaging/icon/mark.svg`, the same drawing as the app icon and `src/Mark.tsx`). The unlock
 screen is a black poster (name, one line, a ledger of cells with a few lit) beside the form;
-below 860 px wide the poster shrinks to a header.
+below 860 px wide the poster shrinks to a header. **Premium layer** (owner's request): controls and cards
+have rounder corners (12 px controls, 20 px cards, pill chips), soft layered shadows from
+above, white cards on the paper, a segmented People/Businesses switch, and tactile buttons
+(lift on hover, press on click; still under reduced motion). The black Export/Unlock button
+has a solid colour under its gradient.
 
 **Sidebar:** brand mark, Build an audience · Opt-outs · Export history, saved audiences
 (click to reopen, × then "Delete?" to remove), New audience, a Dataset card (people,
