@@ -385,3 +385,9 @@ ul.files li { margin: 2px 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .unlock > section { margin-top: 0; }
 @media (max-width: 1280px) { .kbd-hint { display: none; } }
+/* The poster always fills the window top to bottom; the cell picture shrinks on short windows. */
+.unlock { height: 100vh; min-height: 560px; }
+.unlock .poster { min-height: 0; }
+.unlock .art { max-height: 34vh; width: auto; max-width: 100%; }
+@media (max-width: 860px) { .unlock { height: auto; } }
+.unlock .art { align-self: flex-start; }
