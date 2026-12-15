@@ -1,5 +1,5 @@
 #!/bin/sh
-# Audience Search launcher for Linux. Run it with:  sh start-linux.sh
+# DataX launcher for Linux. Run it with:  sh start-linux.sh
 # Works even when the drive is mounted "noexec" (as Fedora and others mount exFAT drives).
 #
 # 1. If the AppImage on the drive can be executed, run it in place.
@@ -11,9 +11,9 @@ set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 AUDIENCE=$(CDPATH= cd -- "$HERE/../.." && pwd)
-APP="$HERE/AudienceSearch.AppImage"
+APP="$HERE/DataX.AppImage"
 
-[ -f "$APP" ] || { echo "AudienceSearch.AppImage not found in $HERE" >&2; exit 1; }
+[ -f "$APP" ] || { echo "DataX.AppImage not found in $HERE" >&2; exit 1; }
 [ -f "$AUDIENCE/data/audience.duckdb" ] || { echo "No database in $AUDIENCE/data" >&2; exit 1; }
 
 have_fuse() {
@@ -36,15 +36,15 @@ if [ -x "$APP" ] && drive_allows_exec; then
 else
   base="${XDG_RUNTIME_DIR:-}"
   if [ -z "$base" ] || [ ! -d "$base" ] || [ ! -w "$base" ]; then
-    base=$(mktemp -d "${TMPDIR:-/tmp}/audience-search.XXXXXX")
+    base=$(mktemp -d "${TMPDIR:-/tmp}/datax.XXXXXX")
   fi
-  dest="$base/audience-search"
+  dest="$base/datax"
   mkdir -p "$dest" && chmod 700 "$dest"
-  if ! cmp -s "$APP" "$dest/AudienceSearch.AppImage" 2>/dev/null; then
-    cp "$APP" "$dest/AudienceSearch.AppImage"
+  if ! cmp -s "$APP" "$dest/DataX.AppImage" 2>/dev/null; then
+    cp "$APP" "$dest/DataX.AppImage"
   fi
-  chmod 700 "$dest/AudienceSearch.AppImage"
-  TARGET="$dest/AudienceSearch.AppImage"
+  chmod 700 "$dest/DataX.AppImage"
+  TARGET="$dest/DataX.AppImage"
   echo "This drive doesn't allow running programs, so a private copy of the app was started (no data copied)." >&2
 fi
 

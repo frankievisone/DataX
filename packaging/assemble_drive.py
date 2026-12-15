@@ -1,16 +1,16 @@
 """Put the built apps onto a drive folder made by build/pipeline.py (Phase 5).
 
     python packaging/assemble_drive.py --drive /Volumes/T7/AUDIENCE \
-        --linux-appimage dist/AudienceSearch.AppImage --linux-cli dist/linux/audience-core \
-        --windows-exe dist/AudienceSearch.exe --windows-cli dist/audience-core.exe \
+        --linux-appimage dist/DataX.AppImage --linux-cli dist/linux/audience-core \
+        --windows-exe dist/DataX.exe --windows-cli dist/audience-core.exe \
         --windows-webview2 dist/webview2 \
-        --mac-app "dist/Audience Search.app" --mac-cli dist/mac/audience-core
+        --mac-app dist/DataX.app --mac-cli dist/mac/audience-core
 
 Any subset of platforms can be given; run it again later to add the others. It copies:
 
-    app/linux/AudienceSearch.AppImage  app/linux/audience-core  app/linux/start-linux.sh
-    app/windows/AudienceSearch.exe     app/windows/audience-core.exe  app/windows/webview2/
-    app/mac/AudienceSearch.app         app/mac/audience-core
+    app/linux/DataX.AppImage  app/linux/audience-core  app/linux/start-linux.sh
+    app/windows/DataX.exe     app/windows/audience-core.exe  app/windows/webview2/
+    app/mac/DataX.app         app/mac/audience-core
     START HERE.txt
 
 and rewrites MANIFEST.sha256 with every app file added, so build/verify_drive.py checks the
@@ -99,12 +99,12 @@ def main(argv=None) -> int:
         sys.exit(f"{d} does not look like an AUDIENCE folder (no data/keyinfo.json).")
     print("Copying:")
     plan = [
-        (a.linux_appimage, "app/linux/AudienceSearch.AppImage"),
+        (a.linux_appimage, "app/linux/DataX.AppImage"),
         (a.linux_cli, "app/linux/audience-core"),
-        (a.windows_exe, "app/windows/AudienceSearch.exe"),
+        (a.windows_exe, "app/windows/DataX.exe"),
         (a.windows_cli, "app/windows/audience-core.exe"),
         (a.windows_webview2, "app/windows/webview2"),
-        (a.mac_app, "app/mac/AudienceSearch.app"),
+        (a.mac_app, "app/mac/DataX.app"),
         (a.mac_cli, "app/mac/audience-core"),
     ]
     for src, rel in plan:

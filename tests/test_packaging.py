@@ -17,18 +17,18 @@ def test_assemble_drive_adds_apps_to_manifest(drive, tmp_path):
     dist = tmp_path / "dist"
     (dist / "webview2").mkdir(parents=True)
     (dist / "webview2" / "msedgewebview2.exe").write_bytes(b"wv2")
-    app = dist / "Audience Search.app" / "Contents" / "MacOS"
+    app = dist / "DataX.app" / "Contents" / "MacOS"
     app.mkdir(parents=True)
-    (app / "audience-search").write_bytes(b"mac")
+    (app / "datax").write_bytes(b"mac")
     (dist / "x.AppImage").write_bytes(b"appimage")
     (dist / "cli").write_bytes(b"cli")
     assert assemble_drive.main(["--drive", d, "--linux-appimage", str(dist / "x.AppImage"), "--linux-cli", str(dist / "cli"),
-                                "--windows-webview2", str(dist / "webview2"), "--mac-app", str(dist / "Audience Search.app")]) == 0
+                                "--windows-webview2", str(dist / "webview2"), "--mac-app", str(dist / "DataX.app")]) == 0
     with open(os.path.join(d, "MANIFEST.sha256")) as f:
         text = f.read()
     assert text.startswith(data_lines)  # data lines kept as the pipeline wrote them
-    for rel in ["app/linux/AudienceSearch.AppImage", "app/linux/audience-core", "app/linux/start-linux.sh",
-                "app/windows/webview2/msedgewebview2.exe", "app/mac/AudienceSearch.app/Contents/MacOS/audience-search",
+    for rel in ["app/linux/DataX.AppImage", "app/linux/audience-core", "app/linux/start-linux.sh",
+                "app/windows/webview2/msedgewebview2.exe", "app/mac/DataX.app/Contents/MacOS/datax",
                 "START HERE.txt"]:
         assert f"  {rel}\n" in text
     assert verify_drive.verify(d)

@@ -72,15 +72,15 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
    one common trait). Small differences from the compliance filters are expected.
 6. **Put the apps on it, then copy to the T7.** Download the three artifacts of the latest
    `package` run (GitHub, Actions tab) and unpack each into its own folder, e.g.
-   `mkdir -p ~/build/apps/mac && tar -xzf audience-search-mac.tar.gz -C ~/build/apps/mac`
+   `mkdir -p ~/build/apps/mac && tar -xzf datax-mac.tar.gz -C ~/build/apps/mac`
    (same for `linux` and `windows`; use `tar`, not a zip tool, so the apps stay runnable).
    ```bash
    A=~/build/apps
    python packaging/assemble_drive.py --drive ~/build/AUDIENCE \
-       --mac-app $A/mac/AudienceSearch.app --mac-cli $A/mac/audience-core \
-       --windows-exe $A/windows/AudienceSearch.exe --windows-cli $A/windows/audience-core.exe \
+       --mac-app $A/mac/DataX.app --mac-cli $A/mac/audience-core \
+       --windows-exe $A/windows/DataX.exe --windows-cli $A/windows/audience-core.exe \
        --windows-webview2 $A/windows/webview2 \
-       --linux-appimage $A/linux/AudienceSearch.AppImage --linux-cli $A/linux/audience-core
+       --linux-appimage $A/linux/DataX.AppImage --linux-cli $A/linux/audience-core
    ```
    (Leave out `--windows-webview2` if that run's summary says the runtime was not included.)
    It adds `START HERE.txt`, `start-linux.sh` and the apps to `MANIFEST.sha256`. Then copy

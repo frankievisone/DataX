@@ -93,10 +93,10 @@ jobs:
           cd app/src-tauri && cargo build --release --locked --features custom-protocol
       - uses: actions/upload-artifact@v4
         with:
-          name: audience-search-${{ runner.os }}
+          name: datax-${{ runner.os }}
           path: |
-            core/target/release/audience-search
-            core/target/release/audience-search.exe
+            core/target/release/datax
+            core/target/release/datax.exe
             core/target/release/audience-core
             core/target/release/audience-core.exe
           if-no-files-found: warn

@@ -197,9 +197,9 @@ data/keyinfo.json      Argon2id salt and settings (not secret)
 data/optouts.enc       created on first opt-out; AES-256-GCM, written by the app
 data/models/<name>/     offline embedding model (model.onnx, vocab.txt, embedder.json)
 exports/  logs/  tmp/  README.txt  MANIFEST.sha256  START HERE.txt
-app/windows/AudienceSearch.exe  + webview2/ (frozen runtime)  + audience-core.exe
-app/mac/Audience Search.app     (universal, notarized, stapled) + audience-core
-app/linux/AudienceSearch.AppImage + audience-core   and  start-linux.sh at the top
+app/windows/DataX.exe  + webview2/ (frozen runtime)  + audience-core.exe
+app/mac/DataX.app               (universal, notarized, stapled) + audience-core
+app/linux/DataX.AppImage + audience-core   and  start-linux.sh at the top
 ```
 
 ## Decisions made in the first session (differences from SPEC.md)

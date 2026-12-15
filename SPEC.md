@@ -40,9 +40,9 @@ Everything the app needs lives in one folder on the drive; nothing is installed 
 
 ```
 /AUDIENCE/
-  app/mac/Audience Search.app     macOS build (universal, notarized, stapled)
-  app/windows/AudienceSearch.exe  Windows build + webview2/ (frozen runtime)
-  app/linux/AudienceSearch.AppImage  Linux build (bundles WebKitGTK)
+  app/mac/DataX.app               macOS build (universal, notarized, stapled)
+  app/windows/DataX.exe  Windows build + webview2/ (frozen runtime)
+  app/linux/DataX.AppImage  Linux build (bundles WebKitGTK)
   app/<os>/audience-core          command-line fallback, needs no web view
   start-linux.sh, START HERE.txt  launch help
   data/audience.duckdb            the dataset: encrypted, read-only

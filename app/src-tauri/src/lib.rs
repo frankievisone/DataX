@@ -199,5 +199,5 @@ pub fn run() {
             export_log, reveal_export, insight, insight_export
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Audience Search");
+        .expect("error while running DataX");
 }

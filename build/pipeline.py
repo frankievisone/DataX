@@ -742,10 +742,11 @@ def write_manifest(out):
         f.write("\n".join(lines) + "\n")
 
 
-README = """AUDIENCE SEARCH DRIVE
+README = """DATAX DRIVE
 
 1. Plug this drive into a USB-C port (10 Gbps or faster). Computer needs 32 GB RAM.
-2. Open app/mac/AudienceSearch.app (Mac) or app/windows/AudienceSearch.exe (Windows).
+2. Open app/mac/DataX.app (Mac) or app/windows/DataX.exe (Windows);
+   on Linux run: sh app/linux/start-linux.sh (see START HERE.txt).
 3. Enter the passphrase. Without it the data cannot be opened. There is no recovery.
 
 Always eject this drive before unplugging it (it is formatted exFAT, which has no journal).

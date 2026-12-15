@@ -45,7 +45,7 @@ PLATFORMS = [
 PYTHON_VERSION = "3.12"
 
 REBUILD = """\
-Rebuild the Audience Search app from this folder, with no internet
+Rebuild the DataX app from this folder, with no internet
 ==================================================================
 
 Everything the build needs is here except the three pinned tools. Install them first,
@@ -81,7 +81,7 @@ Then, from inside it:
 
    The first build compiles DuckDB: allow 10-30 minutes (it took 17 + 11 minutes on a
    2-core cloud machine when this was tested with the network switched off).
-   The app is target/release/audience-search (.exe on Windows), the command-line tool
+   The app is target/release/datax (.exe on Windows), the command-line tool
    target/release/audience-core.
    To make the AppImage or Mac .app, see .github/workflows/package.yml: the bundlers
    download helper tools, so bundle on a computer that is online, or use the plain

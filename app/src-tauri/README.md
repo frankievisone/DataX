@@ -6,7 +6,7 @@ One codebase for Windows, macOS and Linux. Commands: docs/app-api.md.
 cd ../ui && npm ci && npm run build          # the UI gets embedded in the binary
 cd ../src-tauri
 cargo build --release --features custom-protocol   # or: npx tauri build (installers/AppImage)
-../../core/target/release/audience-search --drive /path/to/AUDIENCE   # if CARGO_TARGET_DIR is core/target
+../../core/target/release/datax --drive /path/to/AUDIENCE   # if CARGO_TARGET_DIR is core/target
 ```
 
 - Without `--features custom-protocol` the window loads the Vite dev server

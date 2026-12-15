@@ -17,7 +17,7 @@ from the real data you may share is the `check_delivery.py` report (counts only)
    ```
    `ready.py` must end with **READY for data day.** (It rehearses the whole day on
    synthetic data in a few minutes and deletes what it made.)
-3. The three app builds (`audience-search-<os>.tar.gz`) are downloaded from the latest
+3. The three app builds (`datax-<os>.tar.gz`) are downloaded from the latest
    `package` run (GitHub, Actions tab).
 4. If the files use their own names (not `people.parquet`, `source_person_id`...): draft a
    mapping from the header list (names only, safe to share) and check every line:

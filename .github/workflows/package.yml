@@ -108,7 +108,7 @@ jobs:
         run: |
           [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
-          foreach ($f in "$env:CARGO_TARGET_DIR\release\audience-search.exe", "$env:CARGO_TARGET_DIR\release\audience-core.exe") {
+          foreach ($f in "$env:CARGO_TARGET_DIR\release\datax.exe", "$env:CARGO_TARGET_DIR\release\audience-core.exe") {
             & $signtool.FullName sign /f cert.pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f
           }
           Remove-Item cert.pfx
@@ -120,13 +120,13 @@ jobs:
           mkdir -p "$out"
           case "${{ matrix.name }}" in
             linux)
-              cp "$CARGO_TARGET_DIR"/release/bundle/appimage/*.AppImage "$out/AudienceSearch.AppImage"
+              cp "$CARGO_TARGET_DIR"/release/bundle/appimage/*.AppImage "$out/DataX.AppImage"
               cp "$CARGO_TARGET_DIR/release/audience-core" "$out/" ;;
             mac)
-              cp -R "$CARGO_TARGET_DIR"/universal-apple-darwin/release/bundle/macos/*.app "$out/AudienceSearch.app"
+              cp -R "$CARGO_TARGET_DIR"/universal-apple-darwin/release/bundle/macos/*.app "$out/DataX.app"
               cp "$CARGO_TARGET_DIR/release/audience-core" "$out/" ;;
             windows)
-              cp "$CARGO_TARGET_DIR/release/audience-search.exe" "$out/AudienceSearch.exe"
+              cp "$CARGO_TARGET_DIR/release/datax.exe" "$out/DataX.exe"
               cp "$CARGO_TARGET_DIR/release/audience-core.exe" "$out/" ;;
           esac
           ls -la "$out"
@@ -186,18 +186,18 @@ jobs:
         shell: pwsh
         run: |
           $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
-          $deps = & $dumpbin.FullName /dependents dist\windows\AudienceSearch.exe | Out-String
+          $deps = & $dumpbin.FullName /dependents dist\windows\DataX.exe | Out-String
           if ($deps -match "VCRUNTIME|MSVCP") { Write-Error "The exe depends on the Visual C++ runtime:`n$deps"; exit 1 }
 
       - name: Pack (tar keeps the run permissions and symlinks that artifact zips drop)
         shell: bash
         run: |
-          tar -czf "audience-search-${{ matrix.name }}.tar.gz" -C "dist/${{ matrix.name }}" .
-          tar -tzvf "audience-search-${{ matrix.name }}.tar.gz" | head -20
+          tar -czf "datax-${{ matrix.name }}.tar.gz" -C "dist/${{ matrix.name }}" .
+          tar -tzvf "datax-${{ matrix.name }}.tar.gz" | head -20
 
       - uses: actions/upload-artifact@v4
         with:
-          name: audience-search-${{ matrix.name }}
-          path: audience-search-${{ matrix.name }}.tar.gz
+          name: datax-${{ matrix.name }}
+          path: datax-${{ matrix.name }}.tar.gz
           if-no-files-found: error
           compression-level: 0

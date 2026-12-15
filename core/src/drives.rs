@@ -152,7 +152,7 @@ mod tests {
         let a = root.join(vol).join(FOLDER);
         fs::create_dir_all(a.join("data")).unwrap();
         fs::write(a.join("data").join("audience.duckdb"), b"x").unwrap();
-        fs::create_dir_all(a.join("app").join("mac").join("AudienceSearch.app").join("Contents").join("MacOS")).unwrap();
+        fs::create_dir_all(a.join("app").join("mac").join("DataX.app").join("Contents").join("MacOS")).unwrap();
         fs::create_dir_all(a.join("app").join("linux")).unwrap();
         a
     }
@@ -181,7 +181,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("aud-applocation-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let t7 = fake_drive(&root, "T7");
-        let mac_exe_dir = t7.join("app").join("mac").join("AudienceSearch.app").join("Contents").join("MacOS");
+        let mac_exe_dir = t7.join("app").join("mac").join("DataX.app").join("Contents").join("MacOS");
         assert_eq!(from_app_location(&mac_exe_dir), Some(t7.clone()));
         assert_eq!(from_app_location(&t7.join("app").join("linux")), Some(t7.clone()));
         assert_eq!(from_app_location(&root), None);

@@ -1,4 +1,4 @@
-# Audience Search UI
+# DataX UI
 
 React + TypeScript (Vite). In the desktop app it talks to the Rust core through Tauri
 commands (`src/api/tauri.ts`); in a plain browser it uses an in-memory mock with fake data

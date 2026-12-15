@@ -10,7 +10,7 @@ name = "audience_search_app"
 path = "src/lib.rs"
 
 [[bin]]
-name = "audience-search"
+name = "datax"
 path = "src/main.rs"
 
 [build-dependencies]

@@ -1,18 +1,18 @@
-AUDIENCE SEARCH: HOW TO START
+DATAX: HOW TO START
 
 Plug this drive into a USB-C port (10 Gbps or faster). The computer needs 32 GB of RAM
 (16 GB works in low-memory mode, more slowly). Nothing is installed on the computer and
 nothing is sent over the internet.
 
-  Windows   Open  AUDIENCE\app\windows\AudienceSearch.exe
+  Windows   Open  AUDIENCE\app\windows\DataX.exe
             First run unsigned: "Windows protected your PC" > More info > Run anyway.
 
-  macOS     Open  AUDIENCE/app/mac/AudienceSearch
+  macOS     Open  AUDIENCE/app/mac/DataX
             If macOS blocks it: right-click > Open, then Open.
 
   Linux     Open a terminal in AUDIENCE/app/linux and run:  sh start-linux.sh
             (If your system allows running programs from the drive, double-clicking
-            AudienceSearch.AppImage also works.)
+            DataX.AppImage also works.)
 
 Then enter the passphrase. Without it the data cannot be opened. There is no recovery.
 

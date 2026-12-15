@@ -64,7 +64,7 @@ fallbacks below mean that even if one OS breaks, the data is still reachable.
       `sha256sum`) into `WEBVIEW2_CAB_SHA256`. Then rerun `package`.
 - [ ] Test on a Windows PC with WebView2 removed (and check the drive is exFAT: on NTFS
       the runtime folder also needs read access for `ALL APPLICATION PACKAGES`).
-- [ ] Windows: confirm `dumpbin /dependents AudienceSearch.exe` lists no `VCRUNTIME*.dll`.
+- [ ] Windows: confirm `dumpbin /dependents DataX.exe` lists no `VCRUNTIME*.dll`.
 - [ ] Windows: sign with Authenticode **and a timestamp server**.
 - [ ] macOS: universal build, sign with Developer ID (hardened runtime), notarize,
       `xcrun stapler staple`, then test on a Mac with Wi-Fi off.

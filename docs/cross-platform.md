@@ -16,7 +16,7 @@ builds come from the same code via CI (`.github/workflows/ci.yml`) or real machi
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
 | Versions | 10 (22H2) and 11, x64 | 13 Ventura and later; Apple silicon and Intel | x86_64; tested on Ubuntu 22.04 and 24.04, Fedora 40+, Debian 12 |
-| App format on the drive | Portable `AudienceSearch.exe` (no installer) | `AudienceSearch.app` (universal: arm64 + x86_64) | `AudienceSearch.AppImage` plus `start-linux.sh` |
+| App format on the drive | Portable `DataX.exe` (no installer) | `DataX.app` (universal: arm64 + x86_64) | `DataX.AppImage` plus `start-linux.sh` |
 | Webview | WebView2 (Chromium) | WKWebView (built in) | WebKitGTK 4.1, bundled inside the AppImage |
 | Offline webview | Built into Windows 11 and current Windows 10. Fallback: a Fixed Version WebView2 runtime folder on the drive (about 180 MB), so nothing is downloaded | Always present | Bundled; nothing to download |
 | Where the drive mounts | A drive letter, e.g. `E:\` | `/Volumes/<label>` | `/media/<user>/<label>` (Ubuntu, Debian) or `/run/media/<user>/<label>` (Fedora, Arch) |
@@ -31,9 +31,9 @@ work. Use three machines or CI runners (see CI below).
 
 ```
 /AUDIENCE/
-  app/windows/AudienceSearch.exe       + WebView2 Fixed Version runtime folder (fallback)
-  app/mac/AudienceSearch.app
-  app/linux/AudienceSearch.AppImage
+  app/windows/DataX.exe       + WebView2 Fixed Version runtime folder (fallback)
+  app/mac/DataX.app
+  app/linux/DataX.AppImage
   app/linux/start-linux.sh             launcher (see Linux below)
   START HERE.txt                       which file to open on each system
   data/  exports/  logs/  tmp/  MANIFEST.sha256  README.txt
@@ -66,7 +66,7 @@ The app always finds its data relative to its own location on the drive
   Apple silicon and Intel Macs.
 - **Gatekeeper.** An unsigned app on an external drive is quarantined and blocked. Sign with
   a Developer ID and notarize; then it opens normally. Without it: right-click → Open, and
-  possibly `xattr -dr com.apple.quarantine /Volumes/T7/AUDIENCE/app/mac/AudienceSearch.app`.
+  possibly `xattr -dr com.apple.quarantine /Volumes/T7/AUDIENCE/app/mac/DataX.app`.
 - **exFAT** works natively; macOS creates `._*` resource-fork files on exFAT. The app and
   `verify_drive.py` ignore `._*` and `.DS_Store`.
 - **RAM detection:** `sysctlbyname("hw.memsize")` (written, untested).
@@ -80,7 +80,7 @@ The app always finds its data relative to its own location on the drive
   among them) mount removable drives so nothing on them can be executed, and `chmod +x`
   has no effect. `start-linux.sh` handles both:
   1. If the AppImage on the drive is executable, run it in place.
-  2. Otherwise copy only the AppImage (never data) to `$XDG_RUNTIME_DIR/audience-search/`
+  2. Otherwise copy only the AppImage (never data) to `$XDG_RUNTIME_DIR/datax/`
      (a per-user RAM-backed folder, cleared at logout), `chmod +x` it there, and run it with
      `--drive <the AUDIENCE folder>`. Run the script with `sh start-linux.sh`, which works
      even on a no-exec mount.

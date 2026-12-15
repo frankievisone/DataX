@@ -62,7 +62,7 @@ git log --oneline -5          # newest: the session-six commits
 **github.com/frankievisone/audience-explorer** (public, branch `main`) holds everything,
 code only (data is git-ignored, test fixtures are synthetic). CI runs on Linux, macOS and
 Windows on every push; run the `package` workflow from the Actions tab for the three app
-builds (`audience-search-<os>.tar.gz`; unpack with `tar -xzf`). Start Claude Code sessions
+builds (`datax-<os>.tar.gz`; unpack with `tar -xzf`). Start Claude Code sessions
 with that repo selected, or clone it locally (Option B).
 
 ### Option B: Claude Code on your own computer
