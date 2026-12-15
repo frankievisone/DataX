@@ -1,7 +1,30 @@
 # UI screens
 
-Five screens, in the order people use them. Desktop window, minimum 1100 x 700. Plain,
-dense, fast: this is a work tool used by one person, not a consumer app.
+Five screens, in the order people use them. Desktop window, minimum 960 x 640 (1366 px
+at 125% scaling is about 1093 CSS px). Plain, dense, fast: this is a work tool used by one
+person, not a consumer app.
+
+**DataX design (December 2026, branch `datax-design`, supersedes the Ledger notes below
+where they differ).** Brand labels read DataX; bundle id, package names, executable names,
+storage paths and config keys are unchanged. Supplied outlined SVGs only
+(`app/ui/src/assets/brand/`): detailed icon above 32 px, compact mark at 32 px and below.
+Workspace `#F4F2ED`, rail `#EEEAE4`, surfaces `#FFFEFA`, ink `#17181B`, secondary
+`#62635F`, borders `#E3DFD5`; ember `#E88835` only as accent, dark ember `#9A4615` for
+text and focus on light surfaces. Unlock is a split poster + form. The view builder puts
+the match rules first with the graphite match summary beside them (stacked below under
+1060 px); "Advanced expression" is a collapsed disclosure. The preview shows contact
+*availability* (Email / Phone flags) until "Reveal contacts" is ticked. Export has an
+output summary (rows shown exactly only when one row per record) and a pinned footer.
+
+**Loading.** One family, built from the logo's 3 x 3 tiles (`app/ui/src/Loading.tsx`):
+`TileLoader` runs a lit "comet" clockwise round the eight ring tiles while the ember
+centre breathes; with known progress it lights one ring tile per eighth and the centre
+when done. `Working` adds an m:ss timer; export adds rows done, time left (only after
+1.5 s) and a progress line. Data that is on its way shows as shimmering skeleton lines
+(rows, bars, list items) with the real layout, so nothing jumps when it lands; new rows
+settle in with a short stagger. The unlock poster's tile field sweeps while opening.
+Everything stops under reduced motion. `?slow` on the browser preview slows the mock
+9x to review these states.
 
 ## 1. Unlock
 

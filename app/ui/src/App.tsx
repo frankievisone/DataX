@@ -1,4 +1,4 @@
-import { Mark } from "./Mark";
+import { Lockup } from "./Mark";
 import { CrashGuard } from "./Crash";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
@@ -6,7 +6,7 @@ import { full } from "./lib/format";
 import { quote } from "./lib/builder";
 import { Builder, BuilderHeader, CountCard, sentence } from "./screens/Builder";
 import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog } from "./screens/Dialogs";
-import { Results } from "./screens/Results";
+import { Results, ResultsSkeleton } from "./screens/Results";
 import { Unlock } from "./screens/Unlock";
 import {
   builderFromSaved, emptyBuilder, modKey, newGroup, toAudience, useDebounced, useLatest, withLabels, type BuilderState,
@@ -31,16 +31,20 @@ export default function App() {
 
 type View = "build" | "optouts" | "log" | "info";
 
+const icon = (d: ReactNode) => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+);
 const ICONS: Record<"build" | "optouts" | "log", ReactNode> = {
-  build: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M17 11v6M14 14h6" /></svg>,
-  optouts: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M6.5 6.5l11 11" /></svg>,
-  log: <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></svg>,
+  build: icon(<><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>),
+  optouts: icon(<><circle cx="12" cy="12" r="8" /><path d="M6.5 6.5l11 11" /></>),
+  log: icon(<><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></>),
 };
 const NAV: { id: "build" | "optouts" | "log"; label: string }[] = [
-  { id: "build", label: "Build an audience" },
+  { id: "build", label: "View builder" },
   { id: "optouts", label: "Opt-outs" },
   { id: "log", label: "Export history" },
 ];
+const PAGE_NAME: Record<View, string> = { build: "View builder", optouts: "Opt-outs", log: "Export history", info: "Data info" };
 
 /** A file name from the audience description: "Homeowner and Fishing enthusiast" -> short and readable. */
 function fileLabel(b: BuilderState): string {
@@ -125,21 +129,26 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
   return (
     <div className="app">
       <aside>
-        <div className="brand">
-          <span className="mark"><Mark /></span>
-          <span>Audience Search</span>
-        </div>
+        <div className="brand"><Lockup on="light" height={26} /></div>
+        <p className="side-head">Workspace</p>
         <nav aria-label="Main">
           {NAV.map((v) => (
             <button key={v.id} className={view === v.id ? "on" : ""} aria-current={view === v.id ? "page" : undefined}
                     onClick={() => setView(v.id)}>{ICONS[v.id]}{v.label}</button>
           ))}
         </nav>
-        <div className="side-head">Saved audiences</div>
-        <ul className="saved">
+        <div className="side-head saved-head">
+          <span id="saved-views">Saved views</span>
+          <button className="new-aud" aria-label="New view" title="New view"
+                  onClick={() => { setBuilder(emptyBuilder(builder.mode)); setCurrent(undefined); setView("build"); }}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </div>
+        <ul className="saved" aria-labelledby="saved-views">
           {saved.map((s) => (
             <li key={s.name} className={current === s.name ? "on" : ""}>
-              <button className="saved-name" onClick={() => open(s)} title={[s.expr, s.employer_expr].filter(Boolean).join(" | ") || "Everyone"}>{s.name}</button>
+              <button className="saved-name" onClick={() => open(s)} aria-current={current === s.name ? "true" : undefined}
+                      title={[s.expr, s.employer_expr].filter(Boolean).join(" | ") || "Everyone"}>{s.name}</button>
               {confirmDel === s.name ? (
                 <button className="link danger" onClick={() => { setConfirmDel(null); api.savedDelete(s.name).then(loadSaved); }}>Delete?</button>
               ) : (
@@ -147,24 +156,32 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
               )}
             </li>
           ))}
-          {saved.length === 0 && <li className="none">None yet. Save an audience to reopen it here.</li>}
+          {saved.length === 0 && <li className="none">No saved views yet.</li>}
         </ul>
-        <button className="new-aud" onClick={() => { setBuilder(emptyBuilder(builder.mode)); setCurrent(undefined); setView("build"); }}>New audience</button>
         <div className="spacer" />
-        <button className={`dataset ${view === "info" ? "on" : ""}`} title="Data info" onClick={() => setView("info")}>
-          <strong>Dataset</strong>
+        <button className={`dataset ${view === "info" ? "on" : ""}`} aria-current={view === "info" ? "page" : undefined}
+                onClick={() => setView("info")}>
+          <strong><span className="dot" aria-hidden="true" />Local dataset</strong>
           <span className="figure"><span>People</span><b>{full(info.people)}</b></span>
           <span className="figure"><span>Businesses</span><b>{full(info.businesses)}</b></span>
-          <span className="built">Built {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</span>
+          <span className="built">Build · {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</span>
+          <span className="sr-only"> · Data info</span>
         </button>
-        <dl className="keys" aria-label="Keyboard shortcuts">
-          {[["K", "Search"], ["E", "Export"], ["L", "Lock"]].map(([k, what]) => (
-            <div key={k}><dt>{what}</dt><dd><kbd>{modKey.replace("+", "")}</kbd><kbd>{k}</kbd></dd></div>
-          ))}
-        </dl>
-        <button className="lock" onClick={() => api.lock()} title={`${modKey}L`}>Lock</button>
+        <button className="lock" onClick={() => api.lock()}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+          <span>Lock</span>
+          <span className="keys" aria-hidden="true"><kbd>{modKey.replace("+", "")} L</kbd></span>
+        </button>
       </aside>
       <main>
+        <div className="topbar">
+          <nav className="crumbs" aria-label="Breadcrumb">
+            <span>Workspace</span><span aria-hidden="true">/</span><span aria-current="page">{PAGE_NAME[view]}</span>
+          </nav>
+          <span className="spacer" />
+          {info.synthetic && <span className="pill"><span className="dot" aria-hidden="true" />Synthetic data</span>}
+        </div>
+        <div className="page">
         {!warningsSeen && (info.warnings ?? []).length > 0 && (
           <div className="notice drive-warning" role="alert">
             {(info.warnings ?? []).map((w) => <p key={w}>{w}</p>)}
@@ -173,16 +190,20 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         )}
         {view === "build" && (
           <>
-            <BuilderHeader state={builder} setState={setBuilder} synthetic={info.synthetic}
-                           employers={info.employment_links !== 0} />
-            <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
-            <Builder state={builder} setState={(b) => setBuilder(b)} />
-            {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait} />}
+            <BuilderHeader state={builder} setState={setBuilder} employers={info.employment_links !== 0} />
+            <div className="workspace">
+              <Builder state={builder} setState={(b) => setBuilder(b)} />
+              <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
+            </div>
+            {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait}
+                                 rules={builder.advanced ? null : builder.groups.filter((g) => g.traits.length).length} />}
+            {!count.data && !count.error && <ResultsSkeleton />}
           </>
         )}
         {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}
         {view === "log" && <ExportLog layouts={info.export_layouts} />}
         {view === "info" && <DataInfo info={info} />}
+        </div>
       </main>
       <div className="toast" role="status" aria-live="polite">{toast && <span>{toast}</span>}</div>
       {exporting && count.data && (

@@ -14,7 +14,17 @@ async function unlock() {
   expect((screen.getByLabelText("Passphrase") as HTMLInputElement).value).toBe(""); // cleared
   fireEvent.change(screen.getByLabelText("Passphrase"), { target: { value: "demo" } });
   fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
-  await screen.findByRole("heading", { name: "Build an audience" }, slow);
+  await screen.findByRole("heading", { name: "Build a view" }, slow);
+}
+
+/** The results table once real rows (not the loading skeleton) are in. */
+async function dataTable() {
+  let t: HTMLElement | undefined;
+  await waitFor(() => {
+    t = screen.getAllByRole("table").find((x) => !x.querySelector(".sk") && (x.querySelectorAll("tbody tr")[0]?.textContent ?? "") !== "");
+    expect(t).toBeTruthy();
+  }, slow);
+  return t!;
 }
 
 function bigNumber() {
@@ -33,9 +43,12 @@ test("unlock, add a trait, see the count drop and masked results", async () => {
   await waitFor(() => expect(bigNumber()).toBeLessThan(4000), slow);
   expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner");
 
-  const table = await screen.findByRole("table", {}, slow);
+  const table = await dataTable();
   const firstRow = within(table).getAllByRole("row")[1];
-  expect(firstRow.textContent).toMatch(/\*\*\*\*/); // contacts masked by default
+  // contacts hidden by default: availability flags only, no values
+  expect(within(firstRow).getAllByText(/^(Email|Phone|None)$/).length).toBeGreaterThan(0);
+  expect(table.textContent).not.toMatch(/@|\*\*\*\*|\(\d{3}\)/);
+  expect(within(table).getByRole("columnheader", { name: /available contact/i })).toBeInTheDocument();
 });
 
 test("opt-outs reduce the count everywhere", async () => {
@@ -46,14 +59,14 @@ test("opt-outs reduce the count everywhere", async () => {
   fireEvent.change(screen.getByPlaceholderText("name@example.com"), { target: { value: "mary.smith0@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Opt out" }));
   await screen.findByText(/matching record|kept on file/, {}, slow);
-  fireEvent.click(screen.getByRole("button", { name: "Build an audience" }));
+  fireEvent.click(screen.getByRole("button", { name: "View builder" }));
   await waitFor(() => expect(bigNumber()).toBeLessThanOrEqual(before), slow);
 });
 
 test("location picker adds places to a location group", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a location" }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Add location" }));
   const picker = await screen.findByRole("region", { name: "Location picker" });
   const ohio = await within(picker).findByRole("button", { name: /^State: OH/ }, slow);
   fireEvent.click(ohio);
@@ -73,27 +86,27 @@ test("save, reopen as groups with labels, and the advanced editor round-trips", 
   await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
 
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  const dialog = await screen.findByRole("dialog", { name: "Save audience" });
+  const dialog = await screen.findByRole("dialog", { name: "Save view" });
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Owners" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   const saved = await screen.findByRole("button", { name: "Owners" }, slow);
 
-  fireEvent.click(screen.getByRole("button", { name: "New audience" }));
+  fireEvent.click(screen.getByRole("button", { name: "New view" }));
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
   fireEvent.click(saved);
-  expect(await screen.findByText("Homeowner", { selector: ".chip" }, slow)).toBeInTheDocument();
+  expect(await screen.findByText("Homeowner", { selector: ".chip-text" }, slow)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByLabelText(/Advanced/));
+  fireEvent.click(screen.getByRole("button", { name: "Advanced expression" }));
   const raw = screen.getByLabelText("Expression") as HTMLTextAreaElement;
   expect(raw.value).toBe("household.is_home_owner=true");
   fireEvent.change(raw, { target: { value: "household.is_home_owner=true AND (" } });
   expect(await screen.findByText("The expression ends too early")).toBeInTheDocument();
   fireEvent.change(raw, { target: { value: "household.is_home_owner=true OR (geo.state=OH AND geo.state=TX)" } });
-  fireEvent.click(screen.getByLabelText(/Advanced/));
+  fireEvent.click(screen.getByRole("button", { name: "Advanced expression" }));
   expect(await screen.findByText(/can't be shown as rules/)).toBeInTheDocument();
   fireEvent.change(raw, { target: { value: "geo.state=OH AND NOT household.is_home_owner=true" } });
-  fireEvent.click(screen.getByLabelText(/Advanced/));
-  expect(await screen.findByText("Homeowner", { selector: ".chip" }, slow)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Advanced expression" }));
+  expect(await screen.findByText("Homeowner", { selector: ".chip-text" }, slow)).toBeInTheDocument();
   expect(screen.getByText("But not")).toBeInTheDocument();
 });
 
@@ -101,7 +114,7 @@ test("export with chosen columns, then see it in the export log", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
   await screen.findByRole("table", {}, slow);
-  fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
+  fireEvent.click(await screen.findByRole("button", { name: "Export" }, slow));
   const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
   fireEvent.change(within(dialog).getByLabelText("File label"), { target: { value: "Everyone test" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "None" }));
@@ -120,7 +133,7 @@ test("export with chosen columns, then see it in the export log", async () => {
 test("export a hashed Meta file split into parts, with a data sheet", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
-  fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
+  fireEvent.click(await screen.findByRole("button", { name: "Export" }, slow));
   const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
   const formats = within(dialog).getByRole("radiogroup", { name: "Format" });
   // Six contact formats plus the two mobile-ID ones (the mock drive has mobile ad IDs).
@@ -144,7 +157,7 @@ test("export a hashed Meta file split into parts, with a data sheet", async () =
 test("phone list shows the do-not-call note and a per-record choice", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
-  fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
+  fireEvent.click(await screen.findByRole("button", { name: "Export" }, slow));
   const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
   fireEvent.click(within(dialog).getByLabelText("Phone list"));
   expect(within(dialog).getByText(/Do Not Call/)).toBeInTheDocument();
@@ -156,7 +169,7 @@ test("phone list shows the do-not-call note and a per-record choice", async () =
 test("opt out by name and ZIP, import a CSV, and see data info", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBe(4000), slow);
-  const rows = within(await screen.findByRole("table", {}, slow)).getAllByRole("row");
+  const rows = within(await dataTable()).getAllByRole("row");
   const cells = within(rows[1]).getAllByRole("cell").map((c) => c.textContent!);
   fireEvent.click(screen.getByRole("button", { name: "Opt-outs" }));
   fireEvent.change(screen.getByLabelText("Identify by"), { target: { value: "name" } });
@@ -168,18 +181,18 @@ test("opt out by name and ZIP, import a CSV, and see data info", async () => {
   expect(screen.getAllByText("(name)").length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Import a CSV…" }));
   expect(await screen.findByText(/Read 2 row\(s\)/, {}, slow)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /^Dataset/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Local dataset/ }));
   expect(await screen.findByText("Active opt-outs")).toBeInTheDocument();
   expect(screen.getByText(/Synthetic test data/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Build an audience" }));
+  fireEvent.click(screen.getByRole("button", { name: "View builder" }));
   await waitFor(() => expect(bigNumber()).toBeLessThan(4000), slow);
 });
 
 test("results scroll loads later pages; reveal shows contacts", async () => {
   await unlock();
   await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow); // earlier tests opted some out
-  const table = await screen.findByRole("table", {}, slow);
-  await waitFor(() => expect(within(table).getAllByRole("row")[1].textContent).toMatch(/\*\*\*\*/), slow);
+  const table = await dataTable();
+  expect(table.textContent).not.toMatch(/@example\.com/);
   const wrap = document.querySelector(".table-wrap") as HTMLDivElement;
   wrap.scrollTop = 32 * 2500;
   fireEvent.scroll(wrap);
@@ -212,7 +225,7 @@ test("rules: the search adds AND rows, + Or adds to a row, exclusions, and reach
   await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow);
   const everyone = bigNumber();
   const hero = screen.getByRole("region", { name: "Live count" });
-  await waitFor(() => expect(within(hero).getByText("With email").nextSibling!.textContent).toMatch(/^\d[\d,]*$/), slow);
+  await waitFor(() => expect(within(hero).getByText("With email").previousSibling!.textContent).toMatch(/^\d[\d,]*$/), slow);
 
   const box = screen.getByPlaceholderText(/Describe who you're looking for/);
   fireEvent.change(box, { target: { value: "homeowner" } });
@@ -229,14 +242,14 @@ test("rules: the search adds AND rows, + Or adds to a row, exclusions, and reach
   await waitFor(() => expect(bigNumber()).toBeGreaterThan(owners), slow);
   expect(screen.getByText("or")).toBeInTheDocument();
 
-  // "+ Leave some out" adds a "But not" row.
-  fireEvent.click(screen.getByRole("button", { name: "+ Leave some out" }));
+  // "+ Exclude" adds a "But not" row.
+  fireEvent.click(screen.getByRole("button", { name: "+ Exclude" }));
   expect(screen.getByText("But not")).toBeInTheDocument();
   fireEvent.change(screen.getByPlaceholderText("Who to leave out…"), { target: { value: "renter" } });
   fireEvent.mouseDown(await screen.findByRole("option", { name: /Renter/ }, slow));
   await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toMatch(/, excluding Renter$/), slow);
   await waitFor(() => expect(bigNumber()).toBe(owners), slow); // (owners OR renters) AND NOT renters = owners
-  const reach = within(hero).getByText("With email").nextSibling!.textContent!.replace(/,/g, "");
+  const reach = within(hero).getByText("With email").previousSibling!.textContent!.replace(/,/g, "");
   expect(Number(reach)).toBeLessThanOrEqual(owners);
 }, 20000);
 
@@ -256,14 +269,14 @@ test("insight: breakdowns with readout and table view, + Add a standout, export 
   expect(bars.map((b) => b.querySelector(".bar-label")!.textContent)).toEqual(
     ["18-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75+", "Unknown"]); // natural order
   fireEvent.focus(bars[1]);
-  expect(within(age).getByText(/in this audience/).textContent).toMatch(/^25-34: [\d,]+ in this audience \(\d/);
+  expect(within(age).getByText(/in this view/).textContent).toMatch(/^25-34: [\d,]+ in this view \(\d/);
   fireEvent.click(within(panel).getByLabelText("Table view"));
   expect(within(age).getByRole("table")).toBeInTheDocument();
 
   // The homeowner trait is in the definition, so it is never a standout.
-  const add = within(panel).getAllByRole("button", { name: /^Add .* to the audience$/ });
+  const add = within(panel).getAllByRole("button", { name: /^Add .* to the view$/ });
   expect(add.some((b) => /Homeowner/.test(b.getAttribute("aria-label")!))).toBe(false);
-  const name = add[0].getAttribute("aria-label")!.replace(/^Add (.*) to the audience$/, "$1");
+  const name = add[0].getAttribute("aria-label")!.replace(/^Add (.*) to the view$/, "$1");
   fireEvent.click(add[0]);
   await waitFor(() => expect(bigNumber()).toBeLessThan(before), slow);
   expect(document.querySelector(".count .description")!.textContent).toMatch(new RegExp(`^Homeowner,? and ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
@@ -278,7 +291,7 @@ test("All categories: browse a category, filter, switch groups, add a trait", as
   await unlock();
   await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow);
   const before = bigNumber();
-  fireEvent.click(screen.getByRole("button", { name: "All categories" }));
+  fireEvent.click(screen.getByRole("button", { name: "Categories" }));
   const browser = await screen.findByRole("region", { name: "All categories" });
   const cats = within(browser).getByRole("navigation", { name: "Categories" });
   const names = (await within(cats).findAllByRole("button", {}, slow)).map((b) => b.firstChild!.textContent);
@@ -319,7 +332,7 @@ test("empty audience: starters fill the search, no-match message, save confirms,
   const saveBtn = screen.getByRole("button", { name: "Save" });
   saveBtn.focus();
   fireEvent.click(saveBtn);
-  const dialog = await screen.findByRole("dialog", { name: "Save audience" });
+  const dialog = await screen.findByRole("dialog", { name: "Save view" });
   expect(within(dialog).getByLabelText("Name")).toHaveFocus();
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Owners" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));

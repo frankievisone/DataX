@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type Audience, type Insight, type InsightBreakdown, type InsightTrait, type InsightValue } from "../api";
 import { full } from "../lib/format";
+import { SkelBars } from "../Loading";
 
 /** Long breakdowns (state, industry) show this many values, then "Other". */
 export const TOP_VALUES = 8;
@@ -83,12 +84,16 @@ export function InsightView({ audience, label, tabs, onAddTrait }: {
         </p>
       )}
       {error && <p className="error inset" role="alert">{error}</p>}
-      {!data && !error && <p className="muted pad">Working out who is in this audience…</p>}
+      {!data && !error && (
+        <div className="insight" role="status" aria-label="Working out who is in this view">
+          <SkelBars groups={3} bars={5} />
+        </div>
+      )}
       {data && data.count === 0 && <p className="muted pad">No matching records.</p>}
       {data && data.count > 0 && (
         <div className="insight">
           <div className="legend" aria-hidden="true">
-            <span><i className="swatch" /> This audience</span>
+            <span><i className="swatch" /> This view</span>
             <span><i className="tick-key" /> Everyone</span>
           </div>
           <div className="breakdowns">
@@ -114,7 +119,7 @@ function Breakdown({ b, count, everyone, table }: { b: InsightBreakdown; count: 
       <h2>{b.label}</h2>
       {table ? (
         <table className="insight-table">
-          <thead><tr><th>{b.label}</th><th>Audience</th><th>%</th><th>Everyone</th><th>%</th><th>Index</th></tr></thead>
+          <thead><tr><th>{b.label}</th><th>This view</th><th>%</th><th>Everyone</th><th>%</th><th>Index</th></tr></thead>
           <tbody>
             {values.map((v) => (
               <tr key={v.value}>
@@ -130,7 +135,7 @@ function Breakdown({ b, count, everyone, table }: { b: InsightBreakdown; count: 
           <ul className="bars" onMouseLeave={() => setFocus(null)}>
             {values.map((v, i) => (
               <li key={v.value} tabIndex={0} className={focus === i ? "on" : ""}
-                  aria-label={`${v.value}: ${pctText(v.count, count)} of this audience, ${pctText(v.everyone, everyone)} of everyone`}
+                  aria-label={`${v.value}: ${pctText(v.count, count)} of this view, ${pctText(v.everyone, everyone)} of everyone`}
                   onMouseEnter={() => setFocus(i)} onFocus={() => setFocus(i)} onBlur={() => setFocus(null)}>
                 <span className="bar-label">{v.value}</span>
                 <span className="track">
@@ -143,7 +148,7 @@ function Breakdown({ b, count, everyone, table }: { b: InsightBreakdown; count: 
           </ul>
           <p className="readout small" aria-live="polite">
             {f ? (
-              <><strong>{f.value}</strong>: {full(f.count)} in this audience ({pctText(f.count, count)}) · {pctText(f.everyone, everyone)} of everyone
+              <><strong>{f.value}</strong>: {full(f.count)} in this view ({pctText(f.count, count)}) · {pctText(f.everyone, everyone)} of everyone
                 {idx !== null && <> · index {full(idx)}</>}</>
             ) : <span className="muted">Point at a bar for details. The black tick is everyone's share.</span>}
           </p>
@@ -158,15 +163,15 @@ function Profile({ data, onAddTrait }: { data: Insight; onAddTrait?: (code: stri
   const [added, setAdded] = useState<Set<string>>(new Set());
   const who = data.entity === "business" ? "business" : "person";
   const sampleNote = p.sample_every > 1
-    ? `Traits are counted on a sample of every ${ordinal(p.sample_every)} ${who}: ${full(p.audience)} of this audience, ${full(p.everyone)} of everyone.`
+    ? `Traits are counted on a sample of every ${ordinal(p.sample_every)} ${who}: ${full(p.audience)} of this view, ${full(p.everyone)} of everyone.`
     : null;
   if (p.too_small) {
     return (
       <section className="profile" aria-label="Traits">
         <h2>Traits</h2>
         <p className="muted">
-          Too few to profile traits reliably: it needs at least 100 in {p.sample_every > 1 ? "the sample" : "the audience"}
-          {p.sample_every > 1 ? ` (about ${full(100 * p.sample_every)} in the audience)` : ""}. Widen the audience to see which traits stand out.
+          Too few to profile traits reliably: it needs at least 100 in {p.sample_every > 1 ? "the sample" : "the view"}
+          {p.sample_every > 1 ? ` (about ${full(100 * p.sample_every)} in the view)` : ""}. Widen the view to see which traits stand out.
         </p>
         {sampleNote && <p className="muted small">{sampleNote}</p>}
       </section>
@@ -186,7 +191,7 @@ function Profile({ data, onAddTrait }: { data: Insight; onAddTrait?: (code: stri
         {standout && onAddTrait && (
           <td className="act">
             {added.has(t.code) ? <span className="muted small">Added</span> : (
-              <button className="link" aria-label={`Add ${t.label} to the audience`}
+              <button className="link" aria-label={`Add ${t.label} to the view`}
                       onClick={() => { onAddTrait(t.code, t.label); setAdded((s) => new Set(s).add(t.code)); }}>+ Add</button>
             )}
           </td>
@@ -195,7 +200,7 @@ function Profile({ data, onAddTrait }: { data: Insight; onAddTrait?: (code: stri
     );
   };
   const head = (standout: boolean) => (
-    <thead><tr><th>Trait</th><th>Audience</th><th>Everyone</th><th title="Audience share ÷ everyone's share × 100">Index</th>
+    <thead><tr><th>Trait</th><th>This view</th><th>Everyone</th><th title="This view's share ÷ everyone's share × 100">Index</th>
       {standout && onAddTrait && <th><span className="sr-only">Add</span></th>}</tr></thead>
   );
   return (
@@ -203,19 +208,19 @@ function Profile({ data, onAddTrait }: { data: Insight; onAddTrait?: (code: stri
       <div className="profile-cols">
         <div>
           <h2>Stands out</h2>
-          <p className="muted small">Traits this audience has more often than everyone (index above 100). 200 means twice as common.</p>
+          <p className="muted small">Traits this view has more often than everyone (index above 100). 200 means twice as common.</p>
           {p.standouts.length ? <table className="insight-table">{head(true)}<tbody>{p.standouts.map((t) => row(t, true))}</tbody></table>
-            : <p className="muted">Nothing stands out: this audience looks like everyone else.</p>}
+            : <p className="muted">Nothing stands out: this view looks like everyone else.</p>}
         </div>
         <div>
           <h2>Most common</h2>
-          <p className="muted small">The traits most of this audience has.</p>
+          <p className="muted small">The traits most of this view has.</p>
           {p.common.length ? <table className="insight-table">{head(false)}<tbody>{p.common.map((t) => row(t, false))}</tbody></table>
             : <p className="muted">No trait is held by at least {full(p.min_count)} of them.</p>}
         </div>
       </div>
       <p className="muted small">
-        Only traits held by at least {full(p.min_count)} {p.sample_every > 1 ? "in the sample" : "of this audience"} are shown.
+        Only traits held by at least {full(p.min_count)} {p.sample_every > 1 ? "in the sample" : "of this view"} are shown.
         {sampleNote && <> {sampleNote}</>}
       </p>
     </section>

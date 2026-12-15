@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, type Audience, type Row } from "../api";
 import { full } from "../lib/format";
 import { InsightView } from "./Insight";
+import { SkelRows } from "../Loading";
 
 const PAGE = 100;
 /** Scrolling stops here; the whole audience is always available through Export. Keeps
@@ -13,14 +14,17 @@ const KEEP_PAGES = 2;
 const ROW_H = 32;
 
 const isContact = (c: string) => c.startsWith("email_") || c.startsWith("phone_");
-const sortable = (c: string) => !isContact(c) && c !== "employer";
+const sortable = (c: string) => !isContact(c) && c !== "employer" && c !== "available_contact";
+const CONTACT = "available_contact";
 const pretty = (c: string) => c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
 
 type Tab = "preview" | "insight";
 
 /** The audience's records (Preview) or who they are compared with everyone (Insight). */
-export function Results({ audience, label, onAddTrait }: {
+export function Results({ audience, label, onAddTrait, rules }: {
   audience: Audience; label: string; onAddTrait?: (code: string, label: string) => void;
+  /** How many rules the view has (null: a hand-written expression). */
+  rules?: number | null;
 }) {
   const [tab, setTab] = useState<Tab>("preview");
   const tabs = (
@@ -32,8 +36,21 @@ export function Results({ audience, label, onAddTrait }: {
       ))}
     </div>
   );
+  const why = rules === null
+    ? "Every record here matches the expression."
+    : !rules
+      ? "Sample records from everyone on the drive. Add a rule to narrow the view."
+      : rules === 1
+        ? "Every record here matches the rule."
+        : `Every record here matches all ${rules} rules, and none of the excluded ones.`;
   return (
     <section className="results" aria-label={tab === "preview" ? "Preview" : "Insight"}>
+      <div className="card-head">
+        <div>
+          <h2>{tab === "preview" ? "Match preview" : "Match insight"}</h2>
+          <p className="sub">{tab === "preview" ? why : "Who this view is, compared with everyone on the drive."}</p>
+        </div>
+      </div>
       {tab === "preview" ? <Preview audience={audience} tabs={tabs} />
         : <InsightView audience={audience} label={label} tabs={tabs} onAddTrait={onAddTrait} />}
     </section>
@@ -53,6 +70,13 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
   const loading = useRef(new Set<number>());
   const gen = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
+  // Rows of a new answer settle in one after another, briefly; later scrolling stays plain.
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!fresh) return;
+    const t = setTimeout(() => setFresh(false), 900);
+    return () => clearTimeout(t);
+  }, [fresh]);
   const key = JSON.stringify(audience);
 
   // A new audience, sort or reveal state starts over from the first page.
@@ -77,6 +101,7 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
         setMs(d.ms);
         if (d.columns.length) setColumns((c) => (c.join() === d.columns.join() ? c : d.columns));
         setPages((m) => new Map(m).set(p, d.rows));
+        if (p === 0) setFresh(true);
       },
       (e: Error) => {
         if (g !== gen.current) return;
@@ -118,13 +143,36 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
     }
   }, [firstIdx, lastIdx, total, pages, fetchPage]);
 
-  const visibleCols = columns.filter((c) => !hidden.has(c));
+  // Contact values stay off screen unless the user reveals them: by default the preview only
+  // says which kinds of contact a record has (the values come masked from the core anyway).
+  const hasContacts = columns.some(isContact);
+  const shownCols = reveal || !hasContacts ? columns : [...columns.filter((c) => !isContact(c)), CONTACT];
+  const visibleCols = shownCols.filter((c) => !hidden.has(c));
+  const cell = (r: Row, c: string) => {
+    if (c !== CONTACT) return r[c] ?? "";
+    const kinds = [["email_", "Email"], ["phone_", "Phone"]].filter(([p]) => columns.some((k) => k.startsWith(p) && r[k]));
+    return kinds.length ? kinds.map(([, l]) => <span key={l} className="flag">{l}</span>) : <span className="muted">None</span>;
+  };
   const rowAt = (i: number): Row | undefined => pages.get(Math.floor(i / PAGE))?.[i % PAGE];
   const clickSort = (c: string) =>
     sortable(c) && setSort(sort?.col === c ? (sort.desc ? null : { col: c, desc: true }) : { col: c, desc: false });
 
-  if (error) return <><div className="toolbar">{tabs}</div><p className="error pad">{error}</p></>;
-  if (total === null) return <><div className="toolbar">{tabs}</div><p className="muted pad">Loading…</p></>;
+  if (error) return <><div className="toolbar">{tabs}</div><p className="error pad" role="alert">{error}</p></>;
+  if (total === null) {
+    // Data lines in the shape of the table to come; the header keeps the columns already known.
+    const cols = visibleCols.length || 7;
+    return (
+      <>
+        <div className="toolbar">{tabs}<span className="muted" role="status">Loading records…</span></div>
+        <div className="table-wrap" style={{ height: 42 + 8 * 37 }}>
+          <table>
+            <thead><tr>{(visibleCols.length ? visibleCols : Array.from({ length: cols }, () => "")).map((c, i) => <th key={i}>{c ? pretty(c) : "\u00a0"}</th>)}</tr></thead>
+            <SkelRows cols={cols} rows={8} label="Loading records" />
+          </table>
+        </div>
+      </>
+    );
+  }
   const padTop = items.length ? items[0].start : 0;
   const padBottom = items.length ? virt.getTotalSize() - items[items.length - 1].end : 0;
 
@@ -142,7 +190,7 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
           <button onClick={() => setPickCols(!pickCols)} aria-expanded={pickCols}>Columns</button>
           {pickCols && (
             <div className="menu" role="group" aria-label="Columns to show">
-              {columns.map((c) => (
+              {shownCols.map((c) => (
                 <label key={c}>
                   <input type="checkbox" checked={!hidden.has(c)}
                          onChange={(e) => setHidden((h) => { const n = new Set(h); if (e.target.checked) n.delete(c); else n.add(c); return n; })} />
@@ -174,13 +222,15 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className={fresh ? "fresh" : ""}>
             {padTop > 0 && <tr className="pad" style={{ height: padTop }} aria-hidden />}
             {items.map((it) => {
               const r = rowAt(it.index);
               return (
-                <tr key={it.index} style={{ height: ROW_H }} className={r ? "" : "placeholder"}>
-                  {visibleCols.map((c) => <td key={c}>{r ? (r[c] ?? "") : ""}</td>)}
+                <tr key={it.index} style={{ height: ROW_H, ["--r" as string]: Math.min(it.index - firstIdx, 16) }} className={r ? "" : "placeholder"}>
+                  {visibleCols.map((c, ci) => (
+                    <td key={c}>{r ? cell(r, c) : <span className="sk" style={{ width: `${40 + ((it.index * 7 + ci * 13) % 40)}%`, ["--d" as string]: `${(it.index % 12 + ci) * 50}ms` }} />}</td>
+                  ))}
                 </tr>
               );
             })}
@@ -189,5 +239,21 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
         </table>
       </div>
     </>
+  );
+}
+
+/** The preview card before the first count is in: the same frame, holding data lines. */
+export function ResultsSkeleton() {
+  return (
+    <section className="results" aria-label="Preview" aria-busy="true">
+      <div className="card-head"><div><h2>Match preview</h2><p className="sub">Loading records…</p></div></div>
+      <div className="toolbar" />
+      <div className="table-wrap" style={{ height: 42 + 8 * 37 }}>
+        <table>
+          <thead><tr>{Array.from({ length: 7 }, (_, i) => <th key={i}>{" "}</th>)}</tr></thead>
+          <SkelRows cols={7} rows={8} label="Loading records" />
+        </table>
+      </div>
+    </section>
   );
 }

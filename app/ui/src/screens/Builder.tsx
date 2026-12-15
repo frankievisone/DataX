@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type CountResult, type Entity, type Info, type PlaceLevel, type TraitHit } from "../api";
 import { compileGroups, type Group } from "../lib/builder";
 import { CategoryBrowser } from "./Browse";
+import { SkelLines, TileLoader } from "../Loading";
 import { parse } from "../lib/expr";
 import { compact, full } from "../lib/format";
 import { groupsFor, modKey, newGroup, toAudience, useDebounced, withLabels, type BuilderState, type Mode } from "../state";
@@ -12,13 +13,15 @@ const MODES: { id: Mode; label: string }[] = [
   { id: "people_at_business", label: "People at businesses" },
 ];
 
-/** Page header for the builder: title, synthetic badge, and who we're searching for. */
-export function BuilderHeader({ state, setState, synthetic, employers = true }: { state: BuilderState; setState: (s: BuilderState) => void; synthetic: boolean; employers?: boolean }) {
+/** Page header for the builder: title and who we're searching for. */
+export function BuilderHeader({ state, setState, employers = true }: { state: BuilderState; setState: (s: BuilderState) => void; synthetic?: boolean; employers?: boolean }) {
   return (
     <header className="page-head">
-      <h1>Build an audience</h1>
-      {synthetic && <span className="pill">Synthetic data</span>}
-      <span className="spacer" />
+      <div className="titles">
+        <p className="eyebrow">Private data directory</p>
+        <h1>Build a view</h1>
+        <p className="sub">Combine filters to build a view of your directory.</p>
+      </div>
       <div className="tabs" role="tablist" aria-label="Search for">
         {MODES.filter((m) => employers || m.id !== "people_at_business" || state.mode === m.id).map((m) => (
           <button key={m.id} role="tab" aria-selected={state.mode === m.id} className={state.mode === m.id ? "on" : ""}
@@ -49,7 +52,11 @@ function percent(n: number, of: number): string {
   return `${p < 1 ? p.toFixed(2) : p < 10 ? p.toFixed(1) : Math.round(p)}%`;
 }
 
-/** The live count: how many match, how many can be reached, and the two main actions. */
+const MAIL = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5l8.5 6 8.5-6" /></svg>;
+const PHONE = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" /></svg>;
+
+/** The match summary: how many match, out of how many, how many can be reached, Save and
+ *  Export. Graphite, to echo the unlock panel. */
 export function CountCard({ state, count, info, onSave, onExport }: {
   state: BuilderState;
   count: { data?: CountResult; error?: Error; loading: boolean };
@@ -62,6 +69,7 @@ export function CountCard({ state, count, info, onSave, onExport }: {
   const noun = business ? "businesses" : "people";
   const all = business ? info.businesses : info.people;
   const ok = !!count.data && !count.error;
+  const n = count.data?.count ?? 0;
   const description = !count.data
     ? ""
     : state.advanced
@@ -70,45 +78,52 @@ export function CountCard({ state, count, info, onSave, onExport }: {
         ? `${sentence(state.groups)}, working at: ${sentence(state.employerGroups).replace(/^Everyone$/, "any business")}`
         : sentence(state.groups);
   const reach = count.data?.reach;
-  const shown = useTween(count.data?.count ?? 0);
+  const shown = useTween(n);
+  const pct = ok ? percent(n, all) : "";
   return (
-    <section className="hero count" aria-label="Live count" aria-live="polite">
-      <div className="hero-main">
-        <div className="hero-label">Matching {noun}</div>
-        <div className="hero-num">
-          <span className={`big ${count.error ? "stale" : ""} ${count.loading ? "busy" : ""}`} aria-hidden="true">{count.data ? full(shown) : "…"}</span>
-          <span className="sr-only">{count.data ? `${full(count.data.count)} ${noun}` : "Counting"}</span>
-          <span className="hero-meta">
-            {count.loading
-              ? "counting…"
-              : ok
-                ? [percent(count.data!.count, all) && `${percent(count.data!.count, all)} of all ${noun}`, `${count.data!.ms} ms`].filter(Boolean).join(" · ")
-                : ""}
-          </span>
-        </div>
-        {ok && all > 0 && (
-          <div className="share" aria-hidden="true"><span style={{ width: `${Math.min(100, (count.data!.count / all) * 100)}%` }} /></div>
-        )}
-        {count.error && <p className="error">{count.error.message}{count.data ? " (showing the last valid count)" : ""}</p>}
-        {count.data && <p className="description" title={count.data.description}>{description}</p>}
-        {ok && count.data!.count > 0 && count.data!.count < 200 && (
-          <p className="hint">
-            Small audience. Try a wider location, put similar traits in the same row (any of), or add a
-            decision-maker trait such as job level.
-          </p>
-        )}
+    <section className="hero count" aria-label="Live count" aria-live="polite" aria-busy={count.loading}>
+      <div className="hero-top">
+        <span className="hero-label"><span className="dot" aria-hidden="true" />Matches</span>
+        <span className="hero-label quiet">
+          {count.loading ? <><TileLoader size={16} />Counting</> : count.error && count.data ? "Last valid count" : "Current view"}
+        </span>
       </div>
-      <div className="hero-side">
-        {reach && (
-          <div className="reach">
-            <div className="tile email"><div>With email</div><strong>{ok ? full(reach.email) : "…"}</strong></div>
-            <div className="tile phone"><div>With phone</div><strong>{ok ? full(reach.phone) : "…"}</strong></div>
-          </div>
-        )}
-        <div className="hero-actions">
-          <button className="ghost" onClick={onSave} title={`${modKey}S`}>Save</button>
-          <button className="primary" disabled={!ok || count.data!.count === 0} onClick={onExport} title={`${modKey}E`}>Export audience</button>
+      <div className="hero-num">
+        {count.data ? (
+          <span className={`big ${count.error ? "stale" : ""} ${count.loading ? "busy" : ""}`} aria-hidden="true">{full(shown)}</span>
+        ) : <span className="sk dark sk-num" aria-hidden="true" />}
+        <span className="sr-only">{count.data ? `${full(n)} ${noun}` : "Counting"}</span>
+        <span className="hero-noun" aria-hidden="true">matching {noun}</span>
+      </div>
+      <p className="hero-meta">
+        {ok ? <>{pct && `${pct} of `}{full(all)} {business ? "businesses" : "records"}<span className="ms"> · {count.data!.ms} ms</span></> : `of ${full(all)} ${business ? "businesses" : "records"}`}
+      </p>
+      <div className={`share ${count.loading ? "scan" : ""}`} aria-hidden="true"><span style={{ width: ok && all > 0 ? `${Math.min(100, (n / all) * 100)}%` : 0 }} /></div>
+      {reach && (
+        <div className="reach">
+          <div className="tile email">{MAIL}<strong>{ok ? full(reach.email) : "…"}</strong><div>With email</div></div>
+          <div className="tile phone">{PHONE}<strong>{ok ? full(reach.phone) : "…"}</strong><div>With phone</div></div>
         </div>
+      )}
+      {!count.data && !count.error && (
+        <div className="reach" aria-hidden="true">
+          <div className="tile">{MAIL}<span className="sk dark" /><div>With email</div></div>
+          <div className="tile">{PHONE}<span className="sk dark" style={{ ["--d" as string]: "120ms" }} /><div>With phone</div></div>
+        </div>
+      )}
+      {count.error && <p className="error" role="alert">{count.error.message}{count.data ? " The figures above are from the last valid view." : ""}</p>}
+      {ok && n === 0 && <p className="hint">Nothing matches every rule. Remove a rule, or use + Or to add alternatives.</p>}
+      {ok && n > 0 && n < 200 && <p className="hint">Want a wider match? Use + Or to add alternatives, or try a wider location.</p>}
+      {count.data && <p className="description" title={count.data.description}>{description}</p>}
+      <div className="hero-actions">
+        <button className="ghost" onClick={onSave} title={`${modKey}S`}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
+          Save
+        </button>
+        <button className="primary" disabled={!ok || n === 0} onClick={onExport} title={`${modKey}E`}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></svg>
+          Export
+        </button>
       </div>
     </section>
   );
@@ -168,20 +183,31 @@ export function Builder({ state, setState }: { state: BuilderState; setState: (s
     });
   };
 
+  // Collapsed by default; opening it switches to the expression editor (same as before).
   const advanced = (
     <div className="card-foot">
-      <label className="advanced-toggle">
-        <input type="checkbox" checked={state.advanced} onChange={(e) => toggleAdvanced(e.target.checked)} />
-        Advanced: edit the expression
-      </label>
-      {problem && <p className="error">{problem}</p>}
+      <button type="button" className="disclosure" aria-expanded={state.advanced} aria-controls="raw-area"
+              onClick={() => toggleAdvanced(!state.advanced)}>
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M3 1.5L7 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        Advanced expression
+      </button>
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </div>
+  );
+  const head = (
+    <div className="card-head">
+      <div>
+        <h2>Match rules</h2>
+        <p className="sub">Every rule must match. Use + Or for alternatives within a rule; excluded rules remove anyone who matches them.</p>
+      </div>
     </div>
   );
 
   if (state.advanced) {
     return (
-      <section className="rules-card" aria-label="Audience">
-        <div className="raw-area">
+      <section className="rules-card" aria-label="Match rules">
+        {head}
+        <div className="raw-area" id="raw-area">
           {pab && (
             <RawEditor label="The business (employer traits)" value={state.rawEmployerExpr} onChange={(v) => set({ rawEmployerExpr: v })} />
           )}
@@ -196,21 +222,20 @@ export function Builder({ state, setState }: { state: BuilderState; setState: (s
     );
   }
   return (
-    <>
+    <section className="rules-card" aria-label="Match rules">
+      {head}
+      {pab && <h3 className="card-title">The person</h3>}
+      <Rules entity={mainEntity} groups={state.groups} onChange={(g) => set({ groups: g })} searchId="trait-search"
+             placeholder={mainEntity === "person" ? "Describe who you're looking for" : "Describe the business"} />
       {pab && (
-        <section className="rules-card" aria-label="The business">
-          <div className="card-title">The business they work at</div>
+        <div className="employer" role="group" aria-labelledby="employer-title">
+          <h3 className="card-title" id="employer-title">And the business they work at</h3>
           <Rules entity="business" groups={state.employerGroups} onChange={(g) => set({ employerGroups: g })}
-                 placeholder="Describe the business, e.g. software companies using Salesforce" />
-        </section>
+                 placeholder="Describe the business they work at" />
+        </div>
       )}
-      <section className="rules-card" aria-label={pab ? "The person" : "Audience"}>
-        {pab && <div className="card-title">The person</div>}
-        <Rules entity={mainEntity} groups={state.groups} onChange={(g) => set({ groups: g })} searchId="trait-search"
-               placeholder={mainEntity === "person" ? "Describe who you're looking for, e.g. new movers in Texas" : "Describe the business, e.g. software companies in Ohio"} />
-        {advanced}
-      </section>
-    </>
+      {advanced}
+    </section>
   );
 }
 
@@ -303,10 +328,10 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
       <div className="search-row">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
         <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={placeholder} big prefill={prefill}
-                     hint={searchId ? `${modKey}K to search` : undefined} />
+                     hint={searchId ? `${modKey.replace("+", "")} K` : undefined} />
         <button className={`browse-btn ${browsing ? "on" : ""}`} onClick={() => setBrowsing(!browsing)} aria-expanded={browsing}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-          {browsing ? "Close categories" : "All categories"}
+          {browsing ? "Close categories" : "Categories"}
         </button>
       </div>
       {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} />}
@@ -325,14 +350,14 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
         const searching = orOpen === g.id || !g.traits.length;
         return (
           <div key={g.id} className={`rule ${kind}`}>
-            <span className="rule-label">{label}</span>
+            <span className="rule-label">{label}<span className="sr-only">{g.exclude ? ": anyone matching any of these is removed" : g.traits.length > 1 ? ": at least one of these" : ""}</span></span>
             <div className="rule-body">
               <div className="chips">
                 {g.traits.map((t, i) => (
                   <span key={t.code} className="chip-wrap">
                     {i > 0 && <span className="or">or</span>}
                     <span className="chip" title={t.code}>
-                      {t.label}
+                      <span className="chip-text">{t.label}</span>
                       <button aria-label={`Remove ${t.label}`} onClick={() => removeChip(g, t.code)}>×</button>
                     </span>
                   </span>
@@ -362,10 +387,10 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
         );
       })}
       <div className="rules-foot">
-        <button className="link strong" onClick={() => addEmpty(false)}>+ Add a rule</button>
-        <button className="link strong" onClick={() => addEmpty(true)}>+ Leave some out</button>
+        <button className="link strong" onClick={() => addEmpty(false)}>+ Add rule</button>
+        <button className="link strong" onClick={() => addEmpty(true)}>+ Exclude</button>
         <button className="link strong" onClick={() => setPicking(!picking)} aria-expanded={picking}>
-          {picking ? "Close the location picker" : "+ Add a location"}
+          {picking ? "Close locations" : "+ Add location"}
         </button>
       </div>
       {picking && <LocationPicker entity={entity} chosen={used} onPick={addPlace} />}
@@ -390,6 +415,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   const [hits, setHits] = useState<TraitHit[]>([]);
   const [active, setActive] = useState(0);
   const [none, setNone] = useState(false); // searched, and nothing matched
+  const [asking, setAsking] = useState(false);
   const [open, setOpen] = useState(true);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -406,11 +432,15 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
       setNone(false);
       return;
     }
-    api.searchTraits(entity, dq, 12).then((h) => live && (setHits(h), setActive(0), setNone(h.length === 0)), () => live && setHits([]));
+    setAsking(true);
+    api.searchTraits(entity, dq, 12).then((h) => live && (setHits(h), setActive(0), setNone(h.length === 0)), () => live && setHits([]))
+      .finally(() => live && setAsking(false));
     return () => {
       live = false;
     };
   }, [dq, entity]);
+  // Still waiting: typed but not yet searched, or the search is on its way.
+  const pending = q.trim().length >= 2 && (q !== dq || asking);
   const pick = (t: TraitHit) => {
     onPick(t);
     setQ("");
@@ -419,7 +449,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   };
   const showing = open && hits.length > 0;
   return (
-    <div className={`search ${big ? "big" : ""}`}>
+    <div className={`search ${big ? "big" : ""} ${pending ? "pending" : ""}`} aria-busy={pending}>
       <input id={id} ref={input} placeholder={placeholder} value={q} autoFocus={autoFocus}
              aria-label={big ? (entity === "person" ? "Describe who you're looking for" : "Describe the business") : "Search traits for this rule"}
              role="combobox" aria-autocomplete="list" aria-expanded={showing} aria-controls={listId}
@@ -433,7 +463,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
                if (e.key === "Enter" && showing && hits[active]) pick(hits[active]);
                if (e.key === "Escape") { setOpen(false); onDone?.(); }
              }} />
-      {hint && !q && <span className="kbd-hint">{hint}</span>}
+      {hint && !q && <kbd className="kbd-hint" aria-hidden="true">{hint}</kbd>}
       {open && none && q.trim().length >= 2 && dq === q && (
         <p className="dropdown no-match" role="status">No traits match “{q.trim()}”. Try other words, or open All categories.</p>
       )}
@@ -518,7 +548,7 @@ export function LocationPicker({ entity, chosen, onPick }: { entity: Entity; cho
       {level !== "state" && !parent ? (
         <p className="muted">Choose a state to list its {levelName === "ZIP" ? "ZIP codes" : `${levelName}s`}.</p>
       ) : places === null ? (
-        <p className="muted">Loading…</p>
+        <SkelLines n={4} className="places-sk" />
       ) : (
         <ul className="places">
           {shown.slice(0, SHOW).map((p) => (

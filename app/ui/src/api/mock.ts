@@ -117,7 +117,9 @@ const saved: SavedAudience[] = [];
 const exportLog: ExportLogEntry[] = [];
 let unlocked = false;
 const lockHandlers = new Set<(r: LockReason) => void>();
-const delay = <V>(v: V, ms = 120) => new Promise<V>((res) => setTimeout(() => res(v), ms));
+// Browser preview only: add ?slow to the address to stretch every wait (to see loading states).
+const SLOW = typeof location !== "undefined" && new URLSearchParams(location.search).has("slow") ? 9 : 1;
+const delay = <V>(v: V, ms = 120) => new Promise<V>((res) => setTimeout(() => res(v), ms * SLOW));
 
 function need() {
   if (!unlocked) throw new ApiError("LOCKED", "Locked");

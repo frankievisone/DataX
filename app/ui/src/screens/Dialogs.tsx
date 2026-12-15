@@ -5,6 +5,7 @@ import {
 } from "../api";
 import { full } from "../lib/format";
 import { isMac } from "../state";
+import { remaining, SkelRows, TileLoader, useElapsed, clock } from "../Loading";
 
 const pretty = (c: string) => c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
 
@@ -18,7 +19,7 @@ function useDialog<E extends HTMLElement = HTMLDivElement>(onClose: () => void, 
   busyRef.current = busy;
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input, select, button")?.focus();
+    (ref.current?.querySelector<HTMLElement>("[data-autofocus]") ?? ref.current?.querySelector<HTMLElement>("input, select, button"))?.focus();
     const f = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !busyRef.current) close.current();
       if (e.key !== "Tab" || !ref.current) return;
@@ -81,6 +82,7 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ref = useDialog(onClose, running);
+  const elapsed = useElapsed(running);
 
   const standard = layout === "standard";
   const hashed = HASHED.has(layout);
@@ -122,139 +124,211 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
   const toggle = (c: string, on: boolean) => setChosen((s) => { const n = new Set(s); if (on) n.add(c); else n.delete(c); return n; });
   const name = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
+  // What the file will hold, for the summary. Exact rows only where one record is one row.
+  const face = FORMAT_FACE[current.name] ?? { title: current.label, sub: "" };
+  const fields = standard
+    ? `${columns.length} column${columns.length === 1 ? "" : "s"}`
+    : layout === "emails" ? "Email addresses" : layout === "phones" ? "Phone numbers" : layout === "mailing" ? "Name and postal address"
+    : layout.startsWith("maids") ? "Mobile ad IDs" : hashed ? "Hashed contacts, name, place" : current.label;
+  const rowsText = standard
+    ? `${full(count)} (one per record)`
+    : layout === "mailing" ? "One per household" : PER_RECORD.has(layout) ? `Up to ${ids} per record` : "Depends on eligible contacts";
+  const close = (
+    <button type="button" className="icon-btn" aria-label="Close" onClick={onClose} disabled={running}>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  );
+  const download = <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></svg>;
+
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label="Export">
-      <div className="card wide" ref={ref}>
-        <h2>Export {full(count)} {what}</h2>
+      <div className="card wide export" ref={ref}>
+        <header className="dialog-head">
+          <div>
+            <p className="eyebrow"><span className="dot" aria-hidden="true" />{result ? "Export / Done" : "Export / Review"}</p>
+            <h2>Export {full(count)} {what}</h2>
+            {!result && <p className="sub">Choose what goes into this file before exporting.</p>}
+          </div>
+          {close}
+        </header>
         {!result ? (
           <>
-            <label>File label <input value={label} onChange={(e) => setLabel(e.target.value)} disabled={running}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); run(); } }} /></label>
-            {formats.length > 1 && (
-              <fieldset disabled={running}>
-                <legend>Format</legend>
-                <div className="formats" role="radiogroup" aria-label="Format">
-                  {FORMAT_GROUPS.map((g) => {
-                    const items = formats.filter((f) => (FORMAT_FACE[f.name]?.group ?? "Lists") === g);
-                    if (!items.length) return null;
-                    return (
-                      <div className="format-group" key={g}>
-                        <span className="format-group-name" aria-hidden="true">{g}</span>
-                        <div className="format-grid">
-                          {items.map((f) => {
-                            const face = FORMAT_FACE[f.name] ?? { title: f.label, sub: "" };
-                            return (
-                              <label key={f.name} className={`format ${layout === f.name ? "on" : ""}`}>
-                                <input type="radio" name="format" value={f.name} checked={layout === f.name}
-                                       aria-label={f.label} onChange={() => setLayout(f.name)} />
-                                <span className="format-title">{face.title}</span>
-                                {face.sub && <span className="format-sub">{face.sub}</span>}
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
+            <div className="dialog-body">
+              <div className="dialog-main">
+                <label>File label <input data-autofocus value={label} onChange={(e) => setLabel(e.target.value)} disabled={running}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); run(); } }} /></label>
+                {formats.length > 1 && (
+                  <fieldset disabled={running}>
+                    <legend>Format</legend>
+                    <div className="formats" role="radiogroup" aria-label="Format">
+                      {FORMAT_GROUPS.map((g) => {
+                        const items = formats.filter((f) => (FORMAT_FACE[f.name]?.group ?? "Lists") === g);
+                        if (!items.length) return null;
+                        return (
+                          <div className="format-group" key={g}>
+                            <span className="format-group-name" aria-hidden="true">{g}</span>
+                            <div className="format-grid">
+                              {items.map((f) => {
+                                const fc = FORMAT_FACE[f.name] ?? { title: f.label, sub: "" };
+                                return (
+                                  <label key={f.name} className={`format ${layout === f.name ? "on" : ""}`}>
+                                    <input type="radio" name="format" value={f.name} checked={layout === f.name}
+                                           aria-label={f.label} onChange={() => setLayout(f.name)} />
+                                    <span className="format-title">{fc.title}</span>
+                                    {fc.sub && <span className="format-sub">{fc.sub}</span>}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="muted small format-summary">{current.summary.replace("{k}", String(ids))}</p>
+                  </fieldset>
+                )}
+                {standard && (
+                  <fieldset disabled={running}>
+                    <legend>Columns</legend>
+                    <div className="legend-actions">
+                      <button type="button" className="link" onClick={() => setChosen(new Set(all))}>All</button>
+                      <button type="button" className="link" onClick={() => setChosen(new Set())}>None</button>
+                    </div>
+                    <div className="checks">
+                      {all.map((c) => (
+                        <label key={c}><input type="checkbox" checked={chosen.has(c)} onChange={(e) => toggle(c, e.target.checked)} /> {pretty(c)}</label>
+                      ))}
+                    </div>
+                    {columns.length === 0 && <p className="error small" role="alert">Choose at least one column.</p>}
+                  </fieldset>
+                )}
+                <div className="dest">
+                  <span className="dest-label">Save to</span>
+                  <code className="path">{path ?? `exports/${fileStem}-<date>${split ? "-001" : ""}.csv`}</code>
+                  {!path && <span className="muted small">on the drive</span>}
+                  <span className="spacer" />
+                  <button type="button" onClick={choose} disabled={running}>Choose…</button>
+                  {path && <button type="button" className="link" onClick={() => setPath(null)} disabled={running}>Use the drive</button>}
                 </div>
-                <p className="muted small format-summary">{current.summary.replace("{k}", String(ids))}</p>
-              </fieldset>
-            )}
-            {standard && (
-              <fieldset disabled={running}>
-                <legend>Columns</legend>
-                <div className="checks">
-                  {all.map((c) => (
-                    <label key={c}><input type="checkbox" checked={chosen.has(c)} onChange={(e) => toggle(c, e.target.checked)} /> {pretty(c)}</label>
-                  ))}
-                </div>
-                <div className="row small">
-                  <button type="button" className="link" onClick={() => setChosen(new Set(all))}>All</button>
-                  <button type="button" className="link" onClick={() => setChosen(new Set())}>None</button>
-                </div>
-              </fieldset>
-            )}
-            <div className="export-options">
-              {perRecord && (
-                <label className="inline">{layout === "emails" ? "Emails" : layout === "phones" ? "Phones" : "Emails and phones"} per record
-                  <select value={ids} onChange={(e) => setIds(Number(e.target.value))} disabled={running}>
-                    {[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}
-                  </select>
-                </label>
-              )}
-              <label className="inline check">
-                <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} disabled={running} />
-                Split into files of
-                <input type="number" min={1000} step={1000} className="num" aria-label="Rows per file" value={splitRows}
-                  onChange={(e) => { setSplitRows(e.target.value); setSplit(true); }} disabled={running} />
-                rows
-              </label>
-              <label className="inline check">
-                <input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} disabled={running} />
-                Data sheet (what's in the file, counts, limits, handling)
-              </label>
+                <details className="advanced" open={!splitOk || undefined}>
+                  <summary>
+                    <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><path d="M3 1.5L7 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    Advanced options
+                  </summary>
+                  <div className="export-options">
+                    {perRecord && (
+                      <label className="inline">{layout === "emails" ? "Emails" : layout === "phones" ? "Phones" : layout.startsWith("maids") ? "Ad IDs" : "Emails and phones"} per record
+                        <select value={ids} onChange={(e) => setIds(Number(e.target.value))} disabled={running}>
+                          {[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <label className="inline check">
+                      <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} disabled={running} />
+                      Split into files of
+                      <input type="number" min={1000} step={1000} className="num" aria-label="Rows per file" value={splitRows}
+                        onChange={(e) => { setSplitRows(e.target.value); setSplit(true); }} disabled={running} />
+                      rows
+                    </label>
+                    <label className="inline check">
+                      <input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} disabled={running} />
+                      Data sheet (what's in the file, counts, limits, handling)
+                    </label>
+                  </div>
+                </details>
+                {!splitOk && <p className="error small" role="alert">Rows per file must be a whole number of at least 1,000.</p>}
+                {phonesOut && (
+                  <p className="muted small">
+                    Check the Do Not Call registers and consent rules before calling or texting anyone on this list.
+                  </p>
+                )}
+                {hashed && (
+                  <p className="notice small">
+                    Hashed values still identify people to the ad platform. Upload only under your agreement with it,
+                    and never audiences built on sensitive traits (health, religion, ethnicity and the like).
+                  </p>
+                )}
+                {layout.startsWith("maids") && (
+                  <p className="notice small">
+                    Mobile ad IDs identify people's devices to the ad platform. Upload only under your agreement with it,
+                    and never audiences built on sensitive traits (health, religion, ethnicity and the like).
+                  </p>
+                )}
+                <p className="muted small">
+                  Don't use exports to choose or exclude people for housing, credit, job or insurance offers by protected traits.
+                </p>
+              </div>
+              <aside className="out-summary" aria-label="Output summary">
+                <p className="eyebrow">Output summary</p>
+                <dl>
+                  <div><dt>Selected {what}</dt><dd>{full(count)}</dd></div>
+                  <div><dt>Format</dt><dd>{face.title}{face.sub && !standard ? <span className="muted"> · {face.sub}</span> : null}</dd></div>
+                  <div><dt>{standard ? "Columns" : "Fields"}</dt><dd>{fields}</dd></div>
+                  <div><dt>Rows</dt><dd>{rowsText}</dd></div>
+                  <div><dt>Files</dt><dd>{split && splitOk ? `Split every ${full(rowsPerFile)} rows` : "One file"}{sheet ? " + data sheet" : ""}</dd></div>
+                </dl>
+                <p className="small muted">
+                  {standard ? "One row per record." : "One record can give several rows, or none if it has no eligible contact."}
+                  {" "}Opt-outs are already left out of these counts and of the file.
+                </p>
+                <p className="small muted local">
+                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                  Saved as a file only. Nothing is uploaded.
+                </p>
+              </aside>
             </div>
-            {!splitOk && <p className="error small" role="alert">Rows per file must be a whole number of at least 1,000.</p>}
-            <div className="dest">
-              <span>Save to: <code>{path ?? `exports/${fileStem}-<date>${split ? "-001" : ""}.csv`}</code>
-                {!path && <span className="muted"> on the drive</span>}</span>
+            <footer className="dialog-foot">
+              {progress && running ? (() => {
+                // Full records: one row per record, so the share done is known. Other formats
+                // write a varying number of rows per record: show rows written and the time only.
+                const frac = standard && progress.total ? Math.min(1, progress.done / progress.total) : undefined;
+                const eta = standard ? remaining(progress.done, progress.total, elapsed) : null;
+                return (
+                  <div className="export-wait" role="status" aria-live="polite">
+                    <TileLoader size={34} progress={frac} />
+                    <div className="meta">
+                      <span><b>{standard ? `${full(progress.done)} of ${full(progress.total)}` : `${full(progress.done)} rows written`}</b></span>
+                      <span className="t">{clock(elapsed)}{eta ? ` · ${eta}` : ""}</span>
+                    </div>
+                    <div className={`pline ${frac === undefined ? "unknown" : ""}`} role="progressbar" aria-label="Export progress"
+                         aria-valuemin={0} aria-valuemax={standard ? progress.total : undefined} aria-valuenow={standard ? progress.done : undefined}>
+                      <span style={frac === undefined ? undefined : { width: `${frac * 100}%` }} />
+                    </div>
+                  </div>
+                );
+              })() : error ? <p className="error small" role="alert">{error}</p>
+                : <span className="muted small">CSV, written to {path ? "the folder you chose" : "the drive's exports folder"}.</span>}
               <span className="spacer" />
-              <button type="button" onClick={choose} disabled={running}>Choose…</button>
-              {path && <button type="button" className="link" onClick={() => setPath(null)} disabled={running}>Use the drive</button>}
-            </div>
-            {phonesOut && (
-              <p className="muted small">
-                Check the Do Not Call registers and consent rules before calling or texting anyone on this list.
-              </p>
-            )}
-            {hashed && (
-              <p className="notice small">
-                Hashed values still identify people to the ad platform. Upload only under your agreement with it,
-                and never audiences built on sensitive traits (health, religion, ethnicity and the like).
-              </p>
-            )}
-            {layout.startsWith("maids") && (
-              <p className="notice small">
-                Mobile ad IDs identify people's devices to the ad platform. Upload only under your agreement with it,
-                and never audiences built on sensitive traits (health, religion, ethnicity and the like).
-              </p>
-            )}
-            <p className="muted small">
-              Don't use exports to choose or exclude people for housing, credit, job or insurance offers by protected traits.
-            </p>
-            {progress && running && (
-              <>
-                <progress max={progress.total || 1} value={Math.min(progress.done, progress.total || 1)} />
-                <p className="muted small">{standard ? `${full(progress.done)} of ${full(progress.total)}` : `${full(progress.done)} rows written`}</p>
-              </>
-            )}
-            {error && <p className="error" role="alert">{error}</p>}
-            <div className="actions">
               <button onClick={onClose} disabled={running}>Cancel</button>
-              <button className="primary" disabled={!canRun} onClick={run}>
-                {running ? "Exporting…" : standard ? `Export ${full(count)} rows` : "Export file"}
+              <button className="primary" disabled={!canRun} aria-busy={running} onClick={run}>
+                {download}{running ? "Exporting…" : standard ? `Export ${full(count)} rows` : "Export file"}
               </button>
-            </div>
+            </footer>
           </>
         ) : (
           <>
-            <p>Exported {full(result.rows)} rows{result.rows !== result.records ? ` from ${full(result.records)} ${what}` : ""}
-              {" "}in {result.seconds.toFixed(1)} s{result.paths.length > 1 ? `, in ${result.paths.length} files` : ""}:</p>
-            {result.paths.length > 1 ? (
-              <ul className="files">
-                {result.paths.slice(0, 6).map((p) => <li key={p}><code className="path">{name(p)}</code></li>)}
-                {result.paths.length > 6 && <li className="muted">and {result.paths.length - 6} more</li>}
-              </ul>
-            ) : <p><code className="path">{result.path}</code></p>}
-            {result.data_sheet && <p className="muted small">Data sheet: <code>{name(result.data_sheet)}</code></p>}
-            <p className="notice">{result.paths.length > 1 ? "These CSV files are" : "This CSV is"} not encrypted. Delete {result.paths.length > 1 ? "them" : "it"} when you're done.</p>
-            <div className="actions">
+            <div className="dialog-body single">
+              <div className="dialog-main">
+                <p className="done-line"><TileLoader size={22} done />Exported {full(result.rows)} rows{result.rows !== result.records ? ` from ${full(result.records)} ${what}` : ""}
+                  {" "}in {result.seconds.toFixed(1)} s{result.paths.length > 1 ? `, in ${result.paths.length} files` : ""}:</p>
+                {result.paths.length > 1 ? (
+                  <ul className="files">
+                    {result.paths.slice(0, 6).map((p) => <li key={p}><code className="path">{name(p)}</code></li>)}
+                    {result.paths.length > 6 && <li className="muted">and {result.paths.length - 6} more</li>}
+                  </ul>
+                ) : <p><code className="path">{result.path}</code></p>}
+                {result.data_sheet && <p className="muted small">Data sheet: <code>{name(result.data_sheet)}</code></p>}
+                <p className="notice">{result.paths.length > 1 ? "These CSV files are" : "This CSV is"} not encrypted. Delete {result.paths.length > 1 ? "them" : "it"} when you're done.</p>
+                {error && <p className="error" role="alert">{error}</p>}
+              </div>
+            </div>
+            <footer className="dialog-foot">
+              <span className="spacer" />
               <button onClick={() => api.revealExport(result.path).catch((e: Error) => setError(e.message))}>
                 {isMac ? "Show in Finder" : "Show in folder"}
               </button>
               <button className="primary" onClick={onClose}>Done</button>
-            </div>
-            {error && <p className="error" role="alert">{error}</p>}
+            </footer>
           </>
         )}
       </div>
@@ -277,12 +351,12 @@ export function SaveDialog({ existing, onSave, onClose }: { existing: string[]; 
     }
   };
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="Save audience">
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Save view">
       <form className="card" ref={ref} onSubmit={submit}>
-        <h2>Save this audience</h2>
+        <h2>Save this view</h2>
         <p className="muted small">Saves the traits and logic only, never the people, so it can be re-run later.</p>
         <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>
-        {taken && <p className="notice">Replaces the saved audience with this name.</p>}
+        {taken && <p className="notice">Replaces the saved view with this name.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>Cancel</button>
@@ -411,9 +485,14 @@ export function ExportLog({ layouts }: { layouts?: ExportLayout[] }) {
       <h1>Export history</h1>
       <p className="muted">Every export from this drive, newest first (<code>logs/exports.log</code>). Exported files are not encrypted: delete them once used.</p>
       {error && <p className="error">{error}</p>}
-      {entries === null ? <p className="muted">Loading…</p> : (
+      {entries === null ? (
         <table>
-          <thead><tr><th>Date</th><th>Audience</th><th>Format</th><th className="num">Rows</th><th>File</th></tr></thead>
+          <thead><tr><th>Date</th><th>View</th><th>Format</th><th className="num">Rows</th><th>File</th></tr></thead>
+          <SkelRows cols={5} rows={5} label="Loading export history" />
+        </table>
+      ) : (
+        <table>
+          <thead><tr><th>Date</th><th>View</th><th>Format</th><th className="num">Rows</th><th>File</th></tr></thead>
           <tbody>
             {entries.map((e, i) => (
               <tr key={i}>
@@ -426,7 +505,7 @@ export function ExportLog({ layouts }: { layouts?: ExportLayout[] }) {
             ))}
             {entries.length === 0 && <tr><td colSpan={5} className="empty">
               <strong>No exports yet.</strong>
-              <span>Each export you make from this drive is listed here: when, which audience, the format, how many rows and the file name.</span>
+              <span>Each export you make from this drive is listed here: when, which view, the format, how many rows and the file name.</span>
             </td></tr>}
           </tbody>
         </table>

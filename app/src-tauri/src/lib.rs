@@ -162,9 +162,9 @@ pub fn run() {
             // keeps its files on the drive (incognito alone still leaves a profile folder
             // with WebKitGTK and WebView2).
             let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
-                .title("Audience Search")
+                .title("DataX")
                 .inner_size(1320.0, 880.0)
-                .min_inner_size(1100.0, 700.0)
+                .min_inner_size(960.0, 640.0)
                 .center()
                 .incognito(true)
                 // Defence in depth on top of the CSP: never leave the app's own pages, never

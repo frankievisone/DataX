@@ -1,40 +1,56 @@
-// The app's mark: everyone on the drive as a grid of cells, with the one exact match lit.
-// The same drawing is the app icon (packaging/icon/mark.svg).
+// DataX brand marks. These are the approved, outlined artwork files from the DataX handoff,
+// used as-is (never redrawn, never set in a font). Each is drawn through <img>, so the
+// gradient ids inside one file can't collide with another on the page.
+//   Lockup, dark:   the graphite unlock panel (engraved mark + light lettering)
+//   Lockup, light:  porcelain surfaces such as the sidebar (flat mark + dark lettering)
+//   Icon:           large placements (above 32 px); compact icon at about 32 px and below
+import type { CSSProperties } from "react";
+import lockupDark from "./assets/brand/DataX-lockup-engraved-dark.svg";
+import lockupLight from "./assets/brand/DataX-lockup-engraved-light.svg";
+import iconDetailed from "./assets/brand/DataX-icon-engraved.svg";
+import iconCompact from "./assets/brand/DataX-icon-engraved-compact.svg";
 
-export function Mark() {
-  const cells = [];
-  for (let r = 0; r < 3; r++)
-    for (let c = 0; c < 3; c++) {
-      const hit = r === 1 && c === 1;
-      cells.push(<rect key={`${r}${c}`} x={13 + c * 14} y={13 + r * 14} width="10" height="10" rx="1" fill={hit ? "#e8620c" : "#ffffff"} />);
-    }
+/** The DataX wordmark with its mark. `on` names the background it sits on. */
+export function Lockup({ on, height = 32, className }: { on: "dark" | "light"; height?: number; className?: string }) {
+  // The artwork is 574 x 96.
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="8" fill="#141414" />
-      {cells}
-    </svg>
+    <img className={className} src={on === "dark" ? lockupDark : lockupLight} alt="DataX"
+         height={height} width={Math.round((height * 574) / 96)} draggable={false} />
   );
 }
 
-/** Unlock screen picture: a ledger of people as cells. Cells that meet some of the rules are
- *  grey; the few that meet all of them are lit in signal orange. Deterministic, so it never
- *  flickers. */
-export function LedgerArt() {
-  const cols = 28, rows = 14, s = 20;
+/** The app icon alone: detailed above 32 px, compact (flat, no engraving) at 32 px and below. */
+export function AppIcon({ size = 32, label }: { size?: number; label?: string }) {
+  return <img src={size > 32 ? iconDetailed : iconCompact} alt={label ?? ""} width={size} height={size} draggable={false} />;
+}
+
+/** Unlock panel picture: a low-contrast field of warm-grey tiles with a sparse few in ember.
+ *  Scattered, never shaped into a letter or symbol. Deterministic, so it never flickers.
+ *  `active` (while the passphrase is checked): a slow wave of light crosses it diagonally. */
+export function TileField({ active = false }: { active?: boolean }) {
+  const cols = 25, rows = 12, s = 30, t = 22;
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const cells = [];
+  const cells: { x: number; y: number; k: number; fill: string; ember: boolean }[] = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
       const v = rnd();
-      const lit = v > 0.955;
-      const part = !lit && v > 0.72;
-      cells.push(<rect key={r * cols + c} x={c * s} y={r * s} width={s - 6} height={s - 6} rx="1"
-                       fill={lit ? "#e8620c" : part ? "#8a877e" : "#3a3934"} />);
+      const ember = v > 0.962;
+      const light = !ember && v > 0.86;
+      const mid = !ember && !light && v > 0.6;
+      cells.push({ x: c * s, y: r * s, k: c + r * 0.7, ember, fill: ember ? "#e88835" : light ? "#76726b" : mid ? "#4a4842" : "#3a3935" });
     }
   return (
-    <svg className="art" viewBox={`0 0 ${cols * s - 6} ${rows * s - 6}`} aria-hidden="true">
-      {cells}
+    <svg className="art" viewBox={`0 0 ${cols * s - (s - t)} ${rows * s - (s - t)}`} aria-hidden="true">
+      {cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={t} height={t} rx="3" fill={c.fill} />)}
+      {active && (
+        <g className="wave">
+          {cells.map((c, i) => (
+            <rect key={i} x={c.x} y={c.y} width={t} height={t} rx="3" fill={c.ember ? "#ffb27a" : "#9a958a"}
+                  style={{ "--k": c.k } as CSSProperties} />
+          ))}
+        </g>
+      )}
     </svg>
   );
 }

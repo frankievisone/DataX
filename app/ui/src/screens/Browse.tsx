@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, type BrowseItem, type Entity, type TraitCategory, type TraitHit } from "../api";
 import { compact, full } from "../lib/format";
+import { SkelLines } from "../Loading";
 
 const PAGE = 100;
 
@@ -61,7 +62,7 @@ export function CategoryBrowser({ entity, chosen, onPick }: {
   return (
     <div className="browser" role="region" aria-label="All categories">
       <nav className="cats" aria-label="Categories">
-        {cats === null && !error && <p className="muted small">Loading…</p>}
+        {cats === null && !error && <SkelLines n={7} />}
         {cats?.map((c) => (
           <button key={c.domain} className={c.domain === domain ? "on" : ""} aria-current={c.domain === domain ? "true" : undefined}
                   onClick={() => open(c.domain)}>
@@ -91,6 +92,7 @@ export function CategoryBrowser({ entity, chosen, onPick }: {
           </div>
         )}
         {error && <p className="error">{error}</p>}
+        {items === null && !error && cats !== null && <SkelLines n={6} />}
         {items !== null && (
           <>
             <ul className="cat-traits">

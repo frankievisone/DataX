@@ -8,9 +8,9 @@ import { api, type Audience } from "../api";
 import { MOCK_LAYOUTS } from "../api/mock";
 import { ExportDialog } from "./Dialogs";
 
-const PERSON: Audience = { entity: "person", expr: "geo.state=OH" };
+const PERSON = { entity: "person", expr: "geo.state=OH" } as Audience;
 const PAB: Audience = { entity: "person", expr: "geo.state=OH", employer_expr: "techstack.Salesforce" };
-const BIZ: Audience = { entity: "business", expr: "geo.state=OH" };
+const BIZ = { entity: "business", expr: "geo.state=OH" } as Audience;
 const KINDS = ["email", "maid", "phone"];
 
 afterEach(() => vi.restoreAllMocks());
