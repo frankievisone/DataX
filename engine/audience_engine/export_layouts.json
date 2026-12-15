@@ -5,60 +5,184 @@
     "Each SQL runs with the audience's keys in a table `sel` and ends in ORDER BY, so files can be split with LIMIT/OFFSET.",
     "{k} is the most emails or phones per record. `header`, when given, replaces the column names (repeated names allowed).",
     "Ad-platform rules (meta, google) follow their customer-list upload formats: check them against the current",
-    "Meta and Google Ads help pages before the first real upload; change only this file if they differ."
+    "Meta and Google Ads help pages before the first real upload; change only this file if they differ.",
+    "`entities` limits a layout to people or businesses; `needs` names a contact kind the drive must have (info.contact_kinds)."
   ],
-  "order": ["standard", "emails", "phones", "mailing", "meta", "google"],
+  "order": [
+    "standard",
+    "emails",
+    "phones",
+    "mailing",
+    "meta",
+    "google",
+    "maids_meta",
+    "maids_google"
+  ],
   "layouts": {
     "standard": {
       "label": "Full records",
       "summary": "One row per record with the columns you choose, up to {k} emails and phones each.",
-      "notes": []
+      "notes": [],
+      "entities": [
+        "person",
+        "business"
+      ]
     },
     "emails": {
       "label": "Email list",
       "summary": "One row per email address (up to {k} per record), each address once, with name and place.",
-      "notes": ["Records without an email are left out.",
-                "An address shared by several records appears once, with the first record's name."],
+      "notes": [
+        "Records without an email are left out.",
+        "An address shared by several records appears once, with the first record's name."
+      ],
       "person": "SELECT c.value AS email, b.first_name, b.last_name, b.city, b.state, b.zip5 FROM (SELECT c.person_key, c.value, row_number() OVER (PARTITION BY c.person_key ORDER BY c.rank, c.value) AS n FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'email') c JOIN aud.people b USING (person_key) WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.person_key, c.n) = 1 ORDER BY c.person_key, c.n",
-      "business": "SELECT c.value AS email, b.name, b.city, b.state, b.zip5 FROM (SELECT c.business_key, c.value, row_number() OVER (PARTITION BY c.business_key ORDER BY c.rank, c.value) AS n FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'email') c JOIN aud.businesses b USING (business_key) WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.business_key, c.n) = 1 ORDER BY c.business_key, c.n"
+      "business": "SELECT c.value AS email, b.name, b.city, b.state, b.zip5 FROM (SELECT c.business_key, c.value, row_number() OVER (PARTITION BY c.business_key ORDER BY c.rank, c.value) AS n FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'email') c JOIN aud.businesses b USING (business_key) WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.business_key, c.n) = 1 ORDER BY c.business_key, c.n",
+      "entities": [
+        "person",
+        "business"
+      ]
     },
     "phones": {
       "label": "Phone list",
       "summary": "One row per phone number (up to {k} per record), each number once, with name and place.",
-      "notes": ["Records without a phone are left out.",
-                "A number shared by several records appears once, with the first record's name.",
-                "Check do-not-call rules before calling or texting (see Known limits)."],
+      "notes": [
+        "Records without a phone are left out.",
+        "A number shared by several records appears once, with the first record's name.",
+        "Check do-not-call rules before calling or texting (see Known limits)."
+      ],
       "person": "SELECT c.value AS phone, c.phone_type, b.first_name, b.last_name, b.city, b.state, b.zip5 FROM (SELECT c.person_key, c.value, c.phone_type, row_number() OVER (PARTITION BY c.person_key ORDER BY c.rank, c.value) AS n FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'phone') c JOIN aud.people b USING (person_key) WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.person_key, c.n) = 1 ORDER BY c.person_key, c.n",
-      "business": "SELECT c.value AS phone, b.name, b.city, b.state, b.zip5 FROM (SELECT c.business_key, c.value, row_number() OVER (PARTITION BY c.business_key ORDER BY c.rank, c.value) AS n FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'phone') c JOIN aud.businesses b USING (business_key) WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.business_key, c.n) = 1 ORDER BY c.business_key, c.n"
+      "business": "SELECT c.value AS phone, b.name, b.city, b.state, b.zip5 FROM (SELECT c.business_key, c.value, row_number() OVER (PARTITION BY c.business_key ORDER BY c.rank, c.value) AS n FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'phone') c JOIN aud.businesses b USING (business_key) WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.business_key, c.n) = 1 ORDER BY c.business_key, c.n",
+      "entities": [
+        "person",
+        "business"
+      ]
     },
     "mailing": {
       "label": "Mailing list",
       "summary": "One row per postal address: one letter per household, with how many of the audience live there.",
-      "notes": ["Records without a street address are left out.",
-                "People at the same street and ZIP count as one household (spelling must match); the row names the first of them.",
-                "Businesses get one row each."],
+      "notes": [
+        "Records without a street address are left out.",
+        "People at the same street and ZIP count as one household (spelling must match); the row names the first of them.",
+        "Businesses get one row each."
+      ],
       "person": "SELECT b.first_name, b.last_name, b.street, b.city, b.state, b.zip5, h.people AS people_at_address FROM (SELECT p.person_key, count(*) OVER (PARTITION BY upper(trim(p.street)), p.zip5) AS people, row_number() OVER (PARTITION BY upper(trim(p.street)), p.zip5 ORDER BY p.person_key) AS n FROM aud.people p JOIN sel USING (person_key) WHERE trim(coalesce(p.street, '')) <> '' AND p.zip5 IS NOT NULL) h JOIN aud.people b USING (person_key) WHERE h.n = 1 ORDER BY b.person_key",
-      "business": "SELECT b.name, b.street, b.city, b.state, b.zip5 FROM aud.businesses b JOIN sel USING (business_key) WHERE trim(coalesce(b.street, '')) <> '' ORDER BY b.business_key"
+      "business": "SELECT b.name, b.street, b.city, b.state, b.zip5 FROM aud.businesses b JOIN sel USING (business_key) WHERE trim(coalesce(b.street, '')) <> '' ORDER BY b.business_key",
+      "entities": [
+        "person",
+        "business"
+      ]
     },
     "meta": {
       "label": "Meta upload (hashed)",
       "summary": "Meta customer-list file: up to 3 emails and 3 phones per record, names and place, every value SHA-256 hashed.",
-      "notes": ["Every value is normalised, then SHA-256 hashed: emails lower case; phones as 1 + 10 digits; names and city lower case, letters only; state as 2 lower-case letters; ZIP 5 digits; country us; year of birth; gender m or f.",
-                "Hashed values still identify people to Meta: upload only under your agreement with Meta, and never audiences built on sensitive traits."],
-      "person_header": ["email", "email", "email", "phone", "phone", "phone", "fn", "ln", "zip", "ct", "st", "country", "doby", "gen"],
+      "notes": [
+        "Every value is normalised, then SHA-256 hashed: emails lower case; phones as 1 + 10 digits; names and city lower case, letters only; state as 2 lower-case letters; ZIP 5 digits; country us; year of birth; gender m or f.",
+        "Hashed values still identify people to Meta: upload only under your agreement with Meta, and never audiences built on sensitive traits."
+      ],
+      "person_header": [
+        "email",
+        "email",
+        "email",
+        "phone",
+        "phone",
+        "phone",
+        "fn",
+        "ln",
+        "zip",
+        "ct",
+        "st",
+        "country",
+        "doby",
+        "gen"
+      ],
       "person": "SELECT sha256(em.v[1]) AS e1, sha256(em.v[2]) AS e2, sha256(em.v[3]) AS e3, sha256('1' || ph.v[1]) AS p1, sha256('1' || ph.v[2]) AS p2, sha256('1' || ph.v[3]) AS p3, sha256(nullif(regexp_replace(lower(trim(b.first_name)), '[^\\pL]', '', 'g'), '')) AS fn, sha256(nullif(regexp_replace(lower(trim(b.last_name)), '[^\\pL]', '', 'g'), '')) AS ln, CASE WHEN regexp_full_match(b.zip5, '[0-9]{5}') THEN sha256(b.zip5) END AS zip, sha256(nullif(regexp_replace(lower(trim(b.city)), '[^\\pL]', '', 'g'), '')) AS ct, CASE WHEN regexp_full_match(b.state, '[A-Za-z]{2}') THEN sha256(lower(b.state)) END AS st, sha256('us') AS country, sha256(CAST(b.birth_year AS VARCHAR)) AS doby, CASE WHEN lower(left(trim(b.gender), 1)) IN ('m', 'f') THEN sha256(lower(left(trim(b.gender), 1))) END AS gen FROM aud.people b JOIN sel USING (person_key) LEFT JOIN (SELECT c.person_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'email' GROUP BY 1) em USING (person_key) LEFT JOIN (SELECT c.person_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'phone' AND regexp_full_match(c.value, '[0-9]{10}') GROUP BY 1) ph USING (person_key) ORDER BY b.person_key",
-      "business_header": ["email", "email", "email", "phone", "phone", "phone", "zip", "ct", "st", "country"],
-      "business": "SELECT sha256(em.v[1]) AS e1, sha256(em.v[2]) AS e2, sha256(em.v[3]) AS e3, sha256('1' || ph.v[1]) AS p1, sha256('1' || ph.v[2]) AS p2, sha256('1' || ph.v[3]) AS p3, CASE WHEN regexp_full_match(b.zip5, '[0-9]{5}') THEN sha256(b.zip5) END AS zip, sha256(nullif(regexp_replace(lower(trim(b.city)), '[^\\pL]', '', 'g'), '')) AS ct, CASE WHEN regexp_full_match(b.state, '[A-Za-z]{2}') THEN sha256(lower(b.state)) END AS st, sha256('us') AS country FROM aud.businesses b JOIN sel USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'email' GROUP BY 1) em USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'phone' AND regexp_full_match(c.value, '[0-9]{10}') GROUP BY 1) ph USING (business_key) ORDER BY b.business_key"
+      "business_header": [
+        "email",
+        "email",
+        "email",
+        "phone",
+        "phone",
+        "phone",
+        "zip",
+        "ct",
+        "st",
+        "country"
+      ],
+      "business": "SELECT sha256(em.v[1]) AS e1, sha256(em.v[2]) AS e2, sha256(em.v[3]) AS e3, sha256('1' || ph.v[1]) AS p1, sha256('1' || ph.v[2]) AS p2, sha256('1' || ph.v[3]) AS p3, CASE WHEN regexp_full_match(b.zip5, '[0-9]{5}') THEN sha256(b.zip5) END AS zip, sha256(nullif(regexp_replace(lower(trim(b.city)), '[^\\pL]', '', 'g'), '')) AS ct, CASE WHEN regexp_full_match(b.state, '[A-Za-z]{2}') THEN sha256(lower(b.state)) END AS st, sha256('us') AS country FROM aud.businesses b JOIN sel USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'email' GROUP BY 1) em USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'phone' AND regexp_full_match(c.value, '[0-9]{10}') GROUP BY 1) ph USING (business_key) ORDER BY b.business_key",
+      "entities": [
+        "person",
+        "business"
+      ]
     },
     "google": {
       "label": "Google Ads upload (hashed)",
       "summary": "Google Customer Match file: up to 3 emails and 3 phones per record and names, SHA-256 hashed; country and ZIP in plain text.",
-      "notes": ["Emails lower case, phones as +1 and 10 digits, first and last names lower case, each SHA-256 hashed. Country (US) and ZIP are not hashed, as Google asks.",
-                "Hashed values still identify people to Google: upload only under your agreement with Google, and never audiences built on sensitive traits."],
-      "person_header": ["Email", "Email", "Email", "Phone", "Phone", "Phone", "First Name", "Last Name", "Country", "Zip"],
+      "notes": [
+        "Emails lower case, phones as +1 and 10 digits, first and last names lower case, each SHA-256 hashed. Country (US) and ZIP are not hashed, as Google asks.",
+        "Hashed values still identify people to Google: upload only under your agreement with Google, and never audiences built on sensitive traits."
+      ],
+      "person_header": [
+        "Email",
+        "Email",
+        "Email",
+        "Phone",
+        "Phone",
+        "Phone",
+        "First Name",
+        "Last Name",
+        "Country",
+        "Zip"
+      ],
       "person": "SELECT sha256(em.v[1]) AS e1, sha256(em.v[2]) AS e2, sha256(em.v[3]) AS e3, sha256('+1' || ph.v[1]) AS p1, sha256('+1' || ph.v[2]) AS p2, sha256('+1' || ph.v[3]) AS p3, sha256(nullif(lower(trim(b.first_name)), '')) AS fn, sha256(nullif(lower(trim(b.last_name)), '')) AS ln, 'US' AS country, CASE WHEN regexp_full_match(b.zip5, '[0-9]{5}') THEN b.zip5 END AS zip FROM aud.people b JOIN sel USING (person_key) LEFT JOIN (SELECT c.person_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'email' GROUP BY 1) em USING (person_key) LEFT JOIN (SELECT c.person_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'phone' AND regexp_full_match(c.value, '[0-9]{10}') GROUP BY 1) ph USING (person_key) ORDER BY b.person_key",
-      "business_header": ["Email", "Email", "Email", "Phone", "Phone", "Phone", "Country", "Zip"],
-      "business": "SELECT sha256(em.v[1]) AS e1, sha256(em.v[2]) AS e2, sha256(em.v[3]) AS e3, sha256('+1' || ph.v[1]) AS p1, sha256('+1' || ph.v[2]) AS p2, sha256('+1' || ph.v[3]) AS p3, 'US' AS country, CASE WHEN regexp_full_match(b.zip5, '[0-9]{5}') THEN b.zip5 END AS zip FROM aud.businesses b JOIN sel USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'email' GROUP BY 1) em USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'phone' AND regexp_full_match(c.value, '[0-9]{10}') GROUP BY 1) ph USING (business_key) ORDER BY b.business_key"
+      "business_header": [
+        "Email",
+        "Email",
+        "Email",
+        "Phone",
+        "Phone",
+        "Phone",
+        "Country",
+        "Zip"
+      ],
+      "business": "SELECT sha256(em.v[1]) AS e1, sha256(em.v[2]) AS e2, sha256(em.v[3]) AS e3, sha256('+1' || ph.v[1]) AS p1, sha256('+1' || ph.v[2]) AS p2, sha256('+1' || ph.v[3]) AS p3, 'US' AS country, CASE WHEN regexp_full_match(b.zip5, '[0-9]{5}') THEN b.zip5 END AS zip FROM aud.businesses b JOIN sel USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'email' GROUP BY 1) em USING (business_key) LEFT JOIN (SELECT c.business_key, list(c.value ORDER BY c.rank, c.value) AS v FROM aud.business_contacts c JOIN sel USING (business_key) WHERE c.kind = 'phone' AND regexp_full_match(c.value, '[0-9]{10}') GROUP BY 1) ph USING (business_key) ORDER BY b.business_key",
+      "entities": [
+        "person",
+        "business"
+      ]
+    },
+    "maids_meta": {
+      "label": "Meta upload (mobile ad IDs)",
+      "summary": "Meta customer-list file of mobile advertiser IDs (MADID): up to {k} per person, each ID once.",
+      "entities": [
+        "person"
+      ],
+      "needs": "maid",
+      "notes": [
+        "Apple IDFA and Android advertising IDs in lower case with hyphens, not hashed, as Meta's MADID column expects.",
+        "People without a mobile ad ID are left out.",
+        "Mobile ad IDs identify devices to Meta: upload only under your agreement with Meta, and never audiences built on sensitive traits."
+      ],
+      "person_header": [
+        "madid"
+      ],
+      "person": "SELECT c.value AS madid FROM (SELECT c.person_key, c.value, row_number() OVER (PARTITION BY c.person_key ORDER BY c.rank, c.value) AS n FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'maid') c WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.person_key, c.n) = 1 ORDER BY c.person_key, c.n"
+    },
+    "maids_google": {
+      "label": "Google Ads upload (mobile ad IDs)",
+      "summary": "Google Customer Match mobile device ID list: up to {k} per person, each ID once.",
+      "entities": [
+        "person"
+      ],
+      "needs": "maid",
+      "notes": [
+        "Apple IDFA and Android advertising IDs, not hashed. Google takes mobile ID lists on their own, so upload this as its own customer list.",
+        "People without a mobile ad ID are left out.",
+        "Mobile ad IDs identify devices to Google: upload only under your agreement with Google, and never audiences built on sensitive traits."
+      ],
+      "person_header": [
+        "Mobile Device ID"
+      ],
+      "person": "SELECT c.value AS madid FROM (SELECT c.person_key, c.value, row_number() OVER (PARTITION BY c.person_key ORDER BY c.rank, c.value) AS n FROM aud.contacts c JOIN sel USING (person_key) WHERE c.kind = 'maid') c WHERE c.n <= {k} QUALIFY row_number() OVER (PARTITION BY c.value ORDER BY c.person_key, c.n) = 1 ORDER BY c.person_key, c.n"
     }
   }
 }

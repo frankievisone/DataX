@@ -239,7 +239,7 @@ def create_views(con, raw):
             repl.append(f"{ZIP5_SQL} AS zip5")
         cast = (" REPLACE (" + ", ".join(repl) + ")") if repl else ""
         con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT *{cast} FROM {raw_source(raw, name)}")
-    norm = ("CASE WHEN kind = 'email' THEN lower(trim(value)) "
+    norm = ("CASE WHEN kind IN ('email', 'maid') THEN lower(trim(value)) "
             "ELSE right(regexp_replace(value, '[^0-9]', '', 'g'), 10) END")
     con.execute(f"CREATE OR REPLACE VIEW n_person_contacts AS SELECT source_person_id, kind, {norm} AS value, rank, phone_type FROM raw_person_contacts")
     con.execute(f"CREATE OR REPLACE VIEW n_business_contacts AS SELECT source_business_id, kind, {norm} AS value, rank FROM raw_business_contacts")
@@ -402,8 +402,13 @@ def step_memberships(con, rules, log, work, rows_per_bucket):
         n = max(1, -(-est // rows_per_bucket))
         out_dir = os.path.join(work, f"mem_{entity}")
         shutil.rmtree(out_dir, ignore_errors=True)
-        con.execute(f"""COPY (SELECT trait_id, {key}, trait_id % {n} AS bucket FROM mem_{entity}_src)
-            TO {q(out_dir)} (FORMAT parquet, PARTITION_BY (bucket), OVERWRITE_OR_IGNORE)""")
+        # One bucket at a time: the DISTINCT then only ever holds one bucket's rows, so the
+        # temp space it needs is a bucket's worth, not the whole table's (at 10 M people with
+        # ~80 traits each, a single pass ran a 25 GB disk out of room).
+        for b in range(n):
+            os.makedirs(os.path.join(out_dir, f"bucket={b}"))
+            con.execute(f"""COPY (SELECT trait_id, {key} FROM mem_{entity}_src WHERE trait_id % {n} = {b})
+                TO {q(os.path.join(out_dir, f"bucket={b}", "data.parquet"))} (FORMAT parquet)""")
         glob = os.path.join(out_dir, "*", "*.parquet")
         con.execute(f"CREATE VIEW mem_{entity} AS SELECT trait_id, {key}, bucket FROM read_parquet({q(glob)}, hive_partitioning = true)")
         buckets[entity] = (out_dir, n)
@@ -631,10 +636,11 @@ def step_embeddings(con, model_dir, out, log):
 
 def step_verify(con, rules, raw, log, sample=1000):
     problems = []
-    # 1. bitmap counts match membership counts
+    # 1. bitmap counts match membership counts (memberships are written distinct, so a
+    #    duplicate row would also show up here as a count above the bitmap's)
     for entity, bm in [("person", "trait_bitmaps"), ("business", "business_bitmaps")]:
         bad = scalar(con, f"""SELECT count(*) FROM (
-            SELECT trait_id, count(*) n FROM (SELECT DISTINCT * EXCLUDE (bucket) FROM mem_{entity}) GROUP BY trait_id) m
+            SELECT trait_id, count(*) n FROM mem_{entity} GROUP BY trait_id) m
             FULL JOIN tgt.{bm} b USING (trait_id)
             WHERE m.n IS DISTINCT FROM b.cardinality""")
         if bad:
@@ -850,6 +856,9 @@ def main(argv=None):
         "known_limits": rules["known_limits"] + ([] if links else [NO_EMPLOYMENT_LIMIT]),
         # 0: the delivery links nobody to an employer, so the app hides "People at businesses".
         "employment_links": links,
+        # Contact kinds on the drive ("maid" = mobile ad IDs); the app offers their exports.
+        "contact_kinds": [r[0] for r in con.execute(
+            "SELECT DISTINCT kind FROM tgt.contacts WHERE kind IS NOT NULL ORDER BY 1").fetchall()],
         "profile_sample": profile_sample,
         # Traits a trait profile never lists (compliance.yaml insight_leaves_out_sensitive_traits).
         "profile_excluded_traits": {

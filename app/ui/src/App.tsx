@@ -15,7 +15,7 @@ import {
 const LOCK_TEXT: Record<LockReason, string> = {
   idle: "Locked after 15 minutes without use.",
   drive_removed: "Locked because the drive was removed.",
-  user: "Locked.",
+  user: "Locked. Enter the passphrase to open the drive again.",
 };
 
 export default function App() {
@@ -153,15 +153,15 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         <div className="spacer" />
         <button className={`dataset ${view === "info" ? "on" : ""}`} title="Data info" onClick={() => setView("info")}>
           <strong>Dataset</strong>
-          <span>{full(info.people)} people</span>
-          <span>{full(info.businesses)} businesses</span>
-          <span>Built {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</span>
+          <span className="figure"><span>People</span><b>{full(info.people)}</b></span>
+          <span className="figure"><span>Businesses</span><b>{full(info.businesses)}</b></span>
+          <span className="built">Built {info.build_date}{info.low_memory_mode ? " · low-memory mode" : ""}</span>
         </button>
-        <div className="keys" aria-label="Keyboard shortcuts">
-          {[["K", "search"], ["E", "export"], ["L", "lock"]].map(([k, what]) => (
-            <span key={k}><kbd>{modKey}{k}</kbd> {what}</span>
+        <dl className="keys" aria-label="Keyboard shortcuts">
+          {[["K", "Search"], ["E", "Export"], ["L", "Lock"]].map(([k, what]) => (
+            <div key={k}><dt>{what}</dt><dd><kbd>{modKey.replace("+", "")}</kbd><kbd>{k}</kbd></dd></div>
           ))}
-        </div>
+        </dl>
         <button className="lock" onClick={() => api.lock()} title={`${modKey}L`}>Lock</button>
       </aside>
       <main>
@@ -186,7 +186,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
       </main>
       <div className="toast" role="status" aria-live="polite">{toast && <span>{toast}</span>}</div>
       {exporting && count.data && (
-        <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} layouts={info.export_layouts} onClose={() => setExporting(false)} />
+        <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} layouts={info.export_layouts} kinds={info.contact_kinds} onClose={() => setExporting(false)} />
       )}
       {saving && (
         <SaveDialog existing={saved.map((s) => s.name)} onClose={() => setSaving(false)}

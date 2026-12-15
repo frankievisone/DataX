@@ -81,7 +81,7 @@ LAYOUT_EXPORTS = [
     (2, "emails", 2, None), (2, "phones", 3, 40), (2, "mailing", 3, None), (2, "meta", 3, None),
     (2, "google", 3, 50), (9, "emails", 3, None), (12, "emails", 3, None), (12, "phones", 2, None),
     (12, "mailing", 3, 7), (12, "meta", 3, None), (12, "google", 3, None), (2, "standard", 3, 25),
-    (12, "standard", 1, 6),
+    (12, "standard", 1, 6), (2, "maids_meta", 2, None), (9, "maids_google", 3, 30),
 ]
 
 INSIGHT_CSVS = [0, 2, 12]  # audiences whose insight CSV is fingerprinted

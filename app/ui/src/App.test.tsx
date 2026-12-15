@@ -114,7 +114,7 @@ test("export with chosen columns, then see it in the export log", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
   fireEvent.click(screen.getByRole("button", { name: "Export history" }));
   expect(await screen.findByText("Everyone-test-2026-12-13.csv", {}, slow)).toBeInTheDocument();
-  expect(screen.getByText("4,000")).toBeInTheDocument();
+  expect(within(screen.getByRole("main")).getByText("4,000")).toBeInTheDocument();
 }, 15000);
 
 test("export a hashed Meta file split into parts, with a data sheet", async () => {
@@ -123,7 +123,8 @@ test("export a hashed Meta file split into parts, with a data sheet", async () =
   fireEvent.click(await screen.findByRole("button", { name: "Export audience" }, slow));
   const dialog = await screen.findByRole("dialog", { name: "Export" }, slow);
   const formats = within(dialog).getByRole("radiogroup", { name: "Format" });
-  expect(within(formats).getAllByRole("radio")).toHaveLength(6);
+  // Six contact formats plus the two mobile-ID ones (the mock drive has mobile ad IDs).
+  expect(within(formats).getAllByRole("radio")).toHaveLength(8);
   fireEvent.click(within(formats).getByLabelText("Meta upload (hashed)"));
   expect(within(dialog).queryByText("Columns")).toBeNull(); // columns only for full records
   expect(within(dialog).getByText(/every value SHA-256 hashed/)).toBeInTheDocument();
@@ -131,9 +132,9 @@ test("export a hashed Meta file split into parts, with a data sheet", async () =
   const rows = within(dialog).getByLabelText("Rows per file");
   fireEvent.change(rows, { target: { value: "50" } });
   expect(within(dialog).getByRole("alert")).toHaveTextContent(/at least 1,000/);
-  expect(within(dialog).getByRole("button", { name: "Export meta upload" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Export file" })).toBeDisabled();
   fireEvent.change(rows, { target: { value: "1000" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Export meta upload" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Export file" }));
   expect(await within(dialog).findByText(/These CSV files are not encrypted/, {}, { timeout: 6000 })).toBeInTheDocument();
   expect(within(dialog).getByText(/in 4 files/)).toBeInTheDocument();
   expect(within(dialog).getByText(/-004\.csv$/)).toBeInTheDocument();
@@ -192,7 +193,7 @@ test("results scroll loads later pages; reveal shows contacts", async () => {
 test("keyboard shortcut locks the app", async () => {
   await unlock();
   fireEvent.keyDown(window, { key: "l", ctrlKey: true });
-  expect(await screen.findByText("Locked.", {}, slow)).toBeInTheDocument();
+  expect(await screen.findByText(/^Locked\. Enter the passphrase/, {}, slow)).toBeInTheDocument();
 });
 
 test("Ctrl+E opens the export dialog and Enter in the file label exports", async () => {

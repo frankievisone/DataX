@@ -170,3 +170,16 @@ traits already in the audience show "Added".
   boxes; a file dropped on the window is ignored. The Rust side refuses any navigation away
   from the app's own pages and any new window (`api::navigation_allowed`, tested), on top of
   the CSP (`object-src`, `base-uri`, `form-action`, `frame-src`, `worker-src` all `'none'`).
+- **Export formats** are grouped: *Lists* (full records, email, phone, mailing) and *Ad
+  platforms* (Meta and Google Ads, each from contacts (hashed) or from mobile ad IDs). Each is
+  a card with a short title and what it holds; the selected card is outlined in ink with an
+  orange dot. Mobile-ID formats show only for people, and only on a drive that has mobile ad
+  IDs. The button reads "Export N rows" for full records and "Export file" otherwise.
+- **Sidebar:** the dataset card reads as a small ledger (people, businesses, build date) and
+  the shortcuts as a list with keycaps.
+- **Short audiences** get a preview table their own height (no empty scroll area).
+- **Empty lists** (opt-outs, export history) show a small muted version of the mark with a
+  centred note.
+- **Data info:** known limits are numbered (01, 02...) and line up with the facts above.
+- **Unlock poster:** a faint carbon twill under the art, visible only up close; switched off
+  for high-contrast settings.

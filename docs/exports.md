@@ -19,6 +19,12 @@ the answer key, `layout_exports`).
 | **Mailing list** (`mailing`) | postal address | name, `street`, `city`, `state`, `zip5`, `people_at_address` | direct mail: one piece per household (same street and ZIP); businesses one row each |
 | **Meta upload (hashed)** (`meta`) | record | `email` ×3, `phone` ×3, `fn`, `ln`, `zip`, `ct`, `st`, `country`, `doby`, `gen` | Meta customer list. Every value normalised, then SHA-256 hashed |
 | **Google Ads upload (hashed)** (`google`) | record | `Email` ×3, `Phone` ×3, `First Name`, `Last Name`, `Country`, `Zip` | Google Customer Match. Emails, phones and names hashed; country and ZIP plain |
+| **Meta upload (mobile ad IDs)** (`maids_meta`) | mobile ad ID (up to *k* per person) | `madid` | Meta customer list of mobile advertiser IDs, lower case with hyphens, not hashed. People only |
+| **Google Ads upload (mobile ad IDs)** (`maids_google`) | mobile ad ID (up to *k* per person) | `Mobile Device ID` | Google Customer Match mobile ID list (its own list; Google doesn't mix it with contact info). People only |
+
+The two mobile-ID formats appear only for people, and only on a drive whose delivery had
+mobile ad IDs (`info.contact_kinds` includes `maid`). To build an audience of people who have
+one, add the trait "Has a mobile ad ID" (wide deliveries; see docs/raw-format.md).
 
 Records with nothing for a list (no email for an email list, no street for a mailing list)
 are left out of it; the data sheet gives both numbers.

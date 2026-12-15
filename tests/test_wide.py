@@ -51,6 +51,10 @@ persons_phones,phone,phones,text,
 persons_phones,phone_type,phones,text,
 persons_phones,on_do_not_call,phones,true/false,
 persons_phones,quality_score,phones,decimal,
+persons_mobile_devices,person_id,id,text,
+persons_mobile_devices,device_id,maids,text,
+persons_mobile_devices,device_id_type,maids,text,
+persons_mobile_devices,quality_score,maids,decimal,
 persons_addresses,person_id,id,text,
 persons_addresses,address,addresses,text,
 persons_addresses,city,addresses,text,
@@ -209,30 +213,47 @@ def test_people_get_best_name_and_address(wide, reshaped):
 
 
 def test_contacts_deduped_ranked_and_do_not_call_left_out(wide, reshaped):
+    """Emails (opted-in first), phones (do-not-call left out) and mobile ad IDs (lower case),
+    one per distinct value, ranked best first."""
     exp = {}
-    for kind, table, val in (("email", "persons_emails", "email"), ("phone", "persons_phones", "phone")):
+    for kind, table, val, typ in (("email", "persons_emails", "email", None),
+                                  ("phone", "persons_phones", "phone", "phone_type"),
+                                  ("maid", "persons_mobile_devices", "device_id", "device_id_type")):
         best = {}
         for r in rows(wide, table):
             if kind == "phone" and r["on_do_not_call"]:
                 continue
-            v = r[val]
-            key = v.lower() if kind == "email" else "".join(ch for ch in v if ch.isdigit())[-10:]
+            v = r[val].strip().lower() if kind == "maid" else r[val]
+            key = "".join(ch for ch in v if ch.isdigit())[-10:] if kind == "phone" else v.lower()
+            opt = bool(r.get("opted_in")) if kind == "email" else False
+            item = (v, r["quality_score"], r[typ] if typ else None, opt)
+            sort = (not opt, -r["quality_score"], v)
             k = (str(r["person_id"]), key)
-            if k not in best or (r["quality_score"], ) > (best[k][1], ) or \
-                    (r["quality_score"] == best[k][1] and v < best[k][0]):
-                best[k] = (v, r["quality_score"], r.get("phone_type"))
+            if k not in best or sort < best[k][0]:
+                best[k] = (sort, item)
         per = {}
-        for (pid, _), item in best.items():
-            per.setdefault(pid, []).append(item)
+        for (pid, _), (sort, item) in best.items():
+            per.setdefault(pid, []).append((sort, item))
         for pid, items in per.items():
-            for rank, v in enumerate(ranked(items), 1):
-                ptype = next(t for vv, _, t in items if vv == v) if kind == "phone" else None
-                exp[(pid, kind, rank)] = (v, ptype)
+            for rank, (_, item) in enumerate(sorted(items), 1):
+                exp[(pid, kind, rank)] = (item[0], item[2])
     got = {(r["source_person_id"], r["kind"], r["rank"]): (r["value"], r["phone_type"])
            for r in rows(reshaped, "person_contacts")}
     assert got == exp
-    dnc = sum(1 for r in rows(wide, "persons_phones") if r["on_do_not_call"])
-    assert dnc > 0
+    assert sum(1 for r in rows(wide, "persons_phones") if r["on_do_not_call"]) > 0
+    assert any(k[1] == "maid" for k in got)
+
+
+def test_contact_traits(wide, reshaped):
+    traits = {}
+    for r in rows(reshaped, "person_traits"):
+        traits.setdefault(r["trait_code"], set()).add(r["source_person_id"])
+    assert traits["contact.has_mobile_ad_id=true"] == {str(r["person_id"]) for r in rows(wide, "persons_mobile_devices")}
+    assert traits["contact.has_opted_in_email=true"] == {
+        str(r["person_id"]) for r in rows(wide, "persons_emails") if r["opted_in"]}
+    cat = {r["trait_code"]: r for r in rows(reshaped, "trait_catalog_person")}
+    assert cat["contact.has_mobile_ad_id=true"]["label"] == "Has a mobile ad ID"
+    assert cat["contact.has_opted_in_email=true"]["sensitive_category"] is None
 
 
 def test_traits_match_the_wide_columns(wide, reshaped, layout):
@@ -347,6 +368,14 @@ def test_reshaped_delivery_passes_check_and_builds(reshaped, tmp_path, rules):
             checked += 1
         assert checked >= 3
         assert store.meta["employment_links"] == 0
+        assert store.meta["contact_kinds"] == ["email", "maid", "phone"]
+        r = store.export(Audience("person", '"contact.has_mobile_ad_id=true"'), label="m",
+                         path=str(tmp_path / "m.csv"), layout="maids_google", max_identifiers=1)
+        lines = (tmp_path / "m.csv").read_text().splitlines()
+        assert lines[0] == "Mobile Device ID" and r["rows"] == len(lines) - 1
+        assert all(x == x.lower() and len(x) == 36 for x in lines[1:])
+        with pytest.raises(ValueError, match="only for people"):
+            store.export(Audience("business"), label="b", path=str(tmp_path / "b.csv"), layout="maids_meta")
         assert pipeline.NO_EMPLOYMENT_LIMIT in store.meta["known_limits"]
         hits = store.search_traits("person", "angler", limit=5)
         assert any(m.trait.code == "hobby.is_angler=true" for m in hits)

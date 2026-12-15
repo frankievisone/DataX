@@ -27,14 +27,20 @@ export interface Info {
   export_layouts?: ExportLayout[];
   /** Person-to-employer links; 0 hides "People at businesses". Missing on older drives. */
   employment_links?: number | null;
+  /** Contact kinds on the drive: "email", "phone", "maid" (mobile ad IDs). Missing on older drives. */
+  contact_kinds?: string[] | null;
 }
 
 export interface ExportLayout {
-  /** standard, emails, phones, mailing, meta, google */
+  /** standard, emails, phones, mailing, meta, google, maids_meta, maids_google */
   name: string;
   label: string;
   /** May contain {k}: emails and phones per record. */
   summary: string;
+  /** "person" and/or "business"; missing = both. */
+  entities?: string[];
+  /** A contact kind the drive must have (Info.contact_kinds), e.g. "maid". */
+  needs?: string | null;
 }
 
 /** Used when the core doesn't list layouts (older builds): full records only. */

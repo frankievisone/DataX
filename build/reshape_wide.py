@@ -11,8 +11,10 @@ What it does, all inside DuckDB on the build machine:
 
 - one row per person in people.parquet: the best name (highest quality score) and the best
   address (current or primary first, then quality), with birth year and gender;
-- every email and phone in person_contacts.parquet, ranked by quality (1 = best); phones the
-  vendor marks do-not-call are left out when the layout says `leave_out_do_not_call: true`;
+- every email, phone and mobile ad ID in person_contacts.parquet (kind email, phone, maid),
+  ranked by quality (1 = best; opted-in emails first); phones the vendor marks do-not-call
+  are left out when the layout says `leave_out_do_not_call: true`; traits
+  `contact.has_mobile_ad_id=true` and `contact.has_opted_in_email=true`;
 - businesses the same way, with the best website, the industry and the employee range;
 - each trait column becomes traits: `flag` = a trait for "true"; `value` = a trait per value;
   `list` = a trait per element of a JSON array. A value column with more than `max_values`
@@ -71,16 +73,21 @@ def _num_label(x):
 
 
 class Reshaper:
-    def __init__(self, raw, layout, out, con=None, memory_limit=None):
+    def __init__(self, raw, layout, out, con=None, memory_limit=None, work=None):
         import duckdb
         self.raw, self.out = raw, out
         self.layout = layout
         self.con = con or duckdb.connect()
+        # Spill files go to `work` (default: next to --out), never the current folder.
+        self.work = work or (os.path.abspath(out).rstrip(os.sep) + ".reshape-tmp")
+        self.con.execute(f"SET temp_directory = {sql_literal(self.work)}")
+        self.con.execute("SET preserve_insertion_order = false")
         if memory_limit:
             self.con.execute(f"SET memory_limit = {sql_literal(memory_limit)}")
         self.d = Delivery(raw, con=self.con)
         self.max_values = int(layout.get("max_values") or 60)
         self.counts = {}
+        self.derived = {}   # entity -> [(SQL of ids, name, label, description)]: domain "contact"
         self.report = {"tables": {}, "traits": {}, "notes": []}
 
     # ------------------------------------------------------------------ helpers
@@ -183,7 +190,7 @@ class Reshaper:
         sql = (f"SELECT CAST(m.{idc} AS VARCHAR) AS {e['id']}, " + ", ".join(cols) +
                f" FROM {main} m " +
                " ".join(f"LEFT JOIN ({q}) {al} ON {al}._id = CAST(m.{idc} AS VARCHAR)" for al, q in joins) +
-               f" WHERE m.{idc} IS NOT NULL ORDER BY 1")
+               f" WHERE m.{idc} IS NOT NULL")
         n = self.copy(sql, e["main"])
         self.report["tables"][e["main"]] = {"rows": n}
 
@@ -191,17 +198,23 @@ class Reshaper:
         e = ENTITY[kind]
         idc = ident(ent["id"])
         parts = []
-        for k in ("emails", "phones"):
+        self.derived.setdefault(kind, [])
+        for k in ("emails", "phones", "mobile_devices"):
             spec = ent.get(k)
             if not spec:
                 continue
             self.need(spec["table"], ent["id"], spec.get("value"), spec.get("type"),
-                      spec.get("do_not_call"), spec.get("quality"))
+                      spec.get("do_not_call"), spec.get("quality"), spec.get("opted_in"))
             value = _text(ident(spec["value"]))
-            norm = (f"lower({value})" if k == "emails"
+            if k == "mobile_devices":      # IDFA / AAID: compared and exported in lower case
+                value = f"lower({value})"
+            norm = (f"lower({value})" if k != "phones"
                     else f"right(regexp_replace({value}, '[^0-9]', '', 'g'), 10)")
-            ptype = _text(ident(spec["type"])) if (k == "phones" and spec.get("type")) else "CAST(NULL AS VARCHAR)"
+            ptype = (_text(ident(spec["type"])) if (k != "emails" and spec.get("type"))
+                     else "CAST(NULL AS VARCHAR)")
             where = [f"{idc} IS NOT NULL", f"{value} IS NOT NULL"]
+            # Opted-in emails first (rank 1 is the one exports use first), then quality.
+            optin = _bool(ident(spec["opted_in"])) if (k == "emails" and spec.get("opted_in")) else "false"
             dnc = spec.get("do_not_call")
             if k == "phones" and dnc:
                 left = self.con.execute(f"SELECT count(*) FROM {self.table(spec['table'])} "
@@ -212,27 +225,33 @@ class Reshaper:
                 else:
                     self.report["notes"].append(f"{spec['table']}: {left} do-not-call phone rows kept "
                                                 "(set leave_out_do_not_call: true to leave them out)")
-            kname = "email" if k == "emails" else "phone"
-            # One row per id and contact (the best-quality copy), then ranked by quality.
+            kname = {"emails": "email", "phones": "phone", "mobile_devices": "maid"}[k]
+            src = f"FROM {self.table(spec['table'])} WHERE {' AND '.join(where)}"
+            # One row per id and contact (the best copy), then ranked: opted in, quality, value.
             parts.append(f"SELECT {e['id']}, kind, value, CAST(row_number() OVER (PARTITION BY {e['id']} "
-                         f"ORDER BY _q DESC NULLS LAST, value) AS BIGINT) AS rank, phone_type FROM ("
+                         f"ORDER BY _o DESC, _q DESC NULLS LAST, value) AS BIGINT) AS rank, phone_type FROM ("
                          f"SELECT CAST({idc} AS VARCHAR) AS {e['id']}, '{kname}' AS kind, {value} AS value, "
-                         f"{ptype} AS phone_type, "
+                         f"{ptype} AS phone_type, {optin} AS _o, "
                          f"{('TRY_CAST(' + ident(spec['quality']) + ' AS DOUBLE)') if spec.get('quality') else 'CAST(NULL AS DOUBLE)'} AS _q "
-                         f"FROM {self.table(spec['table'])} WHERE {' AND '.join(where)} "
-                         f"QUALIFY row_number() OVER (PARTITION BY {idc}, {norm} ORDER BY {_quality(spec)}, {value}) = 1)")
+                         f"{src} "
+                         f"QUALIFY row_number() OVER (PARTITION BY {idc}, {norm} ORDER BY {optin} DESC, {_quality(spec)}, {value}) = 1)")
+            if k == "mobile_devices":
+                self.derived[kind].append((f"SELECT DISTINCT CAST({idc} AS VARCHAR) AS _id {src}", "has_mobile_ad_id",
+                                           "Has a mobile ad ID",
+                                           "Has at least one mobile advertising ID (Apple IDFA or Android ad ID)"))
+            if optin != "false":
+                self.derived[kind].append((f"SELECT DISTINCT CAST({idc} AS VARCHAR) AS _id {src} AND {optin}",
+                                           "has_opted_in_email", "Has an opted-in email",
+                                           "Has at least one email address that opted in to marketing"))
         if kind == "business":
             parts = [f"SELECT * EXCLUDE (phone_type) FROM ({p})" for p in parts]
             empty = f"SELECT CAST(NULL AS VARCHAR) AS {e['id']}, CAST(NULL AS VARCHAR) AS kind, CAST(NULL AS VARCHAR) AS value, CAST(NULL AS BIGINT) AS rank WHERE false"
         else:
             empty = (f"SELECT CAST(NULL AS VARCHAR) AS {e['id']}, CAST(NULL AS VARCHAR) AS kind, CAST(NULL AS VARCHAR) AS value, "
                      "CAST(NULL AS BIGINT) AS rank, CAST(NULL AS VARCHAR) AS phone_type WHERE false")
-        sql = " UNION ALL ".join(parts or [empty]) + " ORDER BY 1, 2, 4"
+        sql = " UNION ALL ".join(parts or [empty])
         n = self.copy(sql, e["contacts"])
         self.report["tables"][e["contacts"]] = {"rows": n}
-        if ent.get("mobile_devices"):
-            self.report["notes"].append(f"{ent['mobile_devices']['table']}: mobile ad IDs are not carried "
-                                        "into the drive yet (no export column for them)")
 
     # ------------------------------------------------------------------ traits
     def _cells(self, ent, cols, kinds):
@@ -336,11 +355,21 @@ class Reshaper:
         m = pa.table({"_col": [x[0] for x in mapping], "_v": [x[1] for x in mapping],
                       "trait_code": [x[2] for x in mapping]})
         self.con.register("_map", m)
+        parts = []
         if specs:
-            sql = (f"SELECT DISTINCT c._id AS {e['id']}, m.trait_code FROM ({self._cells(ent, list(specs), kinds)}) c "
-                   f"JOIN _map m ON m._col = c._col AND m._v = c._v ORDER BY 1, 2")
-        else:
-            sql = f"SELECT CAST(NULL AS VARCHAR) AS {e['id']}, CAST(NULL AS VARCHAR) AS trait_code WHERE false"
+            # One row per cell, and each column makes its own codes, so no DISTINCT and no
+            # sort: the rows stream straight to the file (hundreds of millions at full size).
+            parts.append(f"SELECT c._id AS {e['id']}, m.trait_code FROM ({self._cells(ent, list(specs), kinds)}) c "
+                         f"JOIN _map m ON m._col = c._col AND m._v = c._v")
+        for ids_sql, name, label, desc in self.derived.get(kind, []):
+            code = f"contact.{name}=true"
+            if ("contact", name) in codes:
+                raise LayoutError(f"{codes[('contact', name)]} makes trait {code}, which the reshape makes itself")
+            catalog.append((code, "contact", name, "true", label, desc, None))
+            parts.append(f"SELECT x._id AS {e['id']}, {sql_literal(code)} AS trait_code FROM ({ids_sql}) x")
+            self.report["traits"][f"(contacts).{name}"] = {"kind": "flag", "traits": 1}
+        sql = (" UNION ALL ".join(parts) if parts else
+               f"SELECT CAST(NULL AS VARCHAR) AS {e['id']}, CAST(NULL AS VARCHAR) AS trait_code WHERE false")
         n = self.copy(sql, e["traits"])
         self.con.unregister("_map")
         self.report["tables"][e["traits"]] = {"rows": n}
@@ -462,13 +491,19 @@ def main(argv=None):
     ap.add_argument("--snapshot-id")
     ap.add_argument("--snapshot-date", help="YYYY-MM-DD")
     ap.add_argument("--memory-limit", help="DuckDB memory limit, e.g. 20GB")
+    ap.add_argument("--work", help="folder for DuckDB spill files (default: <out>.reshape-tmp, removed after)")
     ap.add_argument("--report", help="write the counts-only report here (JSON)")
     a = ap.parse_args(argv)
     if a.snapshot_date:
         dt.date.fromisoformat(a.snapshot_date)
     try:
-        r = Reshaper(a.raw, load_layout(a.layout), a.out, memory_limit=a.memory_limit)
-        manifest = r.run(a.snapshot_id, a.snapshot_date)
+        r = Reshaper(a.raw, load_layout(a.layout), a.out, memory_limit=a.memory_limit, work=a.work)
+        try:
+            manifest = r.run(a.snapshot_id, a.snapshot_date)
+        finally:
+            r.con.close()
+            if not a.work:
+                shutil.rmtree(r.work, ignore_errors=True)
     except LayoutError as e:
         sys.exit(f"reshape: {e}")
     if a.report:

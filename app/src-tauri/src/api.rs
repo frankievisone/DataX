@@ -119,6 +119,8 @@ pub struct Info {
     /// Person-to-employer links on the drive; `None` for drives built before it was recorded.
     /// 0 means "People at businesses" can't find anyone, so the UI hides it.
     pub employment_links: Option<u64>,
+    /// Contact kinds on the drive ("email", "phone", "maid"); `None` on older drives.
+    pub contact_kinds: Option<Vec<String>>,
 }
 
 fn info_of(s: &Store) -> Info {
@@ -140,8 +142,11 @@ fn info_of(s: &Store) -> Info {
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
             .unwrap_or_default(),
-        export_layouts: audience_core::store::layout_list().into_iter()
-            .map(|(name, label, summary)| LayoutInfo { name, label, summary }).collect(),
+        export_layouts: audience_core::store::layout_details().into_iter()
+            .map(|d| LayoutInfo { name: d.name, label: d.label, summary: d.summary, entities: d.entities, needs: d.needs })
+            .collect(),
+        contact_kinds: m.get("contact_kinds").and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()),
         employment_links: m.get("employment_links").and_then(Value::as_u64),
     }
 }
@@ -309,6 +314,10 @@ pub struct LayoutInfo {
     pub name: String,
     pub label: String,
     pub summary: String,
+    /// "person" and/or "business".
+    pub entities: Vec<String>,
+    /// A contact kind the drive must have for this layout (see `Info::contact_kinds`).
+    pub needs: Option<String>,
 }
 
 /// "Ohio homeowners!" -> "Ohio-homeowners" (same rule as the Python engine).

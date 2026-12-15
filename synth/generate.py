@@ -244,6 +244,20 @@ def gen_people(rng, wr, n, chunk, catalog, state_codes, state_p, suppress_rate):
         c_ids.append(ids[p_owner]); c_kind.append(np.full(len(p_owner), "phone", object))
         c_val.append(p_val); c_rank.append(p_rank)
         c_type.append(np.asarray(["mobile", "landline"], object)[rng.integers(0, 2, len(p_owner))])
+        # Mobile ad IDs (kind "maid"): their own random stream, so every other value matches
+        # what earlier versions generated. Some arrive in upper case.
+        mrng = np.random.default_rng([int(ids_num[0]) if m else 0, 7919])
+        n_maid = mrng.choice(3, m, p=[0.55, 0.35, 0.10])
+        d_owner = np.repeat(np.arange(m), n_maid)
+        d_rank = np.concatenate([np.arange(1, k + 1) for k in n_maid]) if m else np.empty(0, int)
+        raw = mrng.integers(0, 16, (len(d_owner), 32))
+        hexs = ["".join("0123456789abcdef"[x] for x in r) for r in raw]
+        d_val = np.asarray([f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}" for h in hexs], object)
+        if len(d_val):
+            d_val[::9] = [v.upper() for v in d_val[::9]]
+        c_ids.append(ids[d_owner]); c_kind.append(np.full(len(d_owner), "maid", object))
+        c_val.append(d_val); c_rank.append(d_rank)
+        c_type.append(np.asarray(["ios", "android"], object)[mrng.integers(0, 2, len(d_owner))])
         vals = np.concatenate(c_val).astype(object)
         wr.write("person_contacts.parquet", pa.table({
             "source_person_id": np.concatenate(c_ids), "kind": np.concatenate(c_kind),

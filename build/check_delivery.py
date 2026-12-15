@@ -328,14 +328,19 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None, delivery
         if not has(name):
             continue
         s = src[name]
-        badkind, noat, badphone, norank = con.execute(f"""SELECT
-            count(*) FILTER (WHERE kind IS NULL OR kind NOT IN ('email', 'phone')),
+        badkind = con.execute(f"""SELECT
+            count(*) FILTER (WHERE kind IS NULL OR kind NOT IN ('email', 'phone', 'maid')),
             count(*) FILTER (WHERE kind = 'email' AND value NOT LIKE '%_@_%'),
             count(*) FILTER (WHERE kind = 'phone' AND length(regexp_replace(value, '[^0-9]', '', 'g')) NOT IN (10, 11)),
-            count(*) FILTER (WHERE rank IS NULL) FROM {s}""").fetchone()
+            count(*) FILTER (WHERE rank IS NULL),
+            count(*) FILTER (WHERE kind = 'maid' AND NOT regexp_full_match(lower(trim(value)),
+                '[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}')) FROM {s}""").fetchone()
+        badkind, noat, badphone, norank, badmaid = badkind
         if badkind:
-            rep.add(WARN, name, "kind is not 'email' or 'phone' (not counted as email or phone)", badkind,
+            rep.add(WARN, name, "kind is not 'email', 'phone' or 'maid' (these rows are not used)", badkind,
                     f"SELECT kind, count(*) FROM {s} GROUP BY 1")
+        if badmaid:
+            rep.add(WARN, name, "mobile ad IDs not in the 8-4-4-4-12 form (ad platforms may not match them)", badmaid)
         if noat:
             rep.add(WARN, name, "emails without an @", noat)
         if badphone:

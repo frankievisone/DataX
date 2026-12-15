@@ -41,14 +41,33 @@ function useDialog<E extends HTMLElement = HTMLDivElement>(onClose: () => void, 
 
 const SPLIT_DEFAULT = 50_000;
 const HASHED = new Set(["meta", "google"]);
+/** How each format reads in the picker: grouped, a short title and what it holds. */
+const FORMAT_GROUPS = ["Lists", "Ad platforms"] as const;
+const FORMAT_FACE: Record<string, { group: (typeof FORMAT_GROUPS)[number]; title: string; sub: string }> = {
+  standard: { group: "Lists", title: "Full records", sub: "Columns you choose" },
+  emails: { group: "Lists", title: "Email list", sub: "One row per address" },
+  phones: { group: "Lists", title: "Phone list", sub: "One row per number" },
+  mailing: { group: "Lists", title: "Mailing list", sub: "One per household" },
+  meta: { group: "Ad platforms", title: "Meta", sub: "Contacts, hashed" },
+  google: { group: "Ad platforms", title: "Google Ads", sub: "Contacts, hashed" },
+  maids_meta: { group: "Ad platforms", title: "Meta", sub: "Mobile ad IDs" },
+  maids_google: { group: "Ad platforms", title: "Google Ads", sub: "Mobile ad IDs" },
+};
+const PER_RECORD = new Set(["emails", "phones", "maids_meta", "maids_google"]);
 
-export function ExportDialog({ audience, count, defaultLabel, layouts, onClose }: {
-  audience: Audience; count: number; defaultLabel?: string; layouts?: ExportLayout[]; onClose: () => void;
+/** The formats this audience can use: right entity, and any contact kind they need is on the drive. */
+export function formatsFor(layouts: ExportLayout[] | undefined, entity: string, kinds?: string[] | null): ExportLayout[] {
+  const ok = (layouts ?? []).filter((l) => (!l.entities || l.entities.includes(entity)) && (!l.needs || (kinds ?? []).includes(l.needs)));
+  return ok.length ? ok : [STANDARD_LAYOUT];
+}
+
+export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, onClose }: {
+  audience: Audience; count: number; defaultLabel?: string; layouts?: ExportLayout[]; kinds?: string[] | null; onClose: () => void;
 }) {
   const person = audience.entity === "person";
   const base = person ? PERSON_COLUMNS : BUSINESS_COLUMNS;
   const all = [...base, "emails", "phones", ...(person ? ["employer"] : [])];
-  const formats = layouts?.length ? layouts : [STANDARD_LAYOUT];
+  const formats = formatsFor(layouts, audience.entity, kinds);
   const [layout, setLayout] = useState(formats[0].name);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(all.filter((c) => c !== "employer" || audience.employer_expr)));
   const [label, setLabel] = useState(defaultLabel || "audience");
@@ -70,7 +89,7 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, onClose }
   // with an employer filter. Send the list only when it differs, so the file is the default one.
   const defaults = all.filter((c) => c !== "employer" || audience.employer_expr);
   const everything = columns.length === defaults.length && defaults.every((c) => chosen.has(c));
-  const perRecord = standard ? chosen.has("emails") || chosen.has("phones") : layout === "emails" || layout === "phones";
+  const perRecord = standard ? chosen.has("emails") || chosen.has("phones") : PER_RECORD.has(layout);
   const phonesOut = (standard && chosen.has("phones")) || layout === "phones";
   const rowsPerFile = Number(splitRows);
   const splitOk = !split || (Number.isInteger(rowsPerFile) && rowsPerFile >= 1000);
@@ -115,12 +134,28 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, onClose }
               <fieldset disabled={running}>
                 <legend>Format</legend>
                 <div className="formats" role="radiogroup" aria-label="Format">
-                  {formats.map((f) => (
-                    <label key={f.name} className={`format ${layout === f.name ? "on" : ""}`}>
-                      <input type="radio" name="format" value={f.name} checked={layout === f.name} onChange={() => setLayout(f.name)} />
-                      <span className="format-name">{f.label}</span>
-                    </label>
-                  ))}
+                  {FORMAT_GROUPS.map((g) => {
+                    const items = formats.filter((f) => (FORMAT_FACE[f.name]?.group ?? "Lists") === g);
+                    if (!items.length) return null;
+                    return (
+                      <div className="format-group" key={g}>
+                        <span className="format-group-name" aria-hidden="true">{g}</span>
+                        <div className="format-grid">
+                          {items.map((f) => {
+                            const face = FORMAT_FACE[f.name] ?? { title: f.label, sub: "" };
+                            return (
+                              <label key={f.name} className={`format ${layout === f.name ? "on" : ""}`}>
+                                <input type="radio" name="format" value={f.name} checked={layout === f.name}
+                                       aria-label={f.label} onChange={() => setLayout(f.name)} />
+                                <span className="format-title">{face.title}</span>
+                                {face.sub && <span className="format-sub">{face.sub}</span>}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
                 <p className="muted small format-summary">{current.summary.replace("{k}", String(ids))}</p>
               </fieldset>
@@ -169,12 +204,18 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, onClose }
             </div>
             {phonesOut && (
               <p className="muted small">
-                Do Not Call status isn't in this data. Check the registers and consent rules before calling or texting.
+                Check the Do Not Call registers and consent rules before calling or texting anyone on this list.
               </p>
             )}
             {hashed && (
               <p className="notice small">
                 Hashed values still identify people to the ad platform. Upload only under your agreement with it,
+                and never audiences built on sensitive traits (health, religion, ethnicity and the like).
+              </p>
+            )}
+            {layout.startsWith("maids") && (
+              <p className="notice small">
+                Mobile ad IDs identify people's devices to the ad platform. Upload only under your agreement with it,
                 and never audiences built on sensitive traits (health, religion, ethnicity and the like).
               </p>
             )}
@@ -191,7 +232,7 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, onClose }
             <div className="actions">
               <button onClick={onClose} disabled={running}>Cancel</button>
               <button className="primary" disabled={!canRun} onClick={run}>
-                {running ? "Exporting…" : standard ? `Export ${full(count)} rows` : `Export ${current.label.replace(/ \(hashed\)$/, "").toLowerCase()}`}
+                {running ? "Exporting…" : standard ? `Export ${full(count)} rows` : "Export file"}
               </button>
             </div>
           </>
@@ -398,7 +439,7 @@ export function ExportLog({ layouts }: { layouts?: ExportLayout[] }) {
 const FALLBACK_LIMITS = [
   "Nobody under 18 is included.",
   "Religion and other sensitive traits are withheld for residents of some states under state privacy laws, so their counts are lower than the trait's national size. Each such trait shows a note.",
-  "Do Not Call status is not included. Check the registers before calling or texting anyone on an export.",
+  "Check the Do Not Call registers before calling or texting anyone on an export.",
 ];
 
 export function DataInfo({ info }: { info: Info }) {
@@ -417,9 +458,11 @@ export function DataInfo({ info }: { info: Info }) {
       <h1>Data info</h1>
       <table className="kv"><tbody>{rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table>
       <h2 className="sub">Known limits of the data</h2>
-      <ul className="limits">
-        {(info.known_limits?.length ? info.known_limits : FALLBACK_LIMITS).map((l) => <li key={l}>{l}</li>)}
-      </ul>
+      <ol className="limits">
+        {(info.known_limits?.length ? info.known_limits : FALLBACK_LIMITS).map((l, i) => (
+          <li key={l}><span className="idx" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><span>{l}</span></li>
+        ))}
+      </ol>
     </section>
   );
 }

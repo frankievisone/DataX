@@ -162,6 +162,8 @@ export const MOCK_LAYOUTS = [
   { name: "mailing", label: "Mailing list", summary: "One row per postal address: one letter per household, with how many of the audience live there." },
   { name: "meta", label: "Meta upload (hashed)", summary: "Meta customer-list file: up to 3 emails and 3 phones per record, names and place, every value SHA-256 hashed." },
   { name: "google", label: "Google Ads upload (hashed)", summary: "Google Customer Match file: up to 3 emails and 3 phones per record and names, SHA-256 hashed; country and ZIP in plain text." },
+  { name: "maids_meta", label: "Meta upload (mobile ad IDs)", summary: "Meta customer-list file of mobile advertiser IDs (MADID): up to {k} per person, each ID once.", entities: ["person"], needs: "maid" },
+  { name: "maids_google", label: "Google Ads upload (mobile ad IDs)", summary: "Google Customer Match mobile device ID list: up to {k} per person, each ID once.", entities: ["person"], needs: "maid" },
 ];
 
 export const mockApi: Api = {
@@ -181,12 +183,11 @@ export const mockApi: Api = {
     return { people: DATA.person.length, businesses: DATA.business.length, build_date: "2026-12-13", snapshot_id: "mock",
              schema_version: 1, low_memory_mode: false, opt_outs: optouts.filter((o) => o.matched).length, synthetic: true,
              warnings: [],
-             export_layouts: MOCK_LAYOUTS,
+             export_layouts: MOCK_LAYOUTS, contact_kinds: ["email", "maid", "phone"], employment_links: 1,
              known_limits: [
                "Nobody under 18 is included.",
                "Religion and other sensitive traits are withheld for residents of some states under state privacy laws, so their counts are lower than the trait's national size. Each such trait shows a note.",
-               "There is no political party or leaning field. \"Conservative\" matches related interest and donation traits only.",
-               "Do Not Call status is not included. Check the registers before calling or texting anyone on an export.",
+               "Phones the vendor flags Do Not Call are left out of the drive. The flag is as of the snapshot date, so check the registers before calling or texting anyone on an export.",
              ] };
   },
   searchTraits: async (entity, query, limit = 15, includeGeo = true) => {
@@ -267,6 +268,9 @@ export const mockApi: Api = {
     need();
     if (!MOCK_LAYOUTS.some((l) => l.name === layout)) throw new ApiError("INVALID", `Unknown layout '${layout}'`);
     if (layout !== "standard" && columns) throw new ApiError("INVALID", "Columns can only be chosen for full records");
+    const spec = MOCK_LAYOUTS.find((l) => l.name === layout);
+    if (spec && "entities" in spec && spec.entities && !spec.entities.includes(a.entity))
+      throw new ApiError("INVALID", `The ${spec.label} format is only for people`);
     if (columns && columns.length === 0) throw new ApiError("INVALID", "Choose at least one column");
     if (splitRows !== undefined && (!Number.isInteger(splitRows) || splitRows < 1)) throw new ApiError("INVALID", "Rows per file must be a whole number of at least 1");
     if (path && !path.toLowerCase().endsWith(".csv")) throw new ApiError("INVALID", "The export file name must end in .csv");
@@ -282,6 +286,7 @@ export const mockApi: Api = {
     void k; // the mock has one email and one phone per record
     const rows = layout === "emails" ? recs.filter((r) => r.row.email_1).length
       : layout === "phones" ? recs.filter((r) => r.row.phone_1).length
+      : layout.startsWith("maids") ? Math.round(total * 0.45)
       : total;
     const safe = label.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/ /g, "-") || "audience";
     const out = path ?? `/Volumes/T7/AUDIENCE/exports/${safe}-2026-12-13.csv`;

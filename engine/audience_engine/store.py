@@ -512,6 +512,9 @@ class AudienceStore:
             sql_for = lambda lim, off: self._rows_sql(aud, columns, k, None, False, lim, off)
         else:
             spec = LAYOUTS["layouts"][layout]
+            if aud.entity not in spec.get("entities", ("person", "business")):
+                raise ValueError(f"The {spec['label']} format is only for "
+                                 + " and ".join("people" if e == "person" else "businesses" for e in spec["entities"]))
             base_sql = spec[aud.entity].replace("{k}", str(k))
             header = spec.get(f"{aud.entity}_header")
             sql_for = lambda lim, off: base_sql + (f" LIMIT {int(lim)} OFFSET {int(off)}" if lim is not None else "")

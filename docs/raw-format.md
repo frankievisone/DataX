@@ -20,7 +20,7 @@ the whole table (all parts), under the table's file name (`people.parquet`).
 | File | One row per | Columns |
 | --- | --- | --- |
 | `people.parquet` | person | `source_person_id` (string, unique), `first_name`, `last_name`, `street`, `city`, `state` (USPS code), `zip5` (5-char string), `county`, `dma` (Nielsen code, string), `cbsa` (5-digit string), `birth_year` (int, nullable), `gender` (nullable) |
-| `person_contacts.parquet` | email or phone | `source_person_id`, `kind` (`email` or `phone`), `value`, `rank` (1 = best), `phone_type` (nullable: `mobile`, `landline`, ...) |
+| `person_contacts.parquet` | email, phone or mobile ad ID | `source_person_id`, `kind` (`email`, `phone` or `maid`), `value`, `rank` (1 = best, per kind), `phone_type` (nullable: `mobile`, `landline`, ...; for `maid` the device type, `ios`/`android`) |
 | `person_traits.parquet` | person-trait membership | `source_person_id`, `trait_code` |
 | `trait_catalog_person.parquet` | person trait | `trait_code` (unique), `domain`, `name`, `value`, `label`, `description`, `sensitive_category` (nullable; see `compliance.yaml`) |
 | `businesses.parquet` | business | `source_business_id` (unique), `name`, `street`, `city`, `state`, `zip5`, `county`, `dma`, `cbsa`, `website`, `industry`, `employee_range` |
@@ -101,8 +101,13 @@ What the reshape does:
   how many rare values (and rows) were left out.
 - **Catalog:** label and description from the layout; `sensitive:` becomes the trait's
   `sensitive_category`, so the build withholds it by state like any other.
-- **Not carried over (yet):** mobile ad IDs, email opt-in flags, dates and decimals. There is
-  no employment table, so the app hides "People at businesses" and Data info says why.
+- **Mobile ad IDs** become contacts of kind `maid` (lower case), ranked by quality, with the
+  trait `contact.has_mobile_ad_id=true` ("Has a mobile ad ID"); they export in the two
+  mobile-ID formats (docs/exports.md).
+- **Email opt-in:** opted-in emails are ranked first (so exports use them first), and
+  `contact.has_opted_in_email=true` ("Has an opted-in email") marks who has one.
+- **Not carried over:** dates and decimals. There is no employment table, so the app hides
+  "People at businesses" and Data info says why.
 
 Checking the drafted layout:
 
@@ -170,7 +175,7 @@ who have turned 18 since the last build.
 
 ## Normalization the pipeline applies
 
-- Emails are lower-cased and trimmed; phones are reduced to 10 digits.
+- Emails and mobile ad IDs are lower-cased and trimmed; phones are reduced to 10 digits.
 - `zip5`: up to 5 digits are left-padded (`1234` → `01234`); ZIP+4 (`12345-6789`) keeps its first five. Anything else is kept as sent (the check warns), so it won't match a 5-digit ZIP.
 - Rows with an empty `source_*_id` are rejected and counted in the build log.
 - IDs may be text or integers (the same type in every file); the drive stores them as text.

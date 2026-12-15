@@ -165,5 +165,9 @@ def test_log_and_errors(s, tmp_path):
 def test_every_layout_both_entities(s, tmp_path):
     for layout in LAYOUTS["order"]:
         for aud in (OHIO, BIZ, Audience("person", "geo.state=OH", "geo.state=OH")):
+            if aud.entity not in LAYOUTS["layouts"][layout].get("entities", ("person", "business")):
+                with pytest.raises(ValueError, match="only for"):
+                    s.export(aud, path=str(tmp_path / f"{layout}-{aud.entity}.csv"), layout=layout)
+                continue
             r = s.export(aud, path=str(tmp_path / f"{layout}-{aud.entity}.csv"), layout=layout)
             assert os.path.getsize(r["path"]) > 0 and r["records"] == s.count(aud)

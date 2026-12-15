@@ -315,10 +315,32 @@ pub fn layouts() -> &'static Value {
 
 /// The layouts in display order: (name, label, summary).
 pub fn layout_list() -> Vec<(String, String, String)> {
+    layout_details().into_iter().map(|d| (d.name, d.label, d.summary)).collect()
+}
+
+/// One export layout as the app lists it.
+#[derive(Debug, Clone)]
+pub struct LayoutDetail {
+    pub name: String,
+    pub label: String,
+    pub summary: String,
+    /// "person" and/or "business".
+    pub entities: Vec<String>,
+    /// A contact kind the drive must have (e.g. "maid"), if any.
+    pub needs: Option<String>,
+}
+
+pub fn layout_details() -> Vec<LayoutDetail> {
     let l = layouts();
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
     l["order"].as_array().unwrap().iter().filter_map(|n| n.as_str()).map(|n| {
         let s = &l["layouts"][n];
-        (n.to_string(), s["label"].as_str().unwrap_or_default().to_string(), s["summary"].as_str().unwrap_or_default().to_string())
+        LayoutDetail {
+            name: n.to_string(), label: text(&s["label"]), summary: text(&s["summary"]),
+            entities: s["entities"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .unwrap_or_else(|| vec!["person".into(), "business".into()]),
+            needs: s["needs"].as_str().map(String::from),
+        }
     }).collect()
 }
 
@@ -842,6 +864,14 @@ impl Store {
             (String::new(), None)
         } else {
             let ent = aud.entity.as_str();
+            if let Some(allowed) = spec["entities"].as_array() {
+                if !allowed.iter().any(|e| e.as_str() == Some(ent)) {
+                    let who: Vec<&str> = allowed.iter().filter_map(|e| e.as_str())
+                        .map(|e| if e == "person" { "people" } else { "businesses" }).collect();
+                    return Err(StoreError::Invalid(format!("The {} format is only for {}",
+                        spec["label"].as_str().unwrap_or_default(), who.join(" and "))));
+                }
+            }
             let sql = spec[ent].as_str().unwrap_or_default().replace("{k}", &k.to_string());
             let header = spec.get(format!("{ent}_header")).and_then(|h| h.as_array())
                 .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect());

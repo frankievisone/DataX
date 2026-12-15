@@ -88,7 +88,7 @@ def test_row_count_and_missing_file(raw_dir, tmp_path):
 @pytest.mark.parametrize("name,select,expect", [
     ("people.parquet", "SELECT * REPLACE (zip5::INTEGER AS zip5) FROM t", "lose leading zeros"),
     ("people.parquet", "SELECT * REPLACE (CASE WHEN state = 'OH' THEN 'Ohio' ELSE state END AS state) FROM t", "not USPS codes"),
-    ("person_contacts.parquet", "SELECT * REPLACE (CASE WHEN kind = 'phone' THEN 'PHONE' ELSE kind END AS kind) FROM t", "not 'email' or 'phone'"),
+    ("person_contacts.parquet", "SELECT * REPLACE (CASE WHEN kind = 'phone' THEN 'PHONE' ELSE kind END AS kind) FROM t", "not 'email', 'phone' or 'maid'"),
     ("person_traits.parquet", "SELECT * REPLACE (trait_code || 'x' AS trait_code) FROM t", "not in trait_catalog_person"),
     ("person_contacts.parquet", "SELECT * REPLACE (source_person_id || 'x' AS source_person_id) FROM t", "not in people.parquet"),
     ("employment.parquet", "SELECT * REPLACE (source_business_id || 'x' AS source_business_id) FROM t", "not in businesses.parquet"),

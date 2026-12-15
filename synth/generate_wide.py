@@ -40,47 +40,68 @@ def load_sheet(path):
 
 
 class Gen:
+    """Generic column values. Each column gets a plan once (vocabulary, ranges, fill), so
+    values agree across the chunks of a large table."""
+
     def __init__(self, rng, many_after=2):
         self.rng = rng
         self.text_seen = 0
         self.int_seen = 0
         self.many_after = many_after
+        self.plans = {}
 
-    def column(self, typ, n, col=""):
-        """Generic values for a column of header-sheet type `typ`."""
+    def plan(self, key, typ, fill=None):
+        if key in self.plans:
+            return self.plans[key]
         r, typ = self.rng, typ.strip().lower()
-        blank = r.random(n) < 0.3
+        # fill: share of rows with a value (for flags: share that are true), e.g. from the sheet.
+        p = {"typ": typ, "present": 0.7 if fill is None else max(min(fill / 100.0, 1.0), 0.0)}
         if typ in ("true/false", "boolean"):
-            v = r.random(n) < r.uniform(0.05, 0.5)
-            return pa.array([None if b else bool(x) for b, x in zip(blank, v)], pa.bool_())
-        if typ == "integer":
+            p["true"] = float(r.uniform(0.05, 0.5)) if fill is None else 1.0
+            p["present"] = 0.7 if fill is None else max(min(fill / 100.0, 1.0), 0.0)
+        elif typ == "integer":
             self.int_seen += 1
-            hi = 1500 if self.int_seen == self.many_after else int(r.integers(3, 9))
-            v = r.integers(0, hi, n)
-            return pa.array([None if b else int(x) for b, x in zip(blank, v)], pa.int64())
+            p["hi"] = 1500 if self.int_seen == self.many_after else int(r.integers(3, 9))
+        elif typ.startswith("list"):
+            pool = []
+            for _ in range(64):
+                k = int(r.integers(0, 4))
+                pool.append(json.dumps(sorted({str(w).title() for w in r.choice(WORDS[:8], k)})))
+            p["pool"] = np.asarray(pool, object)
+        elif typ not in ("decimal", "date", "timestamp"):
+            self.text_seen += 1
+            k = 90 if self.text_seen == self.many_after else int(r.integers(2, 6))
+            vocab = [f"{w} {i}" if k > len(WORDS) else w.title() for i, w in
+                     enumerate((WORDS * (k // len(WORDS) + 1))[:k])]
+            w = np.arange(k, 0, -1, dtype=float)
+            p["vocab"], p["p"] = np.asarray(vocab, object), w / w.sum()
+        self.plans[key] = p
+        return p
+
+    def values(self, p, n):
+        r, typ = self.rng, p["typ"]
+        if typ in ("true/false", "boolean"):
+            if p["true"] == 1.0:       # fill = share true; the rest blank or false
+                v = r.random(n) < p["present"]
+                blank = (~v) & (r.random(n) < 0.5)
+            else:
+                blank = r.random(n) >= p["present"]
+                v = r.random(n) < p["true"]
+            return pa.array(v, pa.bool_(), mask=blank)
+        blank = r.random(n) >= p["present"]
+        if typ == "integer":
+            return pa.array(r.integers(0, p["hi"], n), pa.int64(), mask=blank)
         if typ == "decimal":
-            return pa.array([None if b else float(x) for b, x in zip(blank, r.random(n))], pa.float64())
+            return pa.array(r.random(n), pa.float64(), mask=blank)
         if typ in ("date", "timestamp"):
-            d = r.integers(0, 3000, n)
-            return pa.array([None if b else f"2018-01-01+{int(x)}" for b, x in zip(blank, d)], pa.string())
+            d = np.datetime64("2018-01-01") + r.integers(0, 3000, n).astype("timedelta64[D]")
+            return pa.array(d.astype(str).astype(object), pa.string(), mask=blank)
         if typ.startswith("list"):
-            out = []
-            for b in blank:
-                if b:
-                    out.append(None)
-                else:
-                    k = int(r.integers(0, 4))
-                    out.append(json.dumps(sorted({str(w).title() for w in r.choice(WORDS[:8], k)})))
-            return pa.array(out, pa.string())
-        # text
-        self.text_seen += 1
-        k = 90 if self.text_seen == self.many_after else int(r.integers(2, 6))
-        vocab = [f"{w} {i}" if k > len(WORDS) else w.title() for i, w in
-                 enumerate((WORDS * (k // len(WORDS) + 1))[:k])]
-        p = np.arange(k, 0, -1, dtype=float)
-        p /= p.sum()
-        v = r.choice(vocab, n, p=p)
-        return pa.array([None if b else str(x) for b, x in zip(blank, v)], pa.string())
+            return pa.array(p["pool"][r.integers(0, len(p["pool"]), n)], pa.string(), mask=blank)
+        return pa.array(p["vocab"][r.choice(len(p["vocab"]), n, p=p["p"])], pa.string(), mask=blank)
+
+    def column(self, typ, n, key, fill=None):
+        return self.values(self.plan(key, typ, fill), n)
 
 
 def side_rows(rng, ids, lo, hi):
@@ -121,7 +142,9 @@ def build_side(gen, rng, kind, entity, spec, cols, ids, id_type):
         elif role == "value" and kind == "websites":
             data[c] = pa.array([f"www.site{x}.example" for x in rng.integers(0, 10**6, n)])
         elif role == "value" and kind == "mobile_devices":
-            data[c] = pa.array([f"{x:032x}" for x in rng.integers(0, 2**62, n)])
+            hx = [f"{a:016x}{b:016x}" for a, b in zip(rng.integers(0, 2**62, n), rng.integers(0, 2**62, n))]
+            ids_ = [f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}" for h in hx]
+            data[c] = pa.array([v.upper() if i % 9 == 0 else v for i, v in enumerate(ids_)])
         elif role == "type":
             data[c] = pa.array(rng.choice(["mobile", "landline", "voip"], n).tolist() if kind == "phones"
                                else rng.choice(["aaid", "idfa"], n).tolist())
@@ -147,13 +170,32 @@ def build_side(gen, rng, kind, entity, spec, cols, ids, id_type):
             data[c] = pa.array(rng.choice([1000, 10420, 17460, 35620], n).tolist(), pa.int64()) if typ == "integer" \
                 else pa.array(rng.choice(["01000", "10420", "17460", "35620"], n).tolist())
         else:
-            data[c] = gen.column(typ, n, c)
+            data[c] = gen.column(typ, n, (spec['table'], c))
     return pa.table(data)
 
 
 def spec_id(spec, cols, entity):
     names = [c for c, _ in cols]
     return suggest_layout.pick(names, suggest_layout.ID_NAMES[entity])
+
+
+class Out:
+    """One Parquet writer per table, written chunk by chunk."""
+
+    def __init__(self, folder):
+        self.folder, self.w, self.counts = folder, {}, {}
+
+    def write(self, table, t):
+        name = table + ".parquet"
+        if name not in self.w:
+            self.w[name] = pq.ParquetWriter(os.path.join(self.folder, name), t.schema, compression="zstd")
+            self.counts[name] = 0
+        self.w[name].write_table(t.cast(self.w[name].schema))
+        self.counts[name] += t.num_rows
+
+    def close(self):
+        for w in self.w.values():
+            w.close()
 
 
 def main(argv=None):
@@ -163,57 +205,66 @@ def main(argv=None):
     ap.add_argument("--businesses", type=int, default=500)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--chunk", type=int, default=500_000, help="records per write (memory)")
+    ap.add_argument("--fill-column", help="a header-sheet column with each column's fill rate in percent "
+                    "(share of rows with a value), for realistic trait density")
     a = ap.parse_args(argv)
     rows = load_sheet(a.headers)
     layout, _ = suggest_layout.draft(rows, [])
     rng = np.random.default_rng(a.seed)
     gen = Gen(rng)
-    by_table = {}
+    by_table, fills = {}, {}
     for r in rows:
-        by_table.setdefault(r["table"].strip(), []).append((r["column"].strip(), (r.get("type") or "text")))
+        t, c = r["table"].strip(), r["column"].strip()
+        by_table.setdefault(t, []).append((c, (r.get("type") or "text")))
+        if a.fill_column:
+            try:
+                fills[(t, c)] = float(r.get(a.fill_column) or "")
+            except ValueError:
+                pass
     os.makedirs(a.out, exist_ok=True)
-    counts = {}
+    out = Out(a.out)
     done = set()
     for entity, n, id_type in (("person", a.people, pa.int64()), ("business", a.businesses, pa.string())):
         ent = layout.get(entity)
         if not ent:
             continue
-        ids = (np.arange(1, n + 1) if entity == "person" else np.array([f"B{i:06d}" for i in range(1, n + 1)]))
-        data = {}
-        for c, typ in by_table[ent["table"]]:
-            if c == ent["id"]:
-                data[c] = pa.array(ids.tolist(), id_type)
-            elif c == ent.get("birth_year"):
-                by = rng.integers(1935, 2012, n)
-                data[c] = pa.array([None if i % 40 == 0 else int(x) for i, x in enumerate(by)], pa.int64())
-            elif c == ent.get("gender"):
-                data[c] = pa.array(rng.choice(["M", "F", "U"], n).tolist())
-            elif c == ent.get("industry"):
-                data[c] = pa.array(rng.choice(["Software", "Retail", "Construction", "Healthcare"], n).tolist())
-            elif c == ent.get("employee_range"):
-                data[c] = pa.array(rng.choice(["1-10", "11-50", "51-200", "201-500"], n).tolist())
-            else:
-                data[c] = gen.column(typ, n, c)
-        pq.write_table(pa.table(data), os.path.join(a.out, ent["table"] + ".parquet"))
-        counts[ent["table"] + ".parquet"] = n
         done.add(ent["table"])
-        for kind in suggest_layout.SIDE:
-            spec = ent.get(kind)
-            if not spec:
-                continue
-            t = build_side(gen, rng, kind, entity, spec, by_table[spec["table"]], ids, id_type)
-            pq.write_table(t, os.path.join(a.out, spec["table"] + ".parquet"))
-            counts[spec["table"] + ".parquet"] = t.num_rows
-            done.add(spec["table"])
+        done.update(ent[k]["table"] for k in suggest_layout.SIDE if ent.get(k))
+        for start in range(0, n, a.chunk):
+            m = min(a.chunk, n - start)
+            ids = (np.arange(start + 1, start + m + 1) if entity == "person"
+                   else np.array([f"B{i:06d}" for i in range(start + 1, start + m + 1)]))
+            data = {}
+            for c, typ in by_table[ent["table"]]:
+                if c == ent["id"]:
+                    data[c] = pa.array(ids.tolist(), id_type)
+                elif c == ent.get("birth_year"):
+                    by = rng.integers(1935, 2012, m)
+                    data[c] = pa.array(by, pa.int64(), mask=(np.arange(start, start + m) % 40 == 0))
+                elif c == ent.get("gender"):
+                    data[c] = pa.array(np.asarray(["M", "F", "U"], object)[rng.integers(0, 3, m)], pa.string())
+                elif c == ent.get("industry"):
+                    data[c] = pa.array(np.asarray(["Software", "Retail", "Construction", "Healthcare"], object)[rng.integers(0, 4, m)], pa.string())
+                elif c == ent.get("employee_range"):
+                    data[c] = pa.array(np.asarray(["1-10", "11-50", "51-200", "201-500"], object)[rng.integers(0, 4, m)], pa.string())
+                else:
+                    data[c] = gen.column(typ, m, (ent["table"], c), fills.get((ent["table"], c)))
+            out.write(ent["table"], pa.table(data))
+            for kind in suggest_layout.SIDE:
+                spec = ent.get(kind)
+                if spec:
+                    out.write(spec["table"], build_side(gen, rng, kind, entity, spec, by_table[spec["table"]], ids, id_type))
+            if n > a.chunk:
+                print(f"{entity}: {start + m:,} of {n:,}", flush=True)
     for t, cols in by_table.items():     # tables the layout doesn't use: a few generic rows
         if t not in done:
-            tbl = pa.table({c: gen.column(typ, 50, c) for c, typ in cols})
-            pq.write_table(tbl, os.path.join(a.out, t + ".parquet"))
-            counts[t + ".parquet"] = 50
+            out.write(t, pa.table({c: gen.column(typ, 50, (t, c)) for c, typ in cols}))
+    out.close()
     with open(os.path.join(a.out, "manifest.json"), "w") as f:
         json.dump({"synthetic": True, "snapshot_id": f"synthetic-wide-seed{a.seed}",
-                   "snapshot_date": "2026-12-01", "row_counts": counts}, f, indent=2)
-    print(f"wrote {len(counts)} tables to {a.out}")
+                   "snapshot_date": "2026-12-01", "row_counts": out.counts}, f, indent=2)
+    print(f"wrote {len(out.counts)} tables to {a.out}")
 
 
 if __name__ == "__main__":
