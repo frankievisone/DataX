@@ -35,10 +35,11 @@ Tests (all passing on 2026-12-15, after the DataX redesign and rename; CI runs t
 
 | Suite | Command | Count |
 | --- | --- | --- |
-| Python engine + pipeline | `python -m pytest -q tests` | 153 (adds wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Everything, any OS | `python scripts/verify_all.py` (`--quick` skips the DuckDB suites) | every suite below except cross-check and the session audit, one line each |
+| Python engine + pipeline | `python -m pytest -q tests` | 156 (adds wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
 | Rust, no DuckDB | `cd core && cargo test` | 16 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
 | Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 33 (adds insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
-| UI | `cd app/ui && npm install && npm test` | 78 (builder + masking + groups round-trip vs Python cases, 15 end-to-end flows on the mock, export-dialog contract snapshots (the arguments sent to the core), loading helpers, window guards, crash screen) |
+| UI | `cd app/ui && npm install && npm test` | 79 (builder + masking + groups round-trip vs Python cases, 16 end-to-end flows on the mock, export-dialog contract snapshots (the arguments sent to the core), loading helpers, window guards, crash screen) |
 | UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL, and on any network/shell/opener/updater permission in the Tauri config |
 | App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 8 (window never leaves the app; every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
 | Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
@@ -176,6 +177,7 @@ packaging/assemble_drive.py  put the built apps on a drive folder and extend MAN
 packaging/fetch_model.py   download the search model from huggingface.co, check pinned hashes
 packaging/make_source.py   build source/: project + vendored crates, npm cache, wheels (offline rebuild)
 scripts/cross-check.sh     type-check core + app for Windows and macOS from Linux
+scripts/verify_all.py      run every developer suite, any OS (`--quick`, `--only`)
 scripts/ready.py           data-day readiness: checks the build machine, rehearses the day on synthetic data
 docs/DATA-DAY.md           one-page data-day card (full steps: docs/real-data-runbook.md)
 scripts/linux-session-audit.sh  prove a full app session leaves nothing on the host, no network

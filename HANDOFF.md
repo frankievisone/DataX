@@ -4,7 +4,7 @@ This file is for the next person, or the next Claude account, picking up this pr
 Read it first, then `CLAUDE.md` (rules, status, decisions), then `SPEC.md` (the full
 spec). `docs/phase-plans.md` has the checklist and done-check for each phase.
 
-Handed over 2026-12-14, after the fourth build session. Last commit: see `git log -1`.
+Updated 2026-12-15, after session nine (DataX design, rename, every window size). Last commit: see `git log -1`.
 
 ---
 
@@ -49,25 +49,20 @@ uploads the three app builds as artifacts.
 
 ## 4. Get the code running
 
-The handoff zip holds the full repo **with git history** (`.git/` included). Use it, not
-older zips: an earlier zip was missing most of the working tree.
+Everything is on GitHub: **github.com/frankievisone/audience-explorer** (public, branch
+`main`), code only (data is git-ignored, test fixtures are synthetic). CI runs on Linux,
+macOS and Windows on every push; run the `package` workflow from the Actions tab for the
+three app builds (`datax-<os>.tar.gz`; unpack with `tar -xzf`). The old handoff zip is
+out of date: clone instead.
 
 ```bash
-unzip audience-search-handoff.zip && cd audience-search
-git log --oneline -5          # newest: the session-six commits
+git clone https://github.com/frankievisone/audience-explorer.git datax && cd datax
+git log --oneline -5
 ```
 
-### Option A: it is already on GitHub
+### Tools to install on your computer
 
-**github.com/frankievisone/audience-explorer** (public, branch `main`) holds everything,
-code only (data is git-ignored, test fixtures are synthetic). CI runs on Linux, macOS and
-Windows on every push; run the `package` workflow from the Actions tab for the three app
-builds (`datax-<os>.tar.gz`; unpack with `tar -xzf`). Start Claude Code sessions
-with that repo selected, or clone it locally (Option B).
-
-### Option B: Claude Code on your own computer
-
-Install the pinned tools, then run the checks in section 5.
+Install the pinned tools, then run `python scripts/verify_all.py` (section 5).
 
 - Python 3.12 (3.13 also works), Rust **1.97.0** (`rustup toolchain install 1.97.0`),
   Node **22.23.5** (`app/ui/.nvmrc`), git.
@@ -77,17 +72,22 @@ Install the pinned tools, then run the checks in section 5.
 
 ## 5. Check that everything works (all of this passed at handoff, on Linux)
 
+**One command, any OS:** from the project's virtual environment,
+`python scripts/verify_all.py` runs every suite below in order and prints one line per
+step, ending with **Everything passed.** `--quick` skips the DuckDB suites (minutes
+instead of the first 15-20 minute DuckDB compile); `--list` and `--only <step>` run part.
+
 **Quickest check on the build machine:** `python scripts/ready.py --model <model folder>`
 checks Python, packages, httpfs, RAM, disk, the model and `compliance.yaml`, then rehearses
 data day on synthetic data. The full developer suites:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 153 passed
+python -m pytest -q tests                                        # 156 passed
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 16 passed, no DuckDB
 AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 33 passed
-cd ../app/ui && npm ci && npm test                               # 70 passed
+cd ../app/ui && npm ci && npm test                               # 79 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
 cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 8 passed
 cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)

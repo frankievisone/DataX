@@ -1,19 +1,32 @@
-# Offline audience search
+# DataX
 
-A fully offline tool that searches about 175 million people and 19 million businesses by
-trait and exports CSV lists, running from one encrypted Samsung T7 drive.
+A fully offline desktop app that searches about 175 million people and 19 million
+businesses by trait, and exports lists. It runs from one encrypted Samsung T7 drive on
+Windows, macOS and Linux, with no install and no network.
 
+- **HANDOFF.md**: start here. Setting up on your own computer, what's done, what's left.
+- **CLAUDE.md**: the hard rules, current status and decisions. Claude Code reads it first.
 - **SPEC.md**: the full build spec.
-- **CLAUDE.md**: current status, decisions, and what to build next. Start here in Claude Code.
-- **docs/raw-format.md**: the data format to request from the data engineers.
+- **docs/DATA-DAY.md**: the one-page card for building the drive from the real data.
+
+## On your own computer
+
+Install Python 3.12+, Rust 1.97.0, Node 22 (`app/ui/.nvmrc`) and git (HANDOFF.md section 4
+has the per-OS extras), then:
 
 ```bash
+git clone https://github.com/frankievisone/audience-explorer.git datax && cd datax
+python -m venv .venv
+. .venv/bin/activate              # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pytest -q tests                  # engine + pipeline (45 tests)
-cd core && cargo test                      # Rust core without DuckDB (12 tests)
-cd app/ui && npm install && npm test       # UI (40 tests); npm run dev = browser preview
+python scripts/verify_all.py --quick   # Python, UI and Rust core: a few minutes
+python scripts/verify_all.py           # everything; the first run compiles DuckDB (15-20 min)
 ```
 
-See CLAUDE.md for the full Rust test run against the answer key.
+`verify_all.py` ends with **Everything passed.** Before the real data, run
+`python scripts/ready.py` on the build machine (docs/DATA-DAY.md).
 
-No real data belongs in this folder. Everything here runs on generated fake data.
+Try the interface in a browser with made-up data: `cd app/ui && npm run dev`, open
+http://localhost:1420, passphrase `demo`.
+
+No real data belongs in this repository. Everything here runs on generated fake data.
