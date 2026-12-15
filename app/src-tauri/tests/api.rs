@@ -247,7 +247,10 @@ fn optout_by_name_csv_import_export_log_and_reveal() {
     // Layouts, split files, no data sheet; every layout listed in info.
     let info = api::info(&st).unwrap();
     let names: Vec<&str> = info.export_layouts.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["standard", "emails", "phones", "mailing", "meta", "google"]);
+    assert_eq!(names, ["standard", "emails", "phones", "mailing", "meta", "google", "maids_meta", "maids_google"]);
+    let maid = info.export_layouts.iter().find(|l| l.name == "maids_meta").unwrap();
+    assert_eq!((maid.entities.clone(), maid.needs.as_deref()), (vec!["person".to_string()], Some("maid")));
+    assert_eq!(info.contact_kinds.as_deref(), Some(&["email".to_string(), "maid".to_string(), "phone".to_string()][..]));
     let split_dir = dir.join("split");
     std::fs::create_dir_all(&split_dir).unwrap();
     let args = api::ExportArgs { layout: Some("emails".into()), split_rows: Some(25), data_sheet: Some(false), ..Default::default() };

@@ -83,7 +83,7 @@ data day on synthetic data. The full developer suites:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 152 passed
+python -m pytest -q tests                                        # 153 passed
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 16 passed, no DuckDB
 AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 33 passed

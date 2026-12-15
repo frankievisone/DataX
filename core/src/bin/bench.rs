@@ -27,10 +27,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         expr: Some("employment.job_level=Director OR employment.job_level=VP".into()),
         employer_expr: Some("techstack.Salesforce OR techstack.HubSpot".into()),
     };
-    s.count(&emp)?;
-    let t = Instant::now();
-    let m = s.count(&emp)?;
-    let emp_s = t.elapsed().as_secs_f64();
+    // Skipped (null) on a drive with no employment links, such as a wide delivery.
+    let (m, emp_s) = match s.count(&emp) {
+        Ok(_) => {
+            let t = Instant::now();
+            let m = s.count(&emp)?;
+            (Some(m), Some(t.elapsed().as_secs_f64()))
+        }
+        Err(_) => (None, None),
+    };
     let t = Instant::now();
     s.preview(&aud5, 100, 0, None, false, false)?;
     let prev = t.elapsed().as_secs_f64();

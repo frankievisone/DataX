@@ -35,7 +35,7 @@ Tests (all passing on 2026-12-15, after the Ledger restyle and hardening pass; C
 
 | Suite | Command | Count |
 | --- | --- | --- |
-| Python engine + pipeline | `python -m pytest -q tests` | 152 (adds wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Python engine + pipeline | `python -m pytest -q tests` | 153 (adds wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
 | Rust, no DuckDB | `cd core && cargo test` | 16 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
 | Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 33 (adds insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
 | UI | `cd app/ui && npm install && npm test` | 70 (builder + masking + groups round-trip vs Python cases, 15 end-to-end flows on the mock, window guards, crash screen) |
@@ -53,7 +53,8 @@ Without `custom-protocol` the window looks for the Vite dev server instead of th
 Tip: `CARGO_TARGET_DIR=../../core/target` reuses the DuckDB already compiled for `core/`.
 
 The answer key (`tests/golden/answers.json`) holds 14 audiences, 11 trait searches (keywords only, and again with the stand-in model), 4 place
-lists, 7 export SHA-256 fingerprints (3 full, 4 with chosen columns and identifier counts)
+lists, 7 export SHA-256 fingerprints (3 full, 4 with chosen columns and identifier counts),
+15 export-format fingerprints (email, phone, mailing, Meta and Google hashed, mobile ad IDs, split files, data sheets)
 and 3 opt-out steps (by name, no match, CSV import). Python generates it; Rust must reproduce it
 exactly. `tests/golden/ui_cases.json` does the same for the UI's builder and masking. The Python suite builds a fresh
 synthetic drive and checks the engine against an independent brute-force oracle computed
@@ -74,6 +75,13 @@ sort 1.2 M rows 1.9 s, export 758 K rows 1.8 s. First `cargo build
 preview 0.07 s, sort wide result 6.8 s, export 3.79 M rows 12.8 s. All inside the SPEC
 targets for a 32 GB host. Straight-line to 175 M: build roughly 30-60 min, database about
 14 GB at synthetic trait density (real data has more traits per person, so more).
+
+**Wide-format rehearsal (session eight, same machine):** synthetic 10 M people in the
+vendor's wide format with its real fill rates (~82 traits per person, 818 M memberships).
+Reshape 192 s, check 19 s, build 664 s (memberships now written one bucket at a time; a
+single pass ran out of disk), database 1.2 GB, verify `problems=0`. Rust core: unlock
+0.77 s, cold count 2.1 s, warm 5-trait count 0.9 ms, preview 0.05 s, sort wide result
+9.0 s, export 7.24 M rows 18.9 s, trait search 24 ms avg over 100 K traits.
 
 Benchmark on the first-session machine (2 vCPU, 7 GB RAM, synthetic 1.88 M people /
 200 K businesses, low-memory mode): unlock 0.42 s; cold 5-trait count 0.37 s; warm count

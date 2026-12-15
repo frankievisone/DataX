@@ -53,9 +53,10 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
    ```
    Type the passphrase twice when asked. Do **not** pass any `--insecure-*`, `--test-*` or
    `--allow-unconfirmed-rules` flags; the pipeline refuses them for real data anyway.
-   For scale: a synthetic 10 M-person build took 89 s and 8.8 GB on a 4-core laptop-class
-   machine; expect roughly 30-60 min at 175 M (more if there are many more traits per
-   person). The delivery check took 18 s at 10 M people.
+   For scale: a synthetic 10 M-person delivery in the vendor's wide format (about 82
+   traits per person, 818 M memberships) took 3 min to reshape, 19 s to check and 11 min to
+   build on a 4-core, 15 GB machine; expect roughly 3-4 hours at 175 M on a machine like
+   that, less on a bigger one. Leave at least 200 GB free (see docs/DATA-DAY.md).
 4. **Read the build log** (`~/build/AUDIENCE/logs/build.log`): row counts per file, people
    removed for age and suppression, sensitive memberships withheld, verification `problems=0`.
    Spot-check: people count is roughly 175 million, businesses roughly 19 million.

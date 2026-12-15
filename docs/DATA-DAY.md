@@ -45,10 +45,19 @@ from the real data you may share is the `check_delivery.py` report (counts only)
 | 7. Backups | copy to both, `verify_drive.py` on each | `All files match.` |
 | 8. Clean up | delete `~/build/raw`, `~/build/spill`, `~/build/AUDIENCE`, empty the trash | |
 
-Set `--memory-limit` to about 75% of the machine's RAM. The reshape (step 0) took 23 s for
-200 K synthetic people with your header sheet's ~290 trait columns on 4 vCPUs; straight-line,
-that is a few hours at 175 M on a small machine, so start it first. At 175 M people expect the build to
-take roughly 30-60 minutes (a 10 M-person rehearsal took 89 s on a small machine).
+Set `--memory-limit` to about 75% of the machine's RAM.
+
+**Rehearsal at 10 M people in the vendor's wide format** (synthetic, your header sheet's
+columns at its Ohio fill rates, about 82 traits per person; 4 vCPUs, 15 GB RAM,
+`--memory-limit 10GB`): wide files 1.9 GB; reshape 3 min 12 s; delivery check 19 s;
+build 11 min (818 M trait memberships, 100 K traits incl. places, verify `problems=0`);
+database 1.2 GB; temp space peaked near 16 GB. In the app: unlock 0.8 s, first count 2 s,
+later counts under 1 ms, trait search 24 ms, export of 7.2 M rows 19 s.
+
+Straight-line to 175 M on the same small machine: reshape about 1 hour, build about 3-4
+hours, database about 21 GB. Bigger machines are faster. Temp space stays near one
+bucket's worth because the build works one bucket at a time, but leave **at least 200 GB
+free** on the build machine for the wide files, the reshaped files, the database and temp.
 
 **If step 1 fails:** fix the delivery (or ask the data engineers), not the code. The report
 says what is wrong and gives a query to see the rows yourself. You may paste the report into
