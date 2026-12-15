@@ -245,8 +245,10 @@ def update_manifest_line(root: str, rel: str) -> bool:
         lines = f.read().split("\n")
     found = False
     for i, line in enumerate(lines):
-        if line.endswith("  " + rel):
-            lines[i], found = f"{digest}  {rel}", True
+        # A manifest written on Windows has \r\n line endings: keep them as they are.
+        cr = "\r" if line.endswith("\r") else ""
+        if line[:len(line) - len(cr)].endswith("  " + rel):
+            lines[i], found = f"{digest}  {rel}{cr}", True
     if found:
         tmp = manifest + ".new"
         with open(tmp, "w", newline="") as f:

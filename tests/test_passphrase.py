@@ -98,3 +98,20 @@ def test_cli_change_passphrase(copy):
     assert p.returncode == 0, p.stderr
     assert "Passphrase changed" in p.stdout
     open_(copy, NEW).close()
+
+
+def test_manifest_written_on_windows(copy):
+    # The pipeline writes MANIFEST.sha256 in text mode, so on Windows its lines end in \r\n.
+    m = os.path.join(copy, "MANIFEST.sha256")
+    with open(m, "rb") as f:
+        lf = f.read().replace(b"\r\n", b"\n")
+    with open(m, "wb") as f:
+        f.write(lf.replace(b"\n", b"\r\n"))
+    s = open_(copy, PASSPHRASE)
+    s.change_passphrase(PASSPHRASE, NEW)
+    s.close()
+    with open(m, "rb") as f:
+        after = f.read()
+    assert after.count(b"\r\n") == after.count(b"\n")
+    ok, out = verify(copy)
+    assert ok, out

@@ -575,9 +575,11 @@ impl Store {
         let text = fs::read_to_string(&manifest)?;
         let mut found = false;
         let lines: Vec<String> = text.split('\n').map(|l| {
-            if l.ends_with(&format!("  {rel}")) {
+            // A manifest written on Windows has \r\n line endings: keep them as they are.
+            let (body, cr) = match l.strip_suffix('\r') { Some(b) => (b, "\r"), None => (l, "") };
+            if body.ends_with(&format!("  {rel}")) {
                 found = true;
-                format!("{digest}  {rel}")
+                format!("{digest}  {rel}{cr}")
             } else {
                 l.to_string()
             }

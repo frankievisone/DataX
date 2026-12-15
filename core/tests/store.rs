@@ -271,8 +271,14 @@ fn change_passphrase_keeps_data_and_manifest() {
     s.saved_put("Ohio", &aud).unwrap();
     assert!(matches!(s.change_passphrase("not it", "a long new passphrase"), Err(StoreError::WrongPassphrase)));
     assert!(matches!(s.change_passphrase(PASS, "short"), Err(StoreError::Invalid(m)) if m.contains("at least 12")));
+    // A drive built on Windows has a manifest with \r\n line endings: test with one everywhere.
+    let manifest = d.join("MANIFEST.sha256");
+    let lf = std::fs::read_to_string(&manifest).unwrap().replace("\r\n", "\n");
+    std::fs::write(&manifest, lf.replace('\n', "\r\n")).unwrap();
     s.change_passphrase(PASS, "a long new passphrase").unwrap();
     drop(s);
+    let after = std::fs::read_to_string(&manifest).unwrap();
+    assert_eq!(after.matches("\r\n").count(), after.matches('\n').count(), "line endings kept");
     assert!(matches!(Store::open(&d, PASS, None), Err(StoreError::WrongPassphrase)));
     let mut s = Store::open(&d, "a long new passphrase", None).unwrap();
     assert_eq!(s.count(&aud).unwrap(), before);
