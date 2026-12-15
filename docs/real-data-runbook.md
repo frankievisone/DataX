@@ -12,6 +12,10 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
 - [ ] Written confirmation that the data licences allow a full offline copy
 - [ ] `compliance.yaml` reviewed by the data engineers and set to `confirmed_by_data_team: true`
 - [ ] Delivery matches `docs/raw-format.md`, with `manifest.json` (and no `"synthetic"` key)
+- [ ] Wide delivery (a column per trait)? `layout.yaml` drafted with `build/suggest_layout.py`
+      and checked line by line, `TO REVIEW` resolved, and the vendor's state lists for
+      sensitive columns match `sensitive_rules` (docs/raw-format.md, "Wide deliveries").
+      Reshape first: `python build/reshape_wide.py --raw ~/build/wide --layout ~/build/layout.yaml --out ~/build/raw`
 - [ ] Every `sensitive_category` in the person trait catalog appears in `compliance.yaml`
       (in a rule, or in `sensitive_categories_without_state_rules`)
 - [ ] Build machine: 64 GB+ RAM, 2 TB+ free internal SSD, full-disk encryption on

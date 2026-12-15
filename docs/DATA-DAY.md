@@ -23,13 +23,19 @@ from the real data you may share is the `check_delivery.py` report (counts only)
    mapping from the header list (names only, safe to share) and check every line:
    `python build/suggest_mapping.py --headers headers.txt > ~/build/mapping.yaml`.
    Then add `--mapping ~/build/mapping.yaml` to steps 1 and 2 below.
-5. The T7 and two backup drives are formatted exFAT. The passphrase (5+ random words) is
+5. If the delivery is **wide** (a column per trait, side tables for names, emails, phones and
+   addresses): draft the layout from the vendor's header sheet and check every line, above all
+   the `TO REVIEW` list of sensitive columns (docs/raw-format.md, "Wide deliveries"):
+   `python build/suggest_layout.py --headers headers.csv > ~/build/layout.yaml`.
+   On the day, run step 0 first and use `~/build/raw` from it.
+6. The T7 and two backup drives are formatted exFAT. The passphrase (5+ random words) is
    written down twice, stored in two places.
 
 ## On the day
 
 | Step | Command | Must say |
 | --- | --- | --- |
+| 0. Wide delivery only: reshape | `python build/reshape_wide.py --raw ~/build/wide --layout ~/build/layout.yaml --out ~/build/raw --memory-limit 48GB --report ~/build/reshape-report.json` | the row counts, then `next: ...check_delivery` |
 | 1. Check the delivery | `python build/check_delivery.py --raw ~/build/raw` | `0 blocking problem(s)` |
 | 2. Build | `python build/pipeline.py --raw ~/build/raw --out ~/build/AUDIENCE --work ~/build/spill --memory-limit 48GB --model ~/build/models/all-MiniLM-L6-v2` | `verify: checks=8, problems=0` |
 | 3. Smoke test | `cd engine && AUD_DRIVE=~/build/AUDIENCE python -m audience_engine.cli count --expr 'geo.state=OH'` | a sensible count |
@@ -39,7 +45,9 @@ from the real data you may share is the `check_delivery.py` report (counts only)
 | 7. Backups | copy to both, `verify_drive.py` on each | `All files match.` |
 | 8. Clean up | delete `~/build/raw`, `~/build/spill`, `~/build/AUDIENCE`, empty the trash | |
 
-Set `--memory-limit` to about 75% of the machine's RAM. At 175 M people expect the build to
+Set `--memory-limit` to about 75% of the machine's RAM. The reshape (step 0) took 23 s for
+200 K synthetic people with your header sheet's ~290 trait columns on 4 vCPUs; straight-line,
+that is a few hours at 175 M on a small machine, so start it first. At 175 M people expect the build to
 take roughly 30-60 minutes (a 10 M-person rehearsal took 89 s on a small machine).
 
 **If step 1 fails:** fix the delivery (or ask the data engineers), not the code. The report

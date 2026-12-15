@@ -55,6 +55,18 @@ sensitive_categories_without_state_rules: []
 # a state rule, as if they lived in each listed state. false: keep their sensitive traits.
 withhold_sensitive_when_state_unknown: true
 
+# Used only to DRAFT a layout for a wide delivery (build/suggest_layout.py): a trait column
+# whose name matches is marked with this sensitive_category for review. The layout the data
+# team confirms is what the build applies. A vendor note saying a column is blank for
+# Colorado only marks it colorado_only instead.
+sensitive_column_hints:
+  - {match: "ethnic|hispanic|african_american|asian_affinity|ancestry|(^|_)race(_|$)", category: ethnicity}
+  - {match: "religio|bible|devotional|church|faith", category: religion}
+  - {match: "sexual_orientation|lgbt", category: sexual_orientation}
+  - {match: "gender_identity|transgender", category: gender_identity}
+  - {match: "immigra|citizenship", category: immigration_status}
+  - {match: "medical|diagnos|ailment|prescription|disease|(^|_)conditions?(_|$)", category: health}
+
 # Audience insight (trait profile: traits an audience has more or less than everyone).
 # true (safe default): traits with any sensitive_category are never listed in a profile.
 insight_leaves_out_sensitive_traits: true
@@ -66,5 +78,4 @@ suppression:
 # Shown in the app under Data info, "Known limits of the data", after the age and
 # sensitive-trait lines the build writes itself. Edit to match the real delivery.
 known_limits:
-  - There is no political party or leaning field. "Conservative" matches related interest and donation traits only.
-  - Do Not Call status is not included. Check the registers before calling or texting anyone on an export.
+  - Phones the vendor flags Do Not Call are left out of the drive (wide deliveries, layout leave_out_do_not_call). The flag is as of the snapshot date, so check the registers before calling or texting anyone on an export.

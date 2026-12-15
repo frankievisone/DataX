@@ -13,14 +13,14 @@ const MODES: { id: Mode; label: string }[] = [
 ];
 
 /** Page header for the builder: title, synthetic badge, and who we're searching for. */
-export function BuilderHeader({ state, setState, synthetic }: { state: BuilderState; setState: (s: BuilderState) => void; synthetic: boolean }) {
+export function BuilderHeader({ state, setState, synthetic, employers = true }: { state: BuilderState; setState: (s: BuilderState) => void; synthetic: boolean; employers?: boolean }) {
   return (
     <header className="page-head">
       <h1>Build an audience</h1>
       {synthetic && <span className="pill">Synthetic data</span>}
       <span className="spacer" />
       <div className="tabs" role="tablist" aria-label="Search for">
-        {MODES.map((m) => (
+        {MODES.filter((m) => employers || m.id !== "people_at_business" || state.mode === m.id).map((m) => (
           <button key={m.id} role="tab" aria-selected={state.mode === m.id} className={state.mode === m.id ? "on" : ""}
                   onClick={() => state.mode !== m.id && setState({ ...state, mode: m.id, groups: [newGroup()], employerGroups: [newGroup()],
                                                                    rawExpr: "", rawEmployerExpr: "" })}>

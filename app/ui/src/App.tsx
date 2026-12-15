@@ -173,7 +173,8 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         )}
         {view === "build" && (
           <>
-            <BuilderHeader state={builder} setState={setBuilder} synthetic={info.synthetic} />
+            <BuilderHeader state={builder} setState={setBuilder} synthetic={info.synthetic}
+                           employers={info.employment_links !== 0} />
             <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
             <Builder state={builder} setState={(b) => setBuilder(b)} />
             {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait} />}

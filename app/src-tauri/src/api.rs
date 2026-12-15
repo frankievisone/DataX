@@ -116,6 +116,9 @@ pub struct Info {
     pub known_limits: Vec<String>,
     /// Export layouts, in display order (export_layouts.json).
     pub export_layouts: Vec<LayoutInfo>,
+    /// Person-to-employer links on the drive; `None` for drives built before it was recorded.
+    /// 0 means "People at businesses" can't find anyone, so the UI hides it.
+    pub employment_links: Option<u64>,
 }
 
 fn info_of(s: &Store) -> Info {
@@ -139,6 +142,7 @@ fn info_of(s: &Store) -> Info {
             .unwrap_or_default(),
         export_layouts: audience_core::store::layout_list().into_iter()
             .map(|(name, label, summary)| LayoutInfo { name, label, summary }).collect(),
+        employment_links: m.get("employment_links").and_then(Value::as_u64),
     }
 }
 

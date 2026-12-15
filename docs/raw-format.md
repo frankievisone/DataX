@@ -69,6 +69,51 @@ Shapes that need more than renaming are flagged by `suggest_mapping.py`: one col
 email or phone (`EMAIL1`, `EMAIL2`), or one column per trait. Those need a reshaping step;
 tell the developer which shape arrived.
 
+## Wide deliveries (one column per trait)
+
+Some vendors send one row per person with a column per trait (`hobby_is_angler`,
+`household_income_band`, ...) and side tables with several rows each (`people_names`,
+`people_emails`, `people_phones`, `people_addresses`; the same for businesses), each row with
+a quality score. A reshaping step turns that into the format above; nothing else changes.
+
+```bash
+# 1. Draft the layout from the vendor's header sheet (table,column,type[,category,notes]).
+#    Column names only, never rows: safe to share. Keep it out of the public repository.
+python build/suggest_layout.py --headers headers.csv > ~/build/layout.yaml
+# 2. Check every line of layout.yaml (see below), then reshape on the build machine:
+python build/reshape_wide.py --raw ~/build/wide --layout ~/build/layout.yaml --out ~/build/raw \
+    --memory-limit 48GB --report ~/build/reshape-report.json
+# 3. Then check and build ~/build/raw as usual.
+```
+
+What the reshape does:
+
+- **People and businesses:** one row each. The name is the best-quality row; the address is
+  the current (or primary, then headquarters) row with the best quality. States are put in
+  capitals, CBSA codes padded to 5 digits; the build pads ZIP codes.
+- **Contacts:** every email and phone, one per distinct value, ranked by quality (1 = best).
+  With `leave_out_do_not_call: true` (the draft's default), phones flagged do-not-call are
+  left out of the drive.
+- **Traits:** `kind: flag` makes one trait for "true" (`hobby.is_angler=true`); `value` makes
+  one per value (`household.income_band=50-75K`); `list` makes one per element of a JSON
+  array. A value column with more than `max_values` values (default 60) becomes about ten
+  ranges if every value is a number, or else keeps its most common values; the report says
+  how many rare values (and rows) were left out.
+- **Catalog:** label and description from the layout; `sensitive:` becomes the trait's
+  `sensitive_category`, so the build withholds it by state like any other.
+- **Not carried over (yet):** mobile ad IDs, email opt-in flags, dates and decimals. There is
+  no employment table, so the app hides "People at businesses" and Data info says why.
+
+Checking the drafted layout:
+
+- `TO REVIEW` at the top lists every sensitive guess, from the vendor's notes ("Blank for
+  Colorado residents" becomes `colorado_only`; "blank for residents of 18 states" becomes the
+  category its name suggests) and from `sensitive_column_hints` in `compliance.yaml`. A column
+  marked `sensitive: REVIEW` must get a category (or lose the line) before the reshape runs.
+- The vendor's list of states for a category must match `sensitive_rules` in `compliance.yaml`.
+- Labels are what people search for and see; reword any that read badly.
+- `skip:` lists columns left out (dates, decimals, age, types not understood).
+
 ## manifest.json
 
 ```json

@@ -151,6 +151,10 @@ def load_rules(path: str, build_date: dt.date):
     }
 
 
+NO_EMPLOYMENT_LIMIT = ("This delivery doesn't link people to the businesses they work at, so "
+                       "\"People at businesses\" searches are not available.")
+
+
 def known_limits(cfg, withheld):
     """Lines for the app's Data info page: the rules applied, then compliance.yaml known_limits."""
     age = int(cfg.get("age", {}).get("minimum_age", 18))
@@ -834,6 +838,7 @@ def main(argv=None):
     model = step_embeddings(con, a.model, out, log) if a.model else None
     step_verify(con, rules, a.raw, log)
 
+    links = scalar(con, "SELECT count(*) FROM tgt.employment")
     meta = {
         "schema_version": SCHEMA_VERSION, "build_date": build_date.isoformat(),
         "snapshot_id": manifest.get("snapshot_id"), "synthetic": synthetic,
@@ -842,7 +847,9 @@ def main(argv=None):
         "compliance_confirmed": rules["confirmed"], "duckdb_version": duckdb.__version__,
         "insecure_test_crypto": bool(a.insecure_test_crypto),
         "embedding_model": model,
-        "known_limits": rules["known_limits"],
+        "known_limits": rules["known_limits"] + ([] if links else [NO_EMPLOYMENT_LIMIT]),
+        # 0: the delivery links nobody to an employer, so the app hides "People at businesses".
+        "employment_links": links,
         "profile_sample": profile_sample,
         # Traits a trait profile never lists (compliance.yaml insight_leaves_out_sensitive_traits).
         "profile_excluded_traits": {

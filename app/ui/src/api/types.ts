@@ -25,6 +25,8 @@ export interface Info {
   known_limits?: string[];
   /** Export layouts in display order (engine/audience_engine/export_layouts.json). */
   export_layouts?: ExportLayout[];
+  /** Person-to-employer links; 0 hides "People at businesses". Missing on older drives. */
+  employment_links?: number | null;
 }
 
 export interface ExportLayout {

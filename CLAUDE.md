@@ -35,10 +35,10 @@ Tests (all passing on 2026-12-15, after the Ledger restyle and hardening pass; C
 
 | Suite | Command | Count |
 | --- | --- | --- |
-| Python engine + pipeline | `python -m pytest -q tests` | 143 (adds refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Python engine + pipeline | `python -m pytest -q tests` | 152 (adds wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
 | Rust, no DuckDB | `cd core && cargo test` | 16 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
 | Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 33 (adds insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
-| UI | `cd app/ui && npm install && npm test` | 69 (builder + masking + groups round-trip vs Python cases, 15 end-to-end flows on the mock, window guards, crash screen) |
+| UI | `cd app/ui && npm install && npm test` | 70 (builder + masking + groups round-trip vs Python cases, 15 end-to-end flows on the mock, window guards, crash screen) |
 | UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL, and on any network/shell/opener/updater permission in the Tauri config |
 | App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 8 (window never leaves the app; every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
 | Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
@@ -114,6 +114,9 @@ compliance.yaml            age, sensitive-trait and suppression rules (template,
 docs/raw-format.md         the delivery format to send to the data engineers
 synth/generate.py          fake data in that exact format, any scale
 build/pipeline.py          one-time build: raw -> encrypted read-only drive folder
+build/suggest_layout.py    wide delivery: draft layout.yaml from the vendor's header sheet (names only)
+build/reshape_wide.py      wide delivery (a column per trait) -> the raw format, counts-only report
+synth/generate_wide.py     fake wide delivery for any header sheet
 build/check_delivery.py    pre-flight check of a delivery (counts only, safe to share); build runs its blocking checks
 build/verify_drive.py      check a drive or backup against MANIFEST.sha256
 engine/audience_engine/    reference engine (Python): the oracle for the Rust core
