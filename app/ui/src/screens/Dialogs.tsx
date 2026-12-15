@@ -353,8 +353,9 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
   );
 }
 
-export function SaveDialog({ existing, onSave, onClose }: { existing: string[]; onSave: (name: string) => Promise<void>; onClose: () => void }) {
-  const [name, setName] = useState("");
+export function SaveDialog({ existing, initial, onSave, onClose }: { existing: string[]; initial?: string; onSave: (name: string) => Promise<void>; onClose: () => void }) {
+  // An open saved view is offered under its own name, so saving updates it; type another to save a copy.
+  const [name, setName] = useState(initial ?? "");
   const [error, setError] = useState<string | null>(null);
   const ref = useDialog<HTMLFormElement>(onClose);
   const taken = existing.includes(name.trim());
@@ -373,7 +374,7 @@ export function SaveDialog({ existing, onSave, onClose }: { existing: string[]; 
         <h2>Save this view</h2>
         <p className="muted small">Saves the traits and logic only, never the people, so it can be re-run later.</p>
         <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>
-        {taken && <p className="notice">Replaces the saved view with this name.</p>}
+        {taken && <p className="notice">{name.trim() === initial ? "Updates this saved view. Type another name to save a copy." : "Replaces the saved view with this name."}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>Cancel</button>
@@ -490,13 +491,29 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-export function ExportLog({ layouts }: { layouts?: ExportLayout[] }) {
+export function ExportLog({ layouts, drive, onOpen }: { layouts?: ExportLayout[]; drive?: string; onOpen?: (e: ExportLogEntry) => void }) {
   const [entries, setEntries] = useState<ExportLogEntry[] | null>(null);
   const formatOf = (name?: string) => (layouts ?? [STANDARD_LAYOUT]).find((l) => l.name === (name ?? "standard"))?.label ?? name ?? "Full records";
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState<{ row: number; message: string } | null>(null);
   useEffect(() => {
     api.exportLog(500).then(setEntries, (e: Error) => setError(e.message));
   }, []);
+  // The log keeps file names only; exports go to the drive's exports folder unless another place was chosen.
+  const inExports = (file: string) => {
+    if (!drive) return null;
+    const sep = drive.includes("\\") ? "\\" : "/";
+    return `${drive.replace(/[\\/]+$/, "")}${sep}exports${sep}${file}`;
+  };
+  const reveal = (i: number, file: string) => {
+    const path = inExports(file);
+    const gone = "Not in the drive's exports folder: it was moved, deleted or saved somewhere else.";
+    setMissing(null);
+    if (!path) return setMissing({ row: i, message: gone });
+    // INVALID: no such CSV there. Anything else (the file manager could not open) is said as it is.
+    api.revealExport(path).catch((err: ApiError) => setMissing({ row: i, message: err.code === "INVALID" ? gone : err.message }));
+  };
+  const head = <thead><tr><th>Date</th><th>View</th><th>Format</th><th className="num">Rows</th><th>File</th><th><span className="sr-only">Actions</span></th></tr></thead>;
   return (
     <section className="panel">
       <h1>Export history</h1>
@@ -504,12 +521,12 @@ export function ExportLog({ layouts }: { layouts?: ExportLayout[] }) {
       {error && <p className="error">{error}</p>}
       {entries === null ? (
         <table>
-          <thead><tr><th>Date</th><th>View</th><th>Format</th><th className="num">Rows</th><th>File</th></tr></thead>
-          <SkelRows cols={5} rows={5} label="Loading export history" />
+          {head}
+          <SkelRows cols={6} rows={5} label="Loading export history" />
         </table>
       ) : (
-        <table>
-          <thead><tr><th>Date</th><th>View</th><th>Format</th><th className="num">Rows</th><th>File</th></tr></thead>
+        <table className="log">
+          {head}
           <tbody>
             {entries.map((e, i) => (
               <tr key={i}>
@@ -517,10 +534,19 @@ export function ExportLog({ layouts }: { layouts?: ExportLayout[] }) {
                 <td className="wrap-cell" title={[e.expr, e.employer_expr].filter(Boolean).join(" | ")}>{e.audience}</td>
                 <td>{formatOf(e.layout)}</td>
                 <td className="num">{full(e.rows)}</td>
-                <td>{e.file}{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}</td>
+                <td>
+                  {e.file}{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}
+                  {missing?.row === i && <span className="error small block" role="alert">{missing.message}</span>}
+                </td>
+                <td className="row-actions">
+                  {onOpen && <button className="quiet" onClick={() => onOpen(e)} aria-label={`Open the view of the ${e.time} export`}>Open view</button>}
+                  {e.file?.toLowerCase().endsWith(".csv") && (
+                    <button className="quiet" onClick={() => reveal(i, e.file!)} aria-label={`Show ${e.file} in its folder`}>Show in folder</button>
+                  )}
+                </td>
               </tr>
             ))}
-            {entries.length === 0 && <tr><td colSpan={5} className="empty">
+            {entries.length === 0 && <tr><td colSpan={6} className="empty">
               <strong>No exports yet.</strong>
               <span>Each export you make from this drive is listed here: when, which view, the format, how many rows and the file name.</span>
             </td></tr>}

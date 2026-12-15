@@ -80,13 +80,19 @@ small-audience suggestions from SPEC.md.
 **Rules card:**
 - One search box, "Describe who you're looking for" (⌘/Ctrl K). Each pick adds a **new
   rule** (AND); a place goes into the location rule. The dropdown shows label, kind
-  ("place" or the trait's domain), size and any availability note.
+  ("place" or the trait's domain), size and any availability note. A **Search** button
+  beside it (and Enter when nothing is listed yet) searches at once, without waiting for
+  the pause in typing.
+- **Search in: All · Traits · Places** under the box chooses what the suggestions list:
+  everything, traits only (no places), or places only (states, counties, ZIPs, DMAs, CBSAs).
+  It only filters the suggestions; a picked trait or place is added exactly as before.
+  **Browse categories** sits on the same row.
 - Rows, each a label then chips: **Must be** (first rule, indigo), **And any of** (green),
   **Located in** (amber), **But not** (red row). Chips in one row are alternatives, shown
   with "or" between them; **+ Or** opens a small search that adds to that row; **+ Place**
   opens the location picker. Hovering a row shows Exclude/Include and Remove.
-- Under the rows: **+ Add a rule**, **+ Leave some out** (a "But not" row) and **+ Add a
-  location**.
+- Under the rows: **+ Add rule**, **+ Exclude** (a "But not" row), **+ Add location** and,
+  once any rule exists, **Clear all** (back to everyone).
 
 ```
 Must be      Homeowner
@@ -115,7 +121,7 @@ box, and "within ›" to drill from a state into its places (`list_places`). Lis
 
 ### All categories
 
-"All categories" beside the big search opens the catalog browser: categories down the left
+"Browse categories" under the big search opens the catalog browser: categories down the left
 (A-Z, with how many traits each has), the open category's traits on the right with a group
 row (for example Job level / Job function), a filter box, "Most people first" or "A to Z", and
 "Show 100 more". "+ Add" adds the trait as its own rule, like picking it from the search;
@@ -197,14 +203,18 @@ traits already in the audience show "Added".
 
 ## Also
 
-- **Saved audiences:** sidebar list; Save (⌘/Ctrl S) opens a small dialog for the name;
+- **Saved audiences:** sidebar list; Save (⌘/Ctrl S) opens a small dialog for the name
+  (filled in with the open saved view's name, so saving updates it; another name saves a copy);
   opening one rebuilds its groups (or opens Advanced when the expression has no group
   form). Delete takes two clicks ("Delete?"), since not every web view has `confirm`.
   "New audience" clears the builder.
 - **Data info:** build date, record counts, schema version, low-memory mode indicator,
   and the known limits of the data (no political-party field, no Do Not Call status, nobody
   under 18, some sensitive traits withheld by state).
-- **Export log:** newest first: date, audience description, columns, rows, file name.
+- **Export history:** newest first: date, view, format, rows, file name, and per row
+  **Open view** (rebuilds that export's view in the builder, unsaved) and **Show in folder**
+  (looks in the drive's `exports/` folder; if the file was moved, deleted or saved elsewhere
+  it says so). On phones the rows stack as cards.
 - **Keyboard:** ⌘ on Mac, Ctrl elsewhere. K: focus the trait search; E: export; S: save;
   L: lock now.
 - **Auto-lock** after 15 minutes idle returns to Unlock and clears all results from memory.
@@ -212,7 +222,7 @@ traits already in the audience show "Added".
   movers…; for businesses, software companies…). A starter only fills the search box and
   opens its matches; it adds nothing by itself. Starters disappear once a rule exists.
 - **Trait search** is an ARIA combobox (arrow keys, Enter, Escape; the active option is
-  announced). When nothing matches it says so and points to All categories.
+  announced). When nothing matches it says so and points to Browse categories.
 - **Live count:** the number rolls to its new value in about a quarter second and dims while
   counting; with the system's reduced-motion setting it changes at once. Screen readers hear
   the final number only.

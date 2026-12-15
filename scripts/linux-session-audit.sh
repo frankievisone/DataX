@@ -7,7 +7,7 @@
 #
 # Starts the app on a virtual display with an empty home folder, traces every connect()
 # call, then types like a user: unlock, search for a trait, add it, open the export dialog,
-# export, open Settings, lock. Screenshots go to $OUT (default ./session-audit). Passes when no internet
+# export, search places, open the export history and Settings, lock. Screenshots go to $OUT (default ./session-audit). Passes when no internet
 # connection was attempted and nothing was written under the empty home folder.
 # Needs: Xvfb, xdotool, strace, ImageMagick (import).
 set -eu
@@ -39,8 +39,18 @@ key ctrl+k; xdotool type --delay 40 "solar"; shot 3-search 3
 key Down Return; shot 4-trait-added 4
 key ctrl+e; shot 5-export-dialog 2
 key Return; shot 6-exported 6
-key Escape; key ctrl+comma; shot 7-settings 3
-key ctrl+l; shot 8-locked 3
+key Escape
+# Search type: Places only, through the Search button and the type switch (keyboard only).
+key ctrl+k; xdotool type --delay 40 "county"; key Tab Return; shot 7-search-all 3
+key Tab Tab Tab Return; shot 8-search-places 3
+key Escape
+# Export history, then Open view on the export just made (window-relative clicks).
+WID=$(xdotool search --name DataX | head -1)
+if [ -n "$WID" ]; then
+  xdotool mousemove --window "$WID" 110 215 click 1; shot 9-history 3
+fi
+key ctrl+comma; shot 10-settings 3
+key ctrl+l; shot 11-locked 3
 kill "$APP" 2>/dev/null || true; sleep 1
 
 echo "Connections attempted (by address family):"

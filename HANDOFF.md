@@ -88,7 +88,7 @@ python -m pytest -q tests                                        # 163 passed
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 17 passed, no DuckDB
 AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 37 passed
-cd ../app/ui && npm ci && npm test                               # 85 passed
+cd ../app/ui && npm ci && npm test                               # 88 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
 cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 9 passed
 cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)

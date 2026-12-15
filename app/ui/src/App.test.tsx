@@ -295,7 +295,7 @@ test("All categories: browse a category, filter, switch groups, add a trait", as
   await unlock();
   await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow);
   const before = bigNumber();
-  fireEvent.click(screen.getByRole("button", { name: "Categories" }));
+  fireEvent.click(screen.getByRole("button", { name: "Browse categories" }));
   const browser = await screen.findByRole("region", { name: "All categories" });
   const cats = within(browser).getByRole("navigation", { name: "Categories" });
   const names = (await within(cats).findAllByRole("button", {}, slow)).map((b) => b.firstChild!.textContent);
@@ -330,7 +330,7 @@ test("empty audience: starters fill the search, no-match message, save confirms,
   expect(screen.queryByRole("button", { name: "homeowners" })).toBeNull(); // starters go once a rule exists
 
   fireEvent.change(box, { target: { value: "zzqx nothing" } });
-  expect(await screen.findByText(/No traits match “zzqx nothing”/, {}, slow)).toBeInTheDocument();
+  expect(await screen.findByText(/No traits or places match “zzqx nothing”/, {}, slow)).toBeInTheDocument();
   fireEvent.change(box, { target: { value: "" } });
 
   const saveBtn = screen.getByRole("button", { name: "Save" });
@@ -362,4 +362,93 @@ test("narrow windows: the menu opens the rail as a drawer; Escape closes it and 
   fireEvent.click(screen.getByRole("button", { name: "Opt-outs" }));
   expect(menu).toHaveAttribute("aria-expanded", "false");
   expect(await screen.findByRole("heading", { name: "Opt-outs" })).toBeInTheDocument();
+});
+
+test("search type narrows the suggestions to traits or places, and Search searches at once", async () => {
+  await unlock();
+  const box = screen.getByRole("combobox", { name: "Describe who you're looking for" });
+  const types = screen.getByRole("radiogroup", { name: "Search type" });
+  expect(within(types).getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+
+  // All: places come back with traits.
+  fireEvent.change(box, { target: { value: "county" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const all = await screen.findAllByRole("option", {}, slow);
+  expect(all.some((o) => /place/.test(o.textContent ?? ""))).toBe(true);
+
+  // Places only.
+  fireEvent.click(within(types).getByRole("radio", { name: "Places" }));
+  expect(within(types).getByRole("radio", { name: "Places" })).toHaveAttribute("aria-checked", "true");
+  await waitFor(() => {
+    const opts = screen.getAllByRole("option");
+    expect(opts.length).toBeGreaterThan(0);
+    expect(opts.every((o) => /place/.test(o.textContent ?? ""))).toBe(true);
+  }, slow);
+  fireEvent.mouseDown(screen.getAllByRole("option")[0]);
+  await waitFor(() => expect(document.querySelector(".rule.location")).toBeTruthy(), slow);
+
+  // Traits only: no places listed.
+  fireEvent.click(within(types).getByRole("radio", { name: "Traits" }));
+  fireEvent.change(box, { target: { value: "county" } });
+  fireEvent.keyDown(box, { key: "Enter" }); // nothing listed yet: Enter searches now
+  await waitFor(() => {
+    const opts = screen.queryAllByRole("option");
+    const none = screen.queryByText(/No traits match “county”/);
+    expect(none || opts.length).toBeTruthy();
+    expect(opts.some((o) => /place/.test(o.textContent ?? ""))).toBe(false);
+  }, slow);
+});
+
+test("Clear all empties the rules; saving an open view offers its own name", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(0), slow);
+  const everyone = bigNumber(); // earlier tests' opt-outs stay in the mock
+  const box = screen.getByRole("combobox", { name: "Describe who you're looking for" });
+  fireEvent.change(box, { target: { value: "homeowner" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: /Homeowner/ }, slow));
+  await waitFor(() => expect(bigNumber()).toBeLessThan(everyone), slow);
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  let dialog = await screen.findByRole("dialog", { name: "Save view" });
+  expect(within(dialog).getByLabelText("Name")).toHaveValue(""); // nothing open yet
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Owners" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), slow);
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  dialog = await screen.findByRole("dialog", { name: "Save view" });
+  expect(within(dialog).getByLabelText("Name")).toHaveValue("Owners");
+  expect(within(dialog).getByText(/Updates this saved view/)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  await waitFor(() => expect(bigNumber()).toBe(everyone), slow);
+  expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+});
+
+test("export history: open a past export's view and show its file", async () => {
+  await unlock();
+  await waitFor(() => expect(bigNumber()).toBeGreaterThan(0), slow);
+  const everyone = bigNumber(); // earlier tests' opt-outs stay in the mock
+  const box = screen.getByRole("combobox", { name: "Describe who you're looking for" });
+  fireEvent.change(box, { target: { value: "homeowner" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: /Homeowner/ }, slow));
+  await waitFor(() => expect(bigNumber()).toBeLessThan(everyone), slow);
+  const owners = bigNumber();
+  fireEvent.click(screen.getByRole("button", { name: "Export" }));
+  const dialog = await screen.findByRole("dialog", {}, slow);
+  fireEvent.click(within(dialog).getAllByRole("button", { name: /^Export/ }).at(-1)!);
+  await screen.findByText(/not encrypted/i, {}, slow);
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  await waitFor(() => expect(bigNumber()).toBe(everyone), slow);
+  fireEvent.click(screen.getByRole("button", { name: "Export history" }));
+  const show = (await screen.findAllByRole("button", { name: /^Show .*\.csv in its folder$/ }, slow))[0]; // newest first
+  fireEvent.click(show);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.queryByText(/Not in the drive's exports folder/)).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: /^Open the view of the / })[0]);
+  await screen.findByRole("heading", { name: "Build a view" }, slow);
+  await waitFor(() => expect(bigNumber()).toBe(owners), slow);
 });

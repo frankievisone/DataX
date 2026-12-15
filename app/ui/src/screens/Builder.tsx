@@ -276,6 +276,15 @@ function RawEditor({ label, value, onChange }: { label: string; value: string; o
 const PERSON_STARTERS = ["homeowners", "new movers", "interested in solar", "dog owners"];
 const BUSINESS_STARTERS = ["software companies", "restaurants", "uses Salesforce"];
 
+/** What the big search looks in: everything, traits only, or places only. Only changes which
+ *  suggestions are listed; a picked trait is added exactly as before. */
+type Scope = "all" | "traits" | "places";
+const SCOPES: { id: Scope; label: string; title: string; placeholder?: string }[] = [
+  { id: "all", label: "All", title: "Search traits and places" },
+  { id: "traits", label: "Traits", title: "Search traits only, no places", placeholder: "Search traits: homeowners, interested in solar…" },
+  { id: "places", label: "Places", title: "Search places only: states, counties, ZIPs, DMAs, CBSAs", placeholder: "Search places: Ohio, Cuyahoga, 44113…" },
+];
+
 const isPlace = (t: TraitHit) => t.domain === "geo" || t.code.startsWith("geo.");
 
 /** A row's heading: AND between rows, OR between the chips inside a row, NOT for exclusions. */
@@ -296,6 +305,8 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   const [browsing, setBrowsing] = useState(false);
   const [orOpen, setOrOpen] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<{ text: string }>();
+  const [scope, setScope] = useState<Scope>("all");
+  const [go, setGo] = useState(0);
   const update = (id: string, patch: Partial<Group>) => onChange(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   const addTo = (g: Group, t: TraitHit) =>
     !g.traits.some((x) => x.code === t.code) && update(g.id, { traits: [...g.traits, { code: t.code, label: t.label }] });
@@ -342,11 +353,22 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
     <div className="rules">
       <div className="search-row">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={placeholder} big prefill={prefill}
+        <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={SCOPES.find((x) => x.id === scope)!.placeholder ?? placeholder}
+                     big prefill={prefill} scope={scope} go={go}
                      hint={searchId ? `${modKey.replace("+", "")} K` : undefined} />
+        <button className="primary search-go" onClick={() => setGo((n) => n + 1)}>Search</button>
+      </div>
+      <div className="search-opts">
+        <span className="search-opts-label" id="search-type-label">Search in</span>
+        <div className="tabs small scope" role="radiogroup" aria-label="Search type">
+          {SCOPES.map((x) => (
+            <button key={x.id} role="radio" aria-checked={scope === x.id} className={scope === x.id ? "on" : ""} title={x.title}
+                    onClick={() => { setScope(x.id); setGo((n) => n + 1); }}>{x.label}</button>
+          ))}
+        </div>
         <button className={`browse-btn ${browsing ? "on" : ""}`} onClick={() => setBrowsing(!browsing)} aria-expanded={browsing}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-          {browsing ? "Close categories" : "Categories"}
+          {browsing ? "Close categories" : "Browse categories"}
         </button>
       </div>
       {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} />}
@@ -407,14 +429,21 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
         <button className="link strong" onClick={() => setPicking(!picking)} aria-expanded={picking}>
           {picking ? "Close locations" : "+ Add location"}
         </button>
+        {used.size > 0 && (
+          <button className="link clear-all" onClick={() => { setOrOpen(null); onChange([newGroup()]); }}>Clear all</button>
+        )}
       </div>
       {picking && <LocationPicker entity={entity} chosen={used} onPick={addPlace} />}
     </div>
   );
 }
 
-function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill }: {
+function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill, scope = "all", go = 0 }: {
   entity: Entity;
+  /** Which suggestions to list (the big search's Search type). */
+  scope?: Scope;
+  /** Bumped by the Search button: search now, without waiting for the pause in typing. */
+  go?: number;
   /** Text put into the box from outside (the starter examples); a new object each time. */
   prefill?: { text: string };
   onPick: (t: TraitHit) => void;
@@ -440,22 +469,35 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
     setOpen(true);
     input.current?.focus();
   }, [prefill]);
+  // The Search button searches the text as it is now, skipping the pause in typing.
+  const [now, setNow] = useState<string | null>(null);
+  useEffect(() => {
+    if (!go) return;
+    setNow(q);
+    setOpen(true);
+    input.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [go]);
+  const sq = now !== null && now === q ? now : dq;
   useEffect(() => {
     let live = true;
-    if (dq.trim().length < 2) {
+    if (sq.trim().length < 2) {
       setHits([]);
       setNone(false);
       return;
     }
     setAsking(true);
-    api.searchTraits(entity, dq, 12).then((h) => live && (setHits(h), setActive(0), setNone(h.length === 0)), () => live && setHits([]))
+    // Places only: ask for more, since keyword ranking puts traits first, then keep the places.
+    const ask = scope === "places" ? api.searchTraits(entity, sq, 60, true).then((h) => h.filter(isPlace).slice(0, 12))
+      : api.searchTraits(entity, sq, 12, scope !== "traits");
+    ask.then((h) => live && (setHits(h), setActive(0), setNone(h.length === 0)), () => live && setHits([]))
       .finally(() => live && setAsking(false));
     return () => {
       live = false;
     };
-  }, [dq, entity]);
+  }, [sq, entity, scope, go]);
   // Still waiting: typed but not yet searched, or the search is on its way.
-  const pending = q.trim().length >= 2 && (q !== dq || asking);
+  const pending = q.trim().length >= 2 && (q !== sq || asking);
   const pick = (t: TraitHit) => {
     onPick(t);
     setQ("");
@@ -471,16 +513,22 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
              aria-activedescendant={showing ? `${listId}-${active}` : undefined}
              onChange={(e) => { setQ(e.target.value); setOpen(true); }}
              onFocus={() => setOpen(true)}
-             onBlur={() => setTimeout(() => { setOpen(false); if (!q) onDone?.(); }, 150)}
+             onBlur={() => setTimeout(() => { if (document.activeElement === input.current) return; setOpen(false); if (!q) onDone?.(); }, 150)}
              onKeyDown={(e) => {
                if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, hits.length - 1)); }
                if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-               if (e.key === "Enter" && showing && hits[active]) pick(hits[active]);
+               if (e.key === "Enter") {
+                 if (showing && hits[active]) pick(hits[active]);
+                 else { setNow(q); setOpen(true); }
+               }
                if (e.key === "Escape") { setOpen(false); onDone?.(); }
              }} />
       {hint && !q && <kbd className="kbd-hint" aria-hidden="true">{hint}</kbd>}
-      {open && none && q.trim().length >= 2 && dq === q && (
-        <p className="dropdown no-match" role="status">No traits match “{q.trim()}”. Try other words, or open All categories.</p>
+      {open && none && q.trim().length >= 2 && sq === q && (
+        <p className="dropdown no-match" role="status">
+          {scope === "places" ? `No places match “${q.trim()}”. Try a state, county, ZIP or DMA name, or + Add location.`
+            : `No ${scope === "traits" ? "traits" : "traits or places"} match “${q.trim()}”. Try other words, or open Categories.`}
+        </p>
       )}
       {showing && (
         <ul className="dropdown" role="listbox" id={listId} aria-label="Matching traits">

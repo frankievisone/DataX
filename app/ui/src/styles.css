@@ -222,7 +222,11 @@ main { min-width: 0; display: flex; flex-direction: column; }
 .search.big input:hover { border-color: var(--border); }
 .search.big input:focus-visible { background: var(--surface); }
 .kbd-hint { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
-.browse-btn { flex: none; min-height: 50px; padding: 0 16px; }
+.search-go { flex: none; min-height: 50px; padding: 0 24px; }
+.search-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 0 4px; }
+.search-opts-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
+.search-opts .browse-btn { margin-left: auto; }
+.browse-btn { flex: none; min-height: 34px; padding: 0 14px; font-size: 13.5px; }
 .browse-btn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
 .browse-btn.on:hover:not(:disabled) { background: #000; border-color: #000; }
 .dropdown { position: absolute; z-index: 9; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; max-height: 380px; overflow: auto;
@@ -710,7 +714,10 @@ tbody.fresh tr { animation: row-in .34s cubic-bezier(.2, .7, .2, 1) both; animat
   .rules-card .card-head { flex-wrap: wrap; }
   .search-row { flex-wrap: wrap; }
   .search-row .search { flex: 1 1 100%; }
-  .search-row .browse-btn { flex: 1 1 auto; }
+  .search-row .search-go { flex: 1 1 100%; }
+  .search-opts .scope { flex: 1 1 auto; width: auto; }
+  .search-opts .scope button { flex: 1; }
+  .search-opts .browse-btn { flex: 1 1 100%; margin-left: 0; }
   .kbd-hint { display: none; }
   .search-row > svg { top: 25px; }
   .search.big input { padding-right: 14px; }
@@ -877,3 +884,20 @@ button.stop[aria-busy="true"] { color: var(--muted); cursor: progress; }
   border: 1px solid var(--line, rgba(0,0,0,.12)); background: var(--surface, #fff); }
 .page { animation: rise .32s cubic-bezier(.2, .7, .2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .page, .hero-meta .delta { animation: none; } }
+
+/* Export history: actions per row; Clear all at the end of the rules footer. */
+table.log .row-actions { white-space: nowrap; text-align: right; }
+table.log .row-actions button + button { margin-left: 2px; }
+.error.block { display: block; margin-top: 4px; }
+.rules-foot .clear-all { margin-left: auto; color: var(--muted); font-weight: 500; }
+.rules-foot .clear-all:hover:not(:disabled) { color: var(--err); }
+@media (max-width: 640px) {
+  /* Export history as stacked cards on phones, so nothing scrolls sideways. */
+  table.log thead { display: none; }
+  table.log, table.log tbody, table.log tr, table.log td { display: block; width: auto; }
+  table.log tr { padding: 12px 0; border-bottom: 1px solid var(--line-2); }
+  table.log td, .panel table.log td:first-child { padding: 2px 0; border: 0; text-align: left; }
+  table.log td:first-child { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  table.log td.num::after { content: " rows"; color: var(--muted); }
+  table.log .row-actions { margin: 6px 0 0 -8px; }
+}

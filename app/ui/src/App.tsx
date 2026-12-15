@@ -113,10 +113,11 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
     loadSaved();
   }, []);
 
-  const open = async (s: SavedAudience) => {
+  /** Open a saved view, or (named: false) a past export's view as a new, unsaved one. */
+  const open = async (s: SavedAudience, named = true) => {
     const b = builderFromSaved(s);
     setBuilder(b);
-    setCurrent(s.name);
+    setCurrent(named ? s.name : undefined);
     setView("build");
     if (!b.advanced) {
       const main = b.mode === "business" ? "business" : "person";
@@ -232,7 +233,8 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
           </>
         )}
         {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}
-        {view === "log" && <ExportLog layouts={info.export_layouts} />}
+        {view === "log" && <ExportLog layouts={info.export_layouts} drive={info.drive}
+                                      onOpen={(e) => open({ name: e.audience, saved_at: e.time, entity: e.entity, expr: e.expr, employer_expr: e.employer_expr }, false)} />}
         {view === "info" && <DataInfo info={info} />}
         {view === "settings" && <Settings info={info} />}
         </div>
@@ -242,7 +244,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} layouts={info.export_layouts} kinds={info.contact_kinds} onClose={() => setExporting(false)} />
       )}
       {saving && (
-        <SaveDialog existing={saved.map((s) => s.name)} onClose={() => setSaving(false)}
+        <SaveDialog existing={saved.map((s) => s.name)} initial={current} onClose={() => setSaving(false)}
                     onSave={async (name) => { await api.savedPut(name, audience); setCurrent(name); await loadSaved(); setToast(`Saved “${name}”`); }} />
       )}
     </div>
