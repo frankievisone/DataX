@@ -173,7 +173,8 @@ aside nav button.on::before { content: ""; position: absolute; left: -1px; top: 
 .saved .del { min-height: 28px; width: 28px; padding: 0; border: 0; box-shadow: none; background: none; color: var(--muted); visibility: hidden; }
 .saved li:hover .del, .saved .del:focus-visible { visibility: visible; }
 .saved .link.danger { font-size: 12.5px; padding: 0 8px; }
-.saved .none { padding: 2px 8px; color: var(--muted); font-size: 13.5px; }
+.saved li.none { display: block; padding: 2px 8px; color: var(--muted); font-size: 13.5px; }
+.saved li.none:hover { background: none; }
 .dataset { flex-direction: column; align-items: stretch; gap: 7px; margin: 16px 0 10px; padding: 14px 16px 12px; text-align: left;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-1); font-weight: 500; }
 .dataset:hover:not(:disabled), .dataset.on { background: var(--surface); border-color: var(--border); }

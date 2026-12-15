@@ -7,7 +7,7 @@
 #
 # Starts the app on a virtual display with an empty home folder, traces every connect()
 # call, then types like a user: unlock, search for a trait, add it, open the export dialog,
-# export, lock. Screenshots go to $OUT (default ./session-audit). Passes when no internet
+# export, open Settings, lock. Screenshots go to $OUT (default ./session-audit). Passes when no internet
 # connection was attempted and nothing was written under the empty home folder.
 # Needs: Xvfb, xdotool, strace, ImageMagick (import).
 set -eu
@@ -39,7 +39,8 @@ key ctrl+k; xdotool type --delay 40 "solar"; shot 3-search 3
 key Down Return; shot 4-trait-added 4
 key ctrl+e; shot 5-export-dialog 2
 key Return; shot 6-exported 6
-key Escape; key ctrl+l; shot 7-locked 3
+key Escape; key ctrl+comma; shot 7-settings 3
+key ctrl+l; shot 8-locked 3
 kill "$APP" 2>/dev/null || true; sleep 1
 
 echo "Connections attempted (by address family):"
