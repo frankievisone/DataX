@@ -1,16 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Audience Search mark: two traits as overlapping circles; the audience is where they
-       meet (lit), the dot is the exact match. Same drawing as app/ui/src/Mark.tsx. -->
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2c323a"/>
-      <stop offset="1" stop-color="#121417"/>
-    </linearGradient>
-    <clipPath id="c"><circle cx="400" cy="512" r="240"/></clipPath>
-  </defs>
-  <rect width="1024" height="1024" rx="240" fill="url(#g)"/>
-  <circle cx="624" cy="512" r="240" fill="#2dd4bf" clip-path="url(#c)"/>
-  <circle cx="400" cy="512" r="240" fill="none" stroke="#c3cad4" stroke-width="52"/>
-  <circle cx="624" cy="512" r="240" fill="none" stroke="#c3cad4" stroke-width="52"/>
-  <circle cx="512" cy="512" r="48" fill="#fff"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64"><rect width="64" height="64" rx="8" fill="#141414"/><rect x="13" y="13" width="10" height="10" rx="1" fill="#ffffff"/><rect x="27" y="13" width="10" height="10" rx="1" fill="#ffffff"/><rect x="41" y="13" width="10" height="10" rx="1" fill="#ffffff"/><rect x="13" y="27" width="10" height="10" rx="1" fill="#ffffff"/><rect x="27" y="27" width="10" height="10" rx="1" fill="#e8620c"/><rect x="41" y="27" width="10" height="10" rx="1" fill="#ffffff"/><rect x="13" y="41" width="10" height="10" rx="1" fill="#ffffff"/><rect x="27" y="41" width="10" height="10" rx="1" fill="#ffffff"/><rect x="41" y="41" width="10" height="10" rx="1" fill="#ffffff"/></svg>

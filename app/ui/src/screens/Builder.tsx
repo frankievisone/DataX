@@ -84,6 +84,9 @@ export function CountCard({ state, count, info, onSave, onExport }: {
                 : ""}
           </span>
         </div>
+        {ok && all > 0 && (
+          <div className="share" aria-hidden="true"><span style={{ width: `${Math.min(100, (count.data!.count / all) * 100)}%` }} /></div>
+        )}
         {count.error && <p className="error">{count.error.message}{count.data ? " (showing the last valid count)" : ""}</p>}
         {count.data && <p className="description" title={count.data.description}>{description}</p>}
         {ok && count.data!.count > 0 && count.data!.count < 200 && (

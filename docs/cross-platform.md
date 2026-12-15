@@ -92,8 +92,8 @@ The app always finds its data relative to its own location on the drive
 
 ## Shared rules (all platforms)
 
-- **Fonts are bundled.** The design uses Inter and Inter Tight (SIL Open Font License), from
-  `@fontsource-variable/*` packages: Vite copies their `.woff2` files into the app (never
+- **Fonts are bundled.** The design uses Inter, Inter Tight and IBM Plex Mono (SIL Open Font License), from
+  `@fontsource-variable/*` and `@fontsource/ibm-plex-mono` packages: Vite copies their `.woff2` files into the app (never
   inlined: the CSP allows fonts only from the app itself). Never load Google Fonts at run
   time (the offline check fails on any remote URL).
 - **Shortcuts adapt.** Show ⌘ on macOS and Ctrl on Windows/Linux (`navigator.platform` or

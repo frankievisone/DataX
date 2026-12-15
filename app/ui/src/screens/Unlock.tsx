@@ -1,4 +1,4 @@
-import { Mark, VennArt } from "../Mark";
+import { Mark, LedgerArt } from "../Mark";
 import { useEffect, useState } from "react";
 import { api, ApiError, isTauri, type Info } from "../api";
 
@@ -38,13 +38,17 @@ export function Unlock({ onUnlocked, lockedReason }: { onUnlocked: (info: Info) 
 
   return (
     <main className="unlock">
-      <VennArt />
+      <section className="poster" aria-label="Audience Search">
+        <span className="mark"><Mark /></span>
+        <div>
+          <h1>Audience<br />Search</h1>
+          <p className="lede">Find the people and businesses who match, offline from this drive.</p>
+        </div>
+        <LedgerArt />
+        <p className="foot">Encrypted · read-only · nothing leaves this drive</p>
+      </section>
       <form className="card" onSubmit={submit}>
-        <h1>
-          <span className="mark"><Mark /></span>
-          Audience Search
-        </h1>
-        <p className="lede">Find the people and businesses who match, offline from this drive.</p>
+        <h2>Unlock the drive</h2>
         {lockedReason && <p className="notice">{lockedReason}</p>}
         {drives === null ? (
           <p>Looking for the drive…</p>

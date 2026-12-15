@@ -15,14 +15,19 @@ dense, fast: this is a work tool used by one person, not a consumer app.
 
 ## 2. Audience builder (main screen)
 
-Design: **Graphite** (December 2026, replacing the earlier Light design). Graphite ground
-`#121417`, cards `#1b1e23`, white text, teal accent `#2dd4bf` (chart bars `#1fb5a3`, checked
-with the dataviz palette validator on the card colour), slate `#8b93a1` for support. Type:
-Inter Tight (light weight, very large, for the live count and headings) and Inter for
-everything else, both bundled. The mark is two overlapping trait circles with the overlap lit
-teal and a white dot: the audience is where the traits meet (`packaging/icon/mark.svg`, the
-same drawing as the app icon and `src/Mark.tsx`). The unlock screen's picture is three
-trait circles over a field of dots, the ones inside all three lit.
+Design: **Ledger** (December 2026, chosen with the owner's Website Studio skill: Swiss /
+modernist, "the product interface is the design asset"; replaces Graphite, which replaced
+Light). Paper `#fbfaf7`, black ink `#141414`, hairline rules instead of cards and shadows,
+3 px corners. Black is for actions (Export, Unlock); one signal orange `#e8620c` marks the
+match itself (the share bar under the live count, the active nav and list rows, chart bars,
+focus rings) and its darker step `#b3400a` is the only orange used for text. Errors and
+"leave out" rows use their own red `#a3200f`. Type: Inter Tight for the live count and
+headings, Inter for text, IBM Plex Mono (uppercase, tracked) for column heads, rule labels
+("01 MUST BE") and figures' captions; all bundled. The mark is a 3 x 3 grid of cells on
+black with the centre cell lit orange: everyone on the drive, and the exact match
+(`packaging/icon/mark.svg`, the same drawing as the app icon and `src/Mark.tsx`). The unlock
+screen is a black poster (name, one line, a ledger of cells with a few lit) beside the form;
+below 860 px wide the poster shrinks to a header.
 
 **Sidebar:** brand mark, Build an audience · Opt-outs · Export history, saved audiences
 (click to reopen, × then "Delete?" to remove), New audience, a Dataset card (people,
@@ -95,7 +100,7 @@ traits already in the audience show "Added".
   Export lives on the count card.
 - **Preview | Insight** tabs on the results card. Insight (loaded when the tab is opened):
   - A bar chart per breakdown (state, age, gender; for businesses state, industry, company
-    size): the audience's share as a bar in the accent colour, everyone's share as a light tick.
+    size): the audience's share as a bar in the accent colour, everyone's share as a black tick.
     Age and company size keep their natural order; state and industry show the top 8, then
     "Other (n)", then Unknown. Hovering or focusing a row shows its count, both shares and
     the index (100 = same as everyone). "Table view" shows every chart as a table.

@@ -145,7 +145,7 @@ function Breakdown({ b, count, everyone, table }: { b: InsightBreakdown; count: 
             {f ? (
               <><strong>{f.value}</strong>: {full(f.count)} in this audience ({pctText(f.count, count)}) · {pctText(f.everyone, everyone)} of everyone
                 {idx !== null && <> · index {full(idx)}</>}</>
-            ) : <span className="muted">Point at a bar for details. The light tick is everyone's share.</span>}
+            ) : <span className="muted">Point at a bar for details. The black tick is everyone's share.</span>}
           </p>
         </>
       )}
