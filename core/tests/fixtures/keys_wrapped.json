@@ -1,0 +1,32 @@
+[
+  {
+    "name": "changed",
+    "passphrase": "a new passphrase after a change",
+    "keyinfo": {
+      "kdf": "argon2id",
+      "time_cost": 1,
+      "memory_cost_kib": 8192,
+      "parallelism": 1,
+      "version": 1,
+      "salt_b64": "EBESExQVFhcYGRobHB0eHw==",
+      "wrapped_key_b64": "AAECAwQFBgcICQoLa6E2G5c08viWLQPWV8VY+Qgjj0njs9TbYPkI85NyhWz31ktWNt8TskNAVEr06CaAUwg4PYsKhLgq4qBAKI8wkwkRkyYyGlUhtPafGbewnW8="
+    },
+    "db_key_hex": "f3e9b6fab7cb6f41e222dc56b9ed1be614331a895e500b8b9add13131587c6bd",
+    "optout_key_hex": "a2f9a6c524250233af2a81b5b4b46b994b14742d08de166c7cd7d9f28ddb73e9"
+  },
+  {
+    "name": "unicode",
+    "passphrase": "ünïcode passphrase 🔒 here",
+    "keyinfo": {
+      "kdf": "argon2id",
+      "time_cost": 1,
+      "memory_cost_kib": 8192,
+      "parallelism": 1,
+      "version": 1,
+      "salt_b64": "EBESExQVFhcYGRobHB0eHw==",
+      "wrapped_key_b64": "AAECAwQFBgcICQoL046Ynsm1rIKtZMWRrht/oG/NnQMb+Sf9bfUBKrVig8WzdQQmBH+XMiMbEeH5Gy6sDB59qlEICmhYk2eJBkuY5kwc0W9z4HTnj8eICTIj4Qs="
+    },
+    "db_key_hex": "f3e9b6fab7cb6f41e222dc56b9ed1be614331a895e500b8b9add13131587c6bd",
+    "optout_key_hex": "a2f9a6c524250233af2a81b5b4b46b994b14742d08de166c7cd7d9f28ddb73e9"
+  }
+]

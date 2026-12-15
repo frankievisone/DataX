@@ -337,3 +337,22 @@ def test_optout_by_name_and_csv_import(drive, tmp_path):
         assert r["rows"] == 2 and r["matched"] >= 1
     finally:
         s.close()
+
+
+def test_preview_matched_rules(store):
+    """Each row's "_matched" lists exactly the view's traits that the record has."""
+    from audience_engine.store import Audience
+    a, b = "geo.state=OH", "household.is_home_owner=true"
+    both = store.preview(Audience("person", f"{a} AND {b}"), limit=40, matched=True)
+    assert both and all(r["_matched"] == sorted([a, b]) for r in both)
+    expr = f"{a} OR {b}"
+    n = store.count(Audience("person", expr))
+    rows = store.preview(Audience("person", expr), limit=n, matched=True)
+    assert len(rows) == n and all(r["_matched"] for r in rows)
+    for code in (a, b):
+        assert sum(code in r["_matched"] for r in rows) == store.count(Audience("person", f"{code} AND ({expr})"))
+    # Sorted pages carry the same per-row answer, and plain previews are unchanged.
+    srt = store.preview(Audience("person", expr), limit=25, sort="last_name", matched=True)
+    assert all(r["_matched"] for r in srt)
+    assert "_matched" not in store.preview(Audience("person", expr), limit=3)[0]
+    assert store.preview(Audience("person"), limit=2, matched=True)[0]["_matched"] == []

@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "engine"))
 import pipeline  # noqa: E402
-from audience_engine.crypto import derive_keys, load_keyinfo  # noqa: E402
+from audience_engine.crypto import load_keyinfo, unlock_keys  # noqa: E402
 from audience_engine.query import ExpressionError, Ref, parse  # noqa: E402
 from audience_engine.store import AudienceStore, normalize  # noqa: E402
 
@@ -123,7 +123,7 @@ def trait_sizes(con, schema, table):
 
 def change_report(store, old_root, passphrase, top=25):
     """Counts-only comparison of the new drive (store) with the old drive."""
-    keys = derive_keys(passphrase, load_keyinfo(os.path.join(old_root, "data", "keyinfo.json")))
+    keys = unlock_keys(passphrase, load_keyinfo(os.path.join(old_root, "data", "keyinfo.json")))
     db = os.path.join(old_root, "data", "audience.duckdb").replace("'", "''")
     con = store.con
     con.execute(f"ATTACH '{db}' AS old (ENCRYPTION_KEY '{keys.db_key_hex}', READ_ONLY)")

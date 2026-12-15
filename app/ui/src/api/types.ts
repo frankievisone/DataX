@@ -29,6 +29,10 @@ export interface Info {
   employment_links?: number | null;
   /** Contact kinds on the drive: "email", "phone", "maid" (mobile ad IDs). Missing on older drives. */
   contact_kinds?: string[] | null;
+  /** The AUDIENCE folder this session opened. */
+  drive?: string;
+  /** This app's version. */
+  app_version?: string;
 }
 
 export interface ExportLayout {
@@ -71,7 +75,10 @@ export interface CountResult {
   reach: Reach | null;
 }
 
-export type Row = Record<string, string | number | null>;
+export type Row = Record<string, string | number | null | string[]> & {
+  /** With `matched: true`: the trait codes of the view's own rules that this record has. */
+  _matched?: string[];
+};
 
 export interface PreviewResult {
   columns: string[];
@@ -150,6 +157,7 @@ export type ErrorCode =
   | "EXPORT_FAILED"
   | "DISK_FULL"
   | "DAMAGED"
+  | "CANCELLED"
   | "INTERNAL";
 
 export class ApiError extends Error {
@@ -198,9 +206,13 @@ export interface Api {
   browseTraits(entity: Entity, domain: string, opts?: BrowseOptions): Promise<{ total: number; items: BrowseItem[] }>;
   listPlaces(entity: Entity, level: PlaceLevel, parent?: string): Promise<TraitHit[]>;
   count(audience: Audience): Promise<CountResult>;
-  preview(audience: Audience, opts: { limit: number; offset: number; sort?: string; desc?: boolean; reveal?: boolean }): Promise<PreviewResult>;
+  preview(audience: Audience, opts: { limit: number; offset: number; sort?: string; desc?: boolean; reveal?: boolean; matched?: boolean }): Promise<PreviewResult>;
   export(audience: Audience, opts: ExportOptions,
          onProgress?: (done: number, total: number) => void): Promise<ExportResult>;
+  /** Stop the running export: it ends with CANCELLED and keeps no file. False: none running. */
+  cancelExport(): Promise<boolean>;
+  /** New passphrase for the drive; WRONG_PASSPHRASE if `current` is not right, INVALID if `next` is too weak. */
+  changePassphrase(current: string, next: string): Promise<void>;
   insight(audience: Audience): Promise<Insight>;
   /** Write the insight as a CSV (default: exports/<label>-insight-<date>.csv). */
   insightExport(audience: Audience, label: string, path?: string): Promise<{ path: string; rows: number }>;

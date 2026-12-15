@@ -116,6 +116,9 @@ const optouts: (OptOutEntry & { key: number })[] = [];
 const saved: SavedAudience[] = [];
 const exportLog: ExportLogEntry[] = [];
 let unlocked = false;
+let passphrase = "demo";
+let cancelRequested = false;
+let exportRunning = false;
 const lockHandlers = new Set<(r: LockReason) => void>();
 // Browser preview only: add ?slow to the address to stretch every wait (to see loading states).
 const SLOW = typeof location !== "undefined" && new URLSearchParams(location.search).has("slow") ? 9 : 1;
@@ -170,9 +173,9 @@ export const MOCK_LAYOUTS = [
 
 export const mockApi: Api = {
   findDrives: () => delay([{ path: "/Volumes/T7/AUDIENCE", label: "T7 (mock data)" }]),
-  unlock: async (_drive, passphrase) => {
+  unlock: async (_drive, given) => {
     await delay(null, 400);
-    if (passphrase !== "demo") throw new ApiError("WRONG_PASSPHRASE", "Wrong passphrase (the mock passphrase is: demo)");
+    if (given !== passphrase) throw new ApiError("WRONG_PASSPHRASE", passphrase === "demo" ? "Wrong passphrase (the mock passphrase is: demo)" : "Wrong passphrase");
     unlocked = true;
     return mockApi.info();
   },
@@ -184,7 +187,7 @@ export const mockApi: Api = {
     need();
     return { people: DATA.person.length, businesses: DATA.business.length, build_date: "2026-12-13", snapshot_id: "mock",
              schema_version: 1, low_memory_mode: false, opt_outs: optouts.filter((o) => o.matched).length, synthetic: true,
-             warnings: [],
+             warnings: [], drive: "/Volumes/T7/AUDIENCE", app_version: "0.1.0",
              export_layouts: MOCK_LAYOUTS, contact_kinds: ["email", "maid", "phone"], employment_links: 1,
              known_limits: [
                "Nobody under 18 is included.",
@@ -250,7 +253,7 @@ export const mockApi: Api = {
     const reach = { email: recs.filter((r) => r.key % 7 !== 0).length, phone: recs.filter((r) => r.key % 4 !== 0).length };
     return delay({ count: recs.length, ms: Math.round(performance.now() - t0), description: describe(a), reach }, 80);
   },
-  preview: async (a, { limit, offset, sort, desc, reveal }) => {
+  preview: async (a, { limit, offset, sort, desc, reveal, matched }) => {
     need();
     const t0 = performance.now();
     let recs = resolve(a);
@@ -258,13 +261,14 @@ export const mockApi: Api = {
     const rows = recs.slice(offset, offset + limit).map((r) => {
       const row = { ...r.row };
       if (a.employer_expr && EMPLOYER.has(r.key)) row.employer = String(DATA.business[EMPLOYER.get(r.key)!].row.name);
+      if (matched) row._matched = a.expr ? [...refs(parse(a.expr))].sort().filter((c) => r.traits.has(c)) : [];
       if (!reveal) {
         row.email_1 = maskEmail(row.email_1 as string);
         row.phone_1 = maskPhone(row.phone_1 as string);
       }
       return row;
     });
-    return delay({ columns: rows[0] ? Object.keys(rows[0]) : [], rows, total: recs.length, ms: Math.round(performance.now() - t0) });
+    return delay({ columns: rows[0] ? Object.keys(rows[0]).filter((c) => !c.startsWith("_")) : [], rows, total: recs.length, ms: Math.round(performance.now() - t0) });
   },
   export: async (a, { label, columns, path, layout = "standard", splitRows, dataSheet = true, maxIdentifiers = 3 }, onProgress) => {
     need();
@@ -278,9 +282,16 @@ export const mockApi: Api = {
     if (path && !path.toLowerCase().endsWith(".csv")) throw new ApiError("INVALID", "The export file name must end in .csv");
     const recs = resolve(a);
     const total = recs.length;
-    for (let done = 0; done < total; done += Math.max(1, Math.ceil(total / 5))) {
-      onProgress?.(done, total);
-      await delay(null, 150);
+    cancelRequested = false;
+    exportRunning = true;
+    try {
+      for (let done = 0; done < total; done += Math.max(1, Math.ceil(total / 5))) {
+        onProgress?.(done, total);
+        await delay(null, 150);
+        if (cancelRequested) throw new ApiError("CANCELLED", "Export stopped. No file was kept.");
+      }
+    } finally {
+      exportRunning = false;
     }
     onProgress?.(total, total);
     // Rows per layout, roughly as the core writes them.
@@ -301,6 +312,19 @@ export const mockApi: Api = {
                      employer_expr: a.employer_expr, rows, file: base(paths[0]), columns: columns ?? null, seconds: 0.8,
                      layout, records: total, files: paths.map(base), ...(sheet ? { data_sheet: base(sheet) } : {}) });
     return { rows, records: total, path: paths[0], paths, data_sheet: sheet, seconds: 0.8 };
+  },
+  cancelExport: async () => {
+    if (!exportRunning) return false;
+    cancelRequested = true;
+    return true;
+  },
+  changePassphrase: async (current, next) => {
+    need();
+    await delay(null, 500);
+    if (current !== passphrase) throw new ApiError("WRONG_PASSPHRASE", "The current passphrase is not right");
+    if ([...next].length < 12) throw new ApiError("INVALID", "Use at least 12 characters for the new passphrase (several random words are best)");
+    if (next === current) throw new ApiError("INVALID", "The new passphrase is the same as the current one");
+    passphrase = next;
   },
   insight: async (a) => {
     need();

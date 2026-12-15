@@ -12,6 +12,7 @@
     python -m audience_engine.cli export --expr '...' --layout mailing --split-rows 50000
     python -m audience_engine.cli optout --email someone@example.com   (or --phone, --csv, --name First Last ZIP)
     python -m audience_engine.cli log    [--limit 20]
+    python -m audience_engine.cli change-passphrase   (asks for the new one twice)
 
 The passphrase comes from AUD_PASSPHRASE or a prompt.
 """
@@ -71,6 +72,7 @@ def main(argv=None):
     g.add_argument("--email"); g.add_argument("--phone"); g.add_argument("--csv")
     g.add_argument("--name", nargs=3, metavar=("FIRST", "LAST", "ZIP"), help="person by name and ZIP")
     lg = sub.add_parser("log"); lg.add_argument("--limit", type=int, default=20)
+    sub.add_parser("change-passphrase", help="give the drive a new passphrase (data is not rewritten)")
     a = ap.parse_args(argv)
     if not a.drive:
         ap.error("set --drive or AUD_DRIVE to the AUDIENCE folder")
@@ -119,6 +121,16 @@ def main(argv=None):
             else:
                 n = store.optout("email" if a.email else "phone", a.email or a.phone, a.entity)
             print(f"Opted out {n} matching record(s).")
+        if a.cmd == "change-passphrase":
+            new = os.environ.get("AUD_NEW_PASSPHRASE") or getpass.getpass("New passphrase: ")
+            if "AUD_NEW_PASSPHRASE" not in os.environ and getpass.getpass("New passphrase again: ") != new:
+                print("The two new passphrases differ; nothing changed.", file=sys.stderr); return 1
+            try:
+                store.change_passphrase(pw, new)
+            except (UnlockError, ValueError) as e:
+                print(f"Not changed: {e}", file=sys.stderr); return 1
+            print("Passphrase changed. Copies of the drive made before now (backups) still open with the old\n"
+                  "passphrase: copy data/keyinfo.json and MANIFEST.sha256 to each backup.")
         if a.cmd == "log":
             for e in store.export_log(a.limit):
                 print(f"{e['time']}  {e['rows']:>9,} rows  {e['file']}  {e['audience']}")

@@ -79,6 +79,15 @@ export function CountCard({ state, count, info, onSave, onExport }: {
         : sentence(state.groups);
   const reach = count.data?.reach;
   const shown = useTween(n);
+  // How far the last edit moved the count (same kind of record only); hidden when it didn't move.
+  const [delta, setDelta] = useState<number | null>(null);
+  const settled = useRef<{ n: number; mode: string } | null>(null);
+  useEffect(() => {
+    if (!ok || count.loading) return;
+    const p = settled.current;
+    setDelta(p && p.mode === state.mode && p.n !== n ? n - p.n : null);
+    settled.current = { n, mode: state.mode };
+  }, [ok, count.loading, n, state.mode]);
   const pct = ok ? percent(n, all) : "";
   return (
     <section className="hero count" aria-label="Live count" aria-live="polite" aria-busy={count.loading}>
@@ -97,6 +106,12 @@ export function CountCard({ state, count, info, onSave, onExport }: {
       </div>
       <p className="hero-meta">
         {ok ? <>{pct && `${pct} of `}{full(all)} {business ? "businesses" : "records"}<span className="ms"> · {count.data!.ms} ms</span></> : `of ${full(all)} ${business ? "businesses" : "records"}`}
+        {ok && delta !== null && (
+          <span key={`${n}-${delta}`} className={`delta ${delta < 0 ? "down" : "up"}`}>
+            <span aria-hidden="true">{delta < 0 ? "▾" : "▴"}</span>{delta < 0 ? "−" : "+"}{full(Math.abs(delta))}
+            <span className="sr-only"> from the last change</span>
+          </span>
+        )}
       </p>
       <div className={`share ${count.loading ? "scan" : ""}`} aria-hidden="true"><span style={{ width: ok && all > 0 ? `${Math.min(100, (n / all) * 100)}%` : 0 }} /></div>
       {reach && (

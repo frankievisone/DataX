@@ -2,13 +2,15 @@
 //! Port of `engine/audience_engine/store.py`. Results must match the Python engine and
 //! the answer key in tests/golden/answers.json.
 
-use crate::crypto::{decrypt_blob, derive_keys, encrypt_blob, random_nonce, KeyInfo};
+use crate::crypto::{check_new_passphrase, decrypt_blob, encrypt_blob, random_nonce, rewrap, unlock_keys, CryptoError, KeyInfo, Keys};
 use crate::query::{evaluate, parse, refs, to_text, ExpressionError, Node};
 use crate::search::{Match, Trait, TraitIndex};
 use crate::sysinfo::total_ram_bytes;
 use std::collections::VecDeque;
 use duckdb::types::Value as DValue;
 use duckdb::{params, Connection};
+/// Stops a running query from another thread (export cancel).
+pub use duckdb::InterruptHandle;
 use roaring::RoaringBitmap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -35,6 +37,8 @@ pub enum StoreError {
     Crypto(crate::crypto::CryptoError),
     /// An encrypted list in data/ can't be read and has no readable copy.
     Damaged(String),
+    /// The export was stopped on request; no file was kept.
+    Cancelled,
 }
 
 impl std::fmt::Display for StoreError {
@@ -48,6 +52,7 @@ impl std::fmt::Display for StoreError {
             StoreError::Db(e) => write!(f, "Database error: {e}"),
             StoreError::Io(e) => write!(f, "File error: {e}"),
             StoreError::Crypto(e) => write!(f, "{e}"),
+            StoreError::Cancelled => write!(f, "Export stopped. No file was kept."),
             StoreError::Damaged(n) => write!(
                 f,
                 "The file data/{n} on this drive is damaged and has no readable copy. Restore data/{n} from your backup of the drive."
@@ -213,6 +218,8 @@ pub struct Store {
     traits: HashMap<Entity, TraitIndex>,
     cache: BitmapCache,
     optout_key: [u8; 32],
+    /// The drive's keys, kept to check the current passphrase when it is changed.
+    keys: Keys,
     pub optouts: Vec<OptOutEntry>,
     pub saved: Vec<SavedAudience>,
     /// Problems found when opening (a list restored from its copy), shown once unlocked.
@@ -353,11 +360,14 @@ pub struct ExportOptions {
     pub split_rows: Option<u64>,
     pub data_sheet: bool,
     pub batch: usize,
+    /// Set from another thread to stop the export at the next batch (with
+    /// `Store::interrupt_handle` to also stop a query that is running).
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Default for ExportOptions {
     fn default() -> Self {
-        ExportOptions { columns: None, max_identifiers: 3, layout: "standard".into(), split_rows: None, data_sheet: false, batch: EXPORT_BATCH }
+        ExportOptions { columns: None, max_identifiers: 3, layout: "standard".into(), split_rows: None, data_sheet: false, batch: EXPORT_BATCH, cancel: None }
     }
 }
 
@@ -367,6 +377,19 @@ pub struct ExportOutcome {
     pub records: u64,
     pub paths: Vec<PathBuf>,
     pub data_sheet: Option<PathBuf>,
+}
+
+/// Write a file whole or not at all: a sibling `.new` file, synced, then renamed over it.
+fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".new");
+    let tmp = PathBuf::from(tmp);
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
+    fs::rename(&tmp, path)
 }
 
 fn partial_path(p: &Path) -> PathBuf {
@@ -388,7 +411,10 @@ impl Store {
         }
         let info: KeyInfo = serde_json::from_str(&fs::read_to_string(root.join("data").join("keyinfo.json"))?)
             .map_err(|e| StoreError::Invalid(format!("keyinfo.json: {e}")))?;
-        let keys = derive_keys(passphrase, &info).map_err(StoreError::Crypto)?;
+        let keys = unlock_keys(passphrase, &info).map_err(|e| match e {
+            CryptoError::WrongPassphrase => StoreError::WrongPassphrase,
+            e => StoreError::Crypto(e),
+        })?;
         let ram = total_ram_bytes();
         let low = low_memory.unwrap_or(ram < 30 * (1 << 30));
         let tmp = root.join("tmp");
@@ -432,6 +458,7 @@ impl Store {
             samples: HashMap::new(),
             cache: BitmapCache::new((ram as f64 * if low { 0.05 } else { 0.25 }) as usize),
             optout_key: keys.optout_key,
+            keys: keys.clone(),
             optouts: Vec::new(),
             saved: Vec::new(),
             warnings: Vec::new(),
@@ -514,6 +541,53 @@ impl Store {
     }
 
     /// The AUDIENCE folder this store was opened from.
+    /// Something another thread can use to stop the query running now (export cancel).
+    pub fn interrupt_handle(&self) -> std::sync::Arc<InterruptHandle> {
+        self.con.interrupt_handle()
+    }
+
+    /// Python `change_passphrase`: re-wrap the drive's keys under `new` in data/keyinfo.json
+    /// (written whole or not at all) and give MANIFEST.sha256 its new fingerprint.
+    pub fn change_passphrase(&mut self, current: &str, new: &str) -> Result<()> {
+        let path = self.root.join("data").join("keyinfo.json");
+        let info: KeyInfo = serde_json::from_str(&fs::read_to_string(&path)?)
+            .map_err(|e| StoreError::Invalid(format!("keyinfo.json: {e}")))?;
+        let ok = matches!(unlock_keys(current, &info), Ok(k) if k == self.keys);
+        if !ok {
+            return Err(StoreError::WrongPassphrase);
+        }
+        check_new_passphrase(current, new).map_err(StoreError::Invalid)?;
+        let next = rewrap(&self.keys, new, &info, None, None).map_err(StoreError::Crypto)?;
+        write_whole(&path, (serde_json::to_string_pretty(&next).unwrap_or_default()).as_bytes())?;
+        self.update_manifest_line("data/keyinfo.json")?;
+        Ok(())
+    }
+
+    /// Python `update_manifest_line`. False when there is no manifest or it lacks `rel`.
+    fn update_manifest_line(&self, rel: &str) -> Result<bool> {
+        let manifest = self.root.join("MANIFEST.sha256");
+        if !manifest.exists() {
+            return Ok(false);
+        }
+        let file = rel.split('/').fold(self.root.clone(), |p, part| p.join(part));
+        let digest: String = self.con.query_row(
+            "SELECT sha256(content) FROM read_blob(?)", params![file.display().to_string()], |r| r.get(0))?;
+        let text = fs::read_to_string(&manifest)?;
+        let mut found = false;
+        let lines: Vec<String> = text.split('\n').map(|l| {
+            if l.ends_with(&format!("  {rel}")) {
+                found = true;
+                format!("{digest}  {rel}")
+            } else {
+                l.to_string()
+            }
+        }).collect();
+        if found {
+            write_whole(&manifest, lines.join("\n").as_bytes())?;
+        }
+        Ok(found)
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -760,6 +834,13 @@ impl Store {
 
     /// Rows as JSON objects. Emails and phones are masked unless `reveal` (see app-api.md).
     pub fn preview(&mut self, aud: &Audience, limit: usize, offset: usize, sort: Option<&str>, desc: bool, reveal: bool) -> Result<Vec<Map<String, Value>>> {
+        self.preview_with(aud, limit, offset, sort, desc, reveal, false)
+    }
+
+    /// As `preview`; with `matched`, each row also gets "_matched": the trait codes of the
+    /// view's main expression (sorted) that the record has (Python `preview(matched=True)`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn preview_with(&mut self, aud: &Audience, limit: usize, offset: usize, sort: Option<&str>, desc: bool, reveal: bool, matched: bool) -> Result<Vec<Map<String, Value>>> {
         let _total = Prof::new("preview total".to_string());
         let t_res = Prof::new("preview resolve".to_string());
         let mut keys = self.resolve(aud)?;
@@ -773,7 +854,24 @@ impl Store {
         self.prepare_rows(aud, &keys)?;
         drop(t_prep);
         let range = if sort.is_none() { keys.min().zip(keys.max()) } else { None };
-        let sql = self.rows_sql_range(aud, None, 3, sort, desc, Some(limit), off, range)?;
+        let mut sql = self.rows_sql_range(aud, None, 3, sort, desc, Some(limit), off, range)?;
+        if matched {
+            sql = format!("SELECT b.{} AS _key, {}", aud.entity.key(), &sql["SELECT ".len()..]);
+        }
+        let marks: Vec<(String, RoaringBitmap)> = if matched {
+            let codes: Vec<String> = match &aud.expr {
+                Some(x) if !x.trim().is_empty() => refs(&parse(x)?).into_iter().collect(),
+                _ => Vec::new(),
+            };
+            let mut v = Vec::new();
+            for c in codes {
+                let bm = self.bitmap(aud.entity, &c)?;
+                v.push((c, bm));
+            }
+            v
+        } else {
+            Vec::new()
+        };
         let _t = Prof::new("preview query".to_string());
         let mut st = self.con.prepare(&sql)?;
         let mut rows = st.query([])?;
@@ -791,6 +889,13 @@ impl Store {
                     DValue::Text(s) => Value::String(s),
                     other => Value::String(format!("{other:?}")),
                 });
+            }
+            if matched {
+                let k = m.shift_remove("_key").and_then(|v| v.as_u64()).unwrap_or(u64::MAX);
+                let hit: Vec<Value> = marks.iter()
+                    .filter(|(_, bm)| u32::try_from(k).is_ok_and(|k| bm.contains(k)))
+                    .map(|(c, _)| Value::String(c.clone())).collect();
+                m.insert("_matched".into(), Value::Array(hit));
             }
             if !reveal {
                 for (name, v) in m.iter_mut() {
@@ -877,6 +982,8 @@ impl Store {
                 .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect());
             (sql, header)
         };
+        let cancel = opts.cancel.clone();
+        let stopped = move || cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::SeqCst));
         let keys = self.resolve(aud)?;
         let records = keys.len();
         if let Some(emp) = aud.employer_expr.clone() {
@@ -915,6 +1022,9 @@ impl Store {
                         chunks.push(&[]); // still write the header
                     }
                     for (i, chunk) in chunks.iter().enumerate() {
+                        if stopped() {
+                            return Err(StoreError::Cancelled);
+                        }
                         let bm: RoaringBitmap = chunk.iter().copied().collect();
                         self.load_keys("sel", aud.entity.key(), &bm)?;
                         let range = chunk.first().zip(chunk.last()).map(|(a, b)| (*a, *b));
@@ -935,6 +1045,9 @@ impl Store {
                 let mut part = 0usize;
                 let mut done = 0u64;
                 loop {
+                    if stopped() {
+                        return Err(StoreError::Cancelled);
+                    }
                     let (target, sql) = match opts.split_rows {
                         None => (path.to_path_buf(), layout_sql.clone()),
                         Some(n) => (part_path(part), format!("{layout_sql} LIMIT {n} OFFSET {}", part as u64 * n)),
@@ -967,6 +1080,11 @@ impl Store {
             Ok(())
         })();
         let _ = fs::remove_file(&tmp);
+        // A query interrupted by a cancel fails with a database error: report the cancel.
+        let result = match result {
+            Err(StoreError::Db(_)) if stopped() => Err(StoreError::Cancelled),
+            r => r,
+        };
         if let Err(e) = result {
             for (p, _) in &written {
                 let _ = fs::remove_file(p);

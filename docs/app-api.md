@@ -40,7 +40,8 @@ interface TraitHit {
 
 interface ErrorBody { code: ErrorCode; message: string } // message is user-readable
 type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TRAIT"
-  | "BAD_EXPRESSION" | "INVALID" | "EXPORT_FAILED" | "DISK_FULL" | "DAMAGED" | "INTERNAL";
+  | "BAD_EXPRESSION" | "INVALID" | "EXPORT_FAILED" | "DISK_FULL" | "DAMAGED" | "CANCELLED" | "INTERNAL";
+// CANCELLED (export): stopped with cancel_export; no file of that export is kept.
 // DAMAGED (unlock): data/optouts.enc or saved.enc is unreadable and so are its .new/.bak
 // copies; the message says which file to restore from the drive backup.
 ```
@@ -52,11 +53,11 @@ type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TR
 | `find_drives` | none | `{ path: string, label: string }[]` | Folders with `data/audience.duckdb`, in this order: the `--drive <path>` argument (the Linux launcher passes it), the folder the app runs from (walking up), then `AUDIENCE` folders on mounted volumes: Windows drive letters, macOS `/Volumes/*`, Linux `/media/$USER/*`, `/run/media/$USER/*`, `/media/*`, `/mnt/*` |
 | `unlock` | `{ drive: string, passphrase: string }` | `Info` | Argon2id takes ~0.5 s by design; show a spinner |
 | `lock` | none | `null` | |
-| `info` | none | `Info` | `{ people, businesses, build_date, snapshot_id, schema_version, low_memory_mode, opt_outs, synthetic, warnings, known_limits, export_layouts: { name, label, summary, entities, needs }[], employment_links, contact_kinds }` (`entities`: which of person/business a layout is for; `needs`: a contact kind the drive must have, listed in `contact_kinds` (`email`, `phone`, `maid`; `null` on older drives); employment_links: person-to-employer links on the drive, `null` on drives built before it was recorded; `0` hides "People at businesses". warnings: problems found at unlock, e.g. a list restored from its `.bak` copy; the UI shows them once) |
+| `info` | none | `Info` | `{ app_version, drive, people, businesses, build_date, snapshot_id, schema_version, low_memory_mode, opt_outs, synthetic, warnings, known_limits, export_layouts: { name, label, summary, entities, needs }[], employment_links, contact_kinds }` (`entities`: which of person/business a layout is for; `needs`: a contact kind the drive must have, listed in `contact_kinds` (`email`, `phone`, `maid`; `null` on older drives); employment_links: person-to-employer links on the drive, `null` on drives built before it was recorded; `0` hides "People at businesses". warnings: problems found at unlock, e.g. a list restored from its `.bak` copy; the UI shows them once) |
 | `search_traits` | `{ entity, query, limit?: 15, include_geo?: true }` | `TraitHit[]` | Suggestions only; nothing is added automatically |
 | `list_places` | `{ entity, level: "state"\|"county"\|"zip5"\|"dma"\|"cbsa", parent?: string }` | `TraitHit[]` | Feeds the geography picker; `parent` = state code to list its counties/ZIPs |
 | `count` | `{ audience }` | `{ count: number, ms: number, description: string, reach: { email: number, phone: number } \| null }` | Debounce 250 ms in the UI; cancel stale calls. `reach`: how many of the count have at least one email / phone (opt-outs removed); `null` on drives built before session six |
-| `preview` | `{ audience, limit: 100, offset: 0, sort?: column, desc?: bool, reveal?: false }` | `{ columns: string[], rows: object[], total: number, ms: number }` | Rows are masked unless `reveal` |
+| `preview` | `{ audience, limit: 100, offset: 0, sort?: column, desc?: bool, reveal?: false, matched?: false }` | `{ columns: string[], rows: object[], total: number, ms: number }` | Rows are masked unless `reveal`. `matched`: each row also gets `_matched`, the sorted trait codes of the audience's own expression that the record has (the Matches column); names starting with `_` are never in `columns`. Same as Python `preview(..., matched=True)` |
 | `export` | `{ audience, label, columns?: string[], max_identifiers?: 3, path?: string, layout?: "standard", split_rows?: number, data_sheet?: true }` | `{ rows, records, path, paths, data_sheet, seconds }` | Emits `export_progress` events `{ done, total }`; default path `exports/<label>-<date>.csv`. `layout`: one of `info.export_layouts` (docs/exports.md); `columns` only with `standard`: base column names plus `emails`, `phones` and (people) `employer`, in that output order; omitted = every column. `split_rows`: files of that many rows named `<name>-001.csv`... (`paths` lists them). `data_sheet`: writes `<name>-datasheet.txt`. `path` may be a file ending in `.csv` or a folder (the default file name is used inside it) |
 | `optout_add` | `{ entity, kind: "email"\|"phone", value }` | `{ matched: number }` | Takes effect for every later call immediately |
 | `optout_add_person` | `{ first_name, last_name, zip5 }` | `{ matched: number }` | Case-insensitive; ZIP padded to 5 digits; a request with no match is kept on file (shown as `(name)`) |
@@ -68,6 +69,8 @@ type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TR
 | `insight` | `{ audience }` | `{ entity, count, everyone, breakdowns: [{ dimension, label, values: [{ value, count, everyone }] }], profile: { sample_every, audience, everyone, min_count, too_small, standouts, common } }` | Who is in the audience compared with everyone. Breakdowns: people by state, age band and gender; businesses by state, industry and company size ("Unknown" last; count-ordered dimensions leave out values with no one in the audience). `profile` counts traits on every `sample_every`-th record (pipeline `--profile-sample`, default 2,000,000 records; 1 = everyone): `too_small` under 100 sampled records; only traits held by at least `min_count` = max(10, sampled/50). `standouts`: up to 20 with index above 100 that are not in the audience's own expression, highest index first; `common`: the 10 most held. Items are `{ code, label, domain, count, everyone, in_definition }`. Geography is never profiled; sensitive traits are left out when `compliance.yaml` has `insight_leaves_out_sensitive_traits: true`. Same JSON as Python `Store.insight` (answer key `insights`) |
 | `insight_export` | `{ audience, label, path?: string }` | `{ path, rows }` | CSV `section,value,audience,audience_pct,everyone,everyone_pct,index`, default `exports/<label>-insight-<date>.csv`; byte-identical to Python `Store.insight_csv` (answer key `insight_csvs`). Counts only, no contacts |
 | `export_log` | `{ limit?: 100 }` | `{ time, audience, entity, expr, employer_expr, rows, file, columns, seconds, layout, records, files, data_sheet }[]`, newest first | From `logs/exports.log` (one JSON object per line; `time` is UTC ISO 8601) |
+| `cancel_export` | none | `boolean` | Stops the running export at the next batch (and interrupts the query in progress); `export` then fails with `CANCELLED` and every file it wrote is removed. `false` when no export is running. Not blocked by the session lock |
+| `change_passphrase` | `{ current, new }` | `null` | Re-wraps the drive's key: `data/keyinfo.json` gets a new salt and `wrapped_key_b64`, and its line in `MANIFEST.sha256` is rewritten; the data is not re-encrypted, and backups still open with the old passphrase. `WRONG_PASSPHRASE` "The current passphrase is not right"; `INVALID` for under 12 characters or the same passphrase. The session stays unlocked. Same files as Python `Store.change_passphrase` and `audience_engine.cli change-passphrase` |
 | `reveal_export` | `{ path }` | `null` | Shows an exported CSV in Finder / Explorer / the file manager. Only an existing `.csv` file, only while unlocked. Implemented in Rust with the opener plugin; the UI holds no opener permission |
 
 ## Events (core -> UI)
@@ -87,7 +90,7 @@ type ErrorCode = "LOCKED" | "WRONG_PASSPHRASE" | "DRIVE_NOT_FOUND" | "UNKNOWN_TR
 `app/src-tauri/src/api.rs` holds each command as a plain function (tested in
 `app/src-tauri/tests/api.rs`); `src/lib.rs` wraps them with `#[tauri::command(async)]` so
 long work never blocks the window. Error codes: `WRONG_PASSPHRASE`, `DRIVE_NOT_FOUND`,
-`UNKNOWN_TRAIT`, `BAD_EXPRESSION`, `INVALID`, `DISK_FULL`, `LOCKED`, `INTERNAL`.
+`UNKNOWN_TRAIT`, `BAD_EXPRESSION`, `INVALID`, `DISK_FULL`, `LOCKED`, `CANCELLED`, `INTERNAL`.
 
 ## Tauri configuration requirements
 

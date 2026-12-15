@@ -27,6 +27,7 @@ impl From<StoreError> for ApiError {
             StoreError::Expression(_) => "BAD_EXPRESSION",
             StoreError::Invalid(_) => "INVALID",
             StoreError::Damaged(_) => "DAMAGED",
+            StoreError::Cancelled => "CANCELLED",
             StoreError::Io(io) if io.kind() == std::io::ErrorKind::StorageFull => "DISK_FULL",
             _ => "INTERNAL",
         };
@@ -51,11 +52,17 @@ pub struct AppState {
     pub drive_arg: Option<PathBuf>,
     /// Folder of the running executable, for finding the drive the app lives on.
     pub app_dir: Option<PathBuf>,
+    /// Set by `cancel_export`; read by the running export between batches. Outside the
+    /// session lock, which the export holds while it runs.
+    pub export_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Stops the export's running query when cancelled; present only while one runs.
+    pub export_interrupt: Mutex<Option<std::sync::Arc<audience_core::store::InterruptHandle>>>,
 }
 
 impl AppState {
     pub fn new(session: Session, drive_arg: Option<PathBuf>, app_dir: Option<PathBuf>) -> Self {
-        AppState { session: Mutex::new(session), drive_arg, app_dir }
+        AppState { session: Mutex::new(session), drive_arg, app_dir,
+                   export_cancel: Default::default(), export_interrupt: Mutex::new(None) }
     }
     fn session(&self) -> std::sync::MutexGuard<'_, Session> {
         self.session.lock().unwrap_or_else(|p| p.into_inner())
@@ -132,6 +139,10 @@ pub struct Info {
     pub employment_links: Option<u64>,
     /// Contact kinds on the drive ("email", "phone", "maid"); `None` on older drives.
     pub contact_kinds: Option<Vec<String>>,
+    /// The AUDIENCE folder this session opened.
+    pub drive: String,
+    /// This app's version (Cargo package version).
+    pub app_version: String,
 }
 
 fn info_of(s: &Store) -> Info {
@@ -159,6 +170,8 @@ fn info_of(s: &Store) -> Info {
         contact_kinds: m.get("contact_kinds").and_then(Value::as_array)
             .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()),
         employment_links: m.get("employment_links").and_then(Value::as_u64),
+        drive: s.root().display().to_string(),
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
     }
 }
 
@@ -281,15 +294,17 @@ pub struct PreviewOpts {
     pub sort: Option<String>,
     pub desc: Option<bool>,
     pub reveal: Option<bool>,
+    /// Add "_matched" to each row: the view's traits the record has.
+    pub matched: Option<bool>,
 }
 
 pub fn preview(st: &AppState, audience: &Audience, o: &PreviewOpts) -> ApiResult<PreviewResult> {
     let t0 = Instant::now();
     Ok(st.session().with_store(|s| {
         let total = s.count(audience)?;
-        let rows = s.preview(audience, o.limit.unwrap_or(100).min(1000), o.offset.unwrap_or(0), o.sort.as_deref(),
-                             o.desc.unwrap_or(false), o.reveal.unwrap_or(false))?;
-        let columns = rows.first().map(|r| r.keys().cloned().collect()).unwrap_or_default();
+        let rows = s.preview_with(audience, o.limit.unwrap_or(100).min(1000), o.offset.unwrap_or(0), o.sort.as_deref(),
+                                  o.desc.unwrap_or(false), o.reveal.unwrap_or(false), o.matched.unwrap_or(false))?;
+        let columns = rows.first().map(|r| r.keys().filter(|k| !k.starts_with('_')).cloned().collect()).unwrap_or_default();
         Ok(PreviewResult { columns, rows, total, ms: t0.elapsed().as_millis() as u64 })
     })?)
 }
@@ -364,7 +379,10 @@ pub fn export<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label: &st
 pub fn export_with<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label: &str, path: Option<&str>,
                                         args: &ExportArgs, progress: F) -> ApiResult<ExportResult> {
     let t0 = Instant::now();
-    Ok(st.session().with_store(|s| {
+    let cancel = st.export_cancel.clone();
+    cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+    let out = st.session().with_store(|s| {
+        *st.export_interrupt.lock().unwrap_or_else(|p| p.into_inner()) = Some(s.interrupt_handle());
         let target: PathBuf = match path {
             Some(p) => {
                 let p = PathBuf::from(p);
@@ -386,8 +404,12 @@ pub fn export_with<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label
             split_rows: args.split_rows,
             data_sheet: args.data_sheet.unwrap_or(true),
             batch: audience_core::store::EXPORT_BATCH,
+            cancel: Some(cancel.clone()),
         };
-        let out = s.export_full(audience, &target, &opts, progress)?;
+        let done = s.export_full(audience, &target, &opts, progress);
+        // Cleared before the session lock is let go, so a late cancel can't stop another query.
+        *st.export_interrupt.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        let out = done?;
         Ok(ExportResult {
             rows: out.rows,
             records: out.records,
@@ -396,6 +418,31 @@ pub fn export_with<F: FnMut(u64, u64)>(st: &AppState, audience: &Audience, label
             data_sheet: out.data_sheet.map(|p| p.display().to_string()),
             seconds: t0.elapsed().as_secs_f64(),
         })
+    });
+    // An export that failed before it started (bad file name...) also leaves no handle.
+    *st.export_interrupt.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    Ok(out?)
+}
+
+/// Stop the export that is running, if any (docs/app-api.md `cancel_export`). It ends with
+/// the error code CANCELLED and keeps no file. Does not wait for the session lock.
+pub fn cancel_export(st: &AppState) -> bool {
+    st.export_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    match st.export_interrupt.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+        Some(h) => {
+            h.interrupt();
+            true
+        }
+        None => false,
+    }
+}
+
+/// Give the drive a new passphrase (docs/app-api.md `change_passphrase`). The session
+/// stays unlocked. WRONG_PASSPHRASE when `current` is not right, INVALID for a weak `new`.
+pub fn change_passphrase(st: &AppState, current: &str, new: &str) -> ApiResult<()> {
+    Ok(st.session().with_store(|s| s.change_passphrase(current, new)).map_err(|e| match ApiError::from(e) {
+        ApiError { code: "WRONG_PASSPHRASE", .. } => ApiError { code: "WRONG_PASSPHRASE", message: "The current passphrase is not right".into() },
+        other => other,
     })?)
 }
 

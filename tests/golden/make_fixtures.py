@@ -18,13 +18,27 @@ from pyroaring import BitMap
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "engine"))
-from audience_engine.crypto import TEST_KDF, DEFAULT_KDF, derive_keys, encrypt_blob  # noqa: E402
+from audience_engine.crypto import TEST_KDF, DEFAULT_KDF, derive_keys, encrypt_blob, rewrap  # noqa: E402
 
 OUT = os.path.join(ROOT, "core", "tests", "fixtures")
 
 
+def wrapped_keys():
+    """keys_wrapped.json: a keyinfo.json after a passphrase change (crypto.py), for Rust."""
+    info = dict(TEST_KDF, salt_b64=base64.b64encode(bytes(range(16))).decode())
+    keys = derive_keys("the passphrase the drive was built with", info)
+    out = []
+    for name, pw in [("changed", "a new passphrase after a change"), ("unicode", "ünïcode passphrase 🔒 here")]:
+        wrapped = rewrap(keys, pw, info, salt=bytes(range(16, 32)), nonce=bytes(range(12)))
+        out.append({"name": name, "passphrase": pw, "keyinfo": wrapped,
+                    "db_key_hex": keys.db_key_hex, "optout_key_hex": keys.optout_key.hex()})
+    with open(os.path.join(OUT, "keys_wrapped.json"), "w") as f:
+        json.dump(out, f, indent=2, ensure_ascii=False)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    wrapped_keys()
     cases = []
     for name, kdf, pw in [("test_kdf", TEST_KDF, "correct horse battery staple"),
                           ("default_kdf", DEFAULT_KDF, "a much longer passphrase with ünïcode 🔒")]:
@@ -65,4 +79,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--wrapped-only"]:
+        wrapped_keys()
+    else:
+        main()

@@ -4,7 +4,8 @@ This file is for the next person, or the next Claude account, picking up this pr
 Read it first, then `CLAUDE.md` (rules, status, decisions), then `SPEC.md` (the full
 spec). `docs/phase-plans.md` has the checklist and done-check for each phase.
 
-Updated 2026-12-15, after session nine (DataX design, rename, every window size). Last commit: see `git log -1`.
+Updated 2026-12-15, after session ten (Settings with passphrase change, Stop export, Matches column, dashboard polish).
+**On your own computer, start with `docs/LOCAL-HANDOFF-PROMPT.md`**: one prompt that takes a fresh clone to a drive ready for the real data. Last commit: see `git log -1`.
 
 ---
 
@@ -38,25 +39,25 @@ the same answers. Python also has the build pipeline and the synthetic data gene
 | 0–2 Setup, synthetic data, build pipeline | Done |
 | 3 Query core (Python + Rust) | Done. Rust matches Python byte-for-byte on the answer key and on a 2 M-person drive |
 | 3c Plain-words search model | **Done except one download**: all-MiniLM-L6-v2 chosen and tested, **98.2 % top-5** (keywords 61.8 %), Python = Rust. Fetch it with `packaging/fetch_model.py` where huggingface.co is reachable |
-| 4 Desktop app | Done: all 18 commands, full UI in the approved **DataX design** (docs/ui-screens.md; app named DataX, DataX icons, loading states built from the logo), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
+| 4 Desktop app | Done: all 24 commands, full UI in the approved **DataX design** (docs/ui-screens.md; app named DataX, DataX icons, loading states built from the logo), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
 | 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow (`package`) **builds all three apps on GitHub** (Linux AppImage, universal Mac app, Windows exe, each with its command-line tool) as `.tar.gz`. The frozen WebView2 runtime is added once its download link is pinned (item 2 below); until then the exe uses the WebView2 built into Windows 10/11. Unsigned until certificates exist. `source/` (vendored deps) done and an offline rebuild proven |
 | 6 Real data | Waiting on the data engineers; done by the owner, outside Claude |
 
-The code is on GitHub at **github.com/frankievisone/audience-explorer** (branch `main`).
+The code is on GitHub at **github.com/frankievisone/DataX** (branch `main`).
 `ci` runs on every push (quick suite on all three OSes; add `[full]` to a commit message, or
 run it by hand, for the full Rust suite). `package` is run by hand from the Actions tab and
 uploads the three app builds as artifacts.
 
 ## 4. Get the code running
 
-Everything is on GitHub: **github.com/frankievisone/audience-explorer** (public, branch
+Everything is on GitHub: **github.com/frankievisone/DataX** (public, branch
 `main`), code only (data is git-ignored, test fixtures are synthetic). CI runs on Linux,
 macOS and Windows on every push; run the `package` workflow from the Actions tab for the
 three app builds (`datax-<os>.tar.gz`; unpack with `tar -xzf`). The old handoff zip is
 out of date: clone instead.
 
 ```bash
-git clone https://github.com/frankievisone/audience-explorer.git datax && cd datax
+git clone https://github.com/frankievisone/DataX.git datax && cd datax
 git log --oneline -5
 ```
 
@@ -83,13 +84,13 @@ data day on synthetic data. The full developer suites:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 156 passed
+python -m pytest -q tests                                        # 162 passed
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
-cd core && cargo test                                            # 16 passed, no DuckDB
-AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 33 passed
-cd ../app/ui && npm ci && npm test                               # 79 passed
+cd core && cargo test                                            # 17 passed, no DuckDB
+AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 37 passed
+cd ../app/ui && npm ci && npm test                               # 85 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
-cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 8 passed
+cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 9 passed
 cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)
 ```
 
@@ -120,16 +121,14 @@ Each item: what to do, then how you know it's done.
 3. **Try the three app builds** from the `package` run's artifacts on a synthetic drive
    (`packaging/assemble_drive.py`), on a real Mac and Windows PC. Check nothing is left
    in the home folder / AppData after a session (Linux: `scripts/linux-session-audit.sh`).
-4. **Rename the GitHub repo to `datax`** (Settings > General > Repository name); GitHub
-   redirects the old URL. Any UI changes: `docs/ui-screens.md`, then the UI.
-5. **Signing (Phase 5).** Add the secrets below and rerun `package`.
+4. **Signing (Phase 5).** Add the secrets below and rerun `package`.
    *Done when* the Mac app opens from exFAT with Wi-Fi off (notarized and stapled) and
    the Windows exe runs without SmartScreen blocking it.
-6. **Real-machine test with the T7** (docs/cross-platform.md matrix: Windows 10/11, macOS
+5. **Real-machine test with the T7** (docs/cross-platform.md matrix: Windows 10/11, macOS
    13+, Ubuntu 22.04/24.04, Fedora; 16 GB and 32 GB+). Done by the owner. *Done when* a
    fresh machine of each OS with no internet runs the app from the drive and the
    benchmark meets SPEC.md targets.
-7. **Phase 6, real data:** `docs/DATA-DAY.md` (one page) and `docs/real-data-runbook.md`, by the owner, **outside Claude**.
+6. **Phase 6, real data:** `docs/DATA-DAY.md` (one page) and `docs/real-data-runbook.md`, by the owner, **outside Claude**.
    First run `python build/check_delivery.py --raw <delivery>`: its report has only counts
    and column names, so it is the one thing from the real data that may be shared with
    Claude when something needs fixing.
@@ -174,7 +173,16 @@ Each item: what to do, then how you know it's done.
 
 ## 9. Prompt to start the next session
 
-Paste this into the new Claude Code session, in the repo:
+**On your own computer, end to end:** paste the prompt in `docs/LOCAL-HANDOFF-PROMPT.md`
+into Claude Code in an empty folder. It clones the repo, installs the pinned tools, runs
+every suite, fetches the search model, runs `ready.py`, the release builds and a synthetic
+rehearsal on the T7, then hands data day to you (Claude never touches the real data).
+
+**Changing the drive's passphrase:** in the app, Settings (⌘/Ctrl ,) > Passphrase, or
+`python -m audience_engine.cli change-passphrase`. Backups keep the old one until you copy
+`data/keyinfo.json` and `MANIFEST.sha256` onto them (docs/real-data-runbook.md).
+
+A shorter prompt for a cloud session, in the repo:
 
 > Read HANDOFF.md, CLAUDE.md and SPEC.md. Follow the hard rules in CLAUDE.md exactly:
 > synthetic data only, no network in the app, Python is the oracle. First run the checks in

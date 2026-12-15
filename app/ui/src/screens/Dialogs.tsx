@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   api, BUSINESS_COLUMNS, isTauri, PERSON_COLUMNS,
-  type Audience, type Entity, type ExportLayout, type ExportLogEntry, type ExportResult, STANDARD_LAYOUT, type Info, type OptOutEntry,
+  type ApiError, type Audience, type Entity, type ExportLayout, type ExportLogEntry, type ExportResult, STANDARD_LAYOUT, type Info, type OptOutEntry,
 } from "../api";
 import { full } from "../lib/format";
 import { isMac } from "../state";
@@ -79,6 +79,9 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
   const [sheet, setSheet] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [running, setRunning] = useState(false);
+  // Stop pressed, waiting for the core to reach the next batch; then "stopped" until the next run.
+  const [stopping, setStopping] = useState(false);
+  const [stopped, setStopped] = useState(false);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ref = useDialog(onClose, running);
@@ -103,6 +106,8 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
   const run = async () => {
     if (!canRun) return;
     setError(null);
+    setStopped(false);
+    setStopping(false);
     setRunning(true);
     setProgress({ done: 0, total: count });
     try {
@@ -112,10 +117,16 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
         splitRows: split ? rowsPerFile : undefined, dataSheet: sheet,
       }, (done, total) => setProgress({ done, total })));
     } catch (e) {
-      setError((e as Error).message);
+      if ((e as ApiError).code === "CANCELLED") setStopped(true);
+      else setError((e as Error).message);
     } finally {
       setRunning(false);
+      setStopping(false);
     }
+  };
+  const stop = () => {
+    setStopping(true);
+    api.cancelExport().catch(() => setStopping(false));
   };
   const choose = async () => {
     const p = await api.pickExportPath(`${fileStem}.csv`);
@@ -297,9 +308,15 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
                   </div>
                 );
               })() : error ? <p className="error small" role="alert">{error}</p>
+                : stopped ? <p className="stopped-line small" role="status"><span className="dot" aria-hidden="true" />Export stopped. No file was kept.</p>
                 : <span className="muted small">CSV, written to {path ? "the folder you chose" : "the drive's exports folder"}.</span>}
               <span className="spacer" />
-              <button onClick={onClose} disabled={running}>Cancel</button>
+              {running
+                ? <button className="stop" onClick={stop} disabled={stopping} aria-busy={stopping}>
+                    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+                    {stopping ? "Stopping…" : "Stop export"}
+                  </button>
+                : <button onClick={onClose}>Cancel</button>}
               <button className="primary" disabled={!canRun} aria-busy={running} onClick={run}>
                 {download}{running ? "Exporting…" : standard ? `Export ${full(count)} rows` : "Export file"}
               </button>

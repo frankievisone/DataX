@@ -142,3 +142,22 @@ def test_printed_report(setup, capsys):
     refresh.print_report(setup["report"])
     out = capsys.readouterr().out
     assert "People" in out and "Solar" in out and "match nobody" in out and "places:" in out
+
+
+def test_refresh_after_a_passphrase_change(setup, raw_dir):
+    # A drive whose passphrase was changed in the app refreshes with the new passphrase,
+    # and the new drive opens with it too, carrying the same opt-outs.
+    changed = setup["base"] / "changed" / "AUDIENCE"
+    shutil.copytree(setup["old"], changed, ignore=shutil.ignore_patterns("tmp", "exports"))
+    new_pw = "the changed drive passphrase"
+    s = AudienceStore.open(str(changed), PASSPHRASE)
+    s.change_passphrase(PASSPHRASE, new_pw)
+    s.close()
+    out = setup["base"] / "changed-new" / "AUDIENCE"
+    refresh.refresh(str(changed), raw_dir, str(out), new_pw, ARGS, log=lambda *_: None)
+    s = AudienceStore.open(str(out), new_pw)
+    try:
+        assert len(s.optouts.entries) == len(setup["old_optouts"])
+        assert {x["name"] for x in s.saved_list()} == {"Ohio homeowners", "Solar"}
+    finally:
+        s.close()

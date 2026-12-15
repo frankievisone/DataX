@@ -1,6 +1,6 @@
 # UI screens
 
-Five screens, in the order people use them. Designed for the desktop window (minimum
+Six screens, in the order people use them. Designed for the desktop window (minimum
 720 x 540), and whole at every width from a 360 px phone to a 2560 px monitor:
 above 1180 px the match summary sits beside the rules; 1060-1180 px it narrows and rule
 labels sit above their chips (1366 px at 125% scaling is about 1093 CSS px); below 1060 px
@@ -128,6 +128,9 @@ traits already in the audience show "Added".
   pages far from view are dropped from memory.
 - Column picker and click-to-sort: ascending, descending, then off (sorting calls
   `preview` with `sort`).
+- **Matches** column first, when the view has rules: which of the view's rules each record
+  meets, as chips numbered like the rule rows (01, 02...), two at most then "+N" (the rest
+  read out to screen readers). Comes from the core (`preview` with `matched`); not sortable.
 - Emails and phones masked; a "Reveal contacts" toggle with a one-line warning. Reveal
   turns itself off when leaving the screen.
 - A "Preview" card: "Showing 1–39 of 52,341", the sort if any, Columns and Reveal contacts.
@@ -153,7 +156,9 @@ traits already in the audience show "Added".
   Choose… for a save dialog. The file name comes from the saved audience's name if any.
 - Note under the columns: don't use exports to choose or exclude people for housing,
   credit, job or insurance offers by protected traits.
-- Shows the row count before confirming, then a progress bar (`export_progress`).
+- Shows the row count before confirming, then a progress bar (`export_progress`). While it
+  runs, Cancel becomes **Stop export** (`cancel_export`): "Stopping…", then "Export stopped.
+  No file was kept.", and the dialog can export again.
 - After: path, row count, time, and the reminder "This CSV is not encrypted. Delete it when
   you're done." with a Show in Finder/Explorer button.
 - Calling/texting note when phones are included: Do Not Call status isn't in the data;
@@ -168,6 +173,27 @@ traits already in the audience show "Added".
   "Imported N rows, M matched".
 - Table of entries, newest first (masked values, date, matched yes/no).
 - Note: "Opted-out people are removed from every count, preview and export immediately."
+
+## 6. Settings (⌘/Ctrl ,)
+
+- **Passphrase:** current, new and new again, with Show passphrases, a strength meter (Too
+  short, Fair, Strong, Very strong) and live checks (at least 12 characters, different from
+  the current one, both entries match). A wrong current passphrase is shown on that field.
+  Done: "Passphrase changed. Use the new one from now on; this session stays open", plus how
+  to bring a backup up to date (copy `data/keyinfo.json` and `MANIFEST.sha256`). A "How this
+  works" note: the key is re-wrapped, the data is not re-encrypted; if the old passphrase
+  leaked along with a copy of the drive, change it and then rebuild from the delivery (new key).
+- **Session:** locks after 15 minutes without use and when the drive is removed; the
+  keyboard shortcuts; Lock now.
+- **About:** app name and version, drive folder, build date, records, memory mode, and
+  "Online features: None".
+
+## Dashboard details
+
+- The count card shows how far the last change moved the count ("▾ −1,539"), only when it
+  moved and the kind of record stayed the same.
+- With no saved views the sidebar says how to save one (⌘/Ctrl S).
+- Pages rise in gently when you switch (off with reduced motion).
 
 ## Also
 

@@ -162,6 +162,24 @@ Breakdowns (state, age, gender, industry, size) always count everyone. Use `--pr
 to profile everyone (slower Insight, bigger drive). Sensitive traits are left out of the
 profile while `compliance.yaml` has `insight_leaves_out_sensitive_traits: true`.
 
+## Changing the passphrase
+
+In the app: **Settings** (⌘/Ctrl ,) > Passphrase. Or on the build machine:
+`cd engine && AUD_DRIVE=/Volumes/T7/AUDIENCE python -m audience_engine.cli change-passphrase`
+(asks for the current passphrase, then the new one twice). At least 12 characters; 5+ random
+words is best.
+
+- It takes about a second: the drive's key is stored again, locked with the new passphrase
+  (`data/keyinfo.json` and its line in `MANIFEST.sha256` change). The data is not
+  re-encrypted, and opt-outs, saved views and the export log stay as they are.
+- **Backups still open with the old passphrase.** To bring one up to date, copy
+  `data/keyinfo.json` and `MANIFEST.sha256` from the T7 onto it, then run `verify_drive.py` on it.
+- If the old passphrase may have been seen by someone who also had a copy of the drive (or
+  of its old `keyinfo.json`), changing it is not enough: the key itself is unchanged. Change
+  the passphrase, then rebuild with `build/refresh.py` (it uses the new passphrase); the
+  rebuilt drive gets an entirely new key. Retire the old copies.
+- A refresh or update of a drive whose passphrase was changed uses the new passphrase.
+
 ## After
 
 - Store the backups in two places, one off-site.

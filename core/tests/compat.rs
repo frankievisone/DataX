@@ -76,3 +76,28 @@ fn awkward_trait_codes_round_trip() {
         );
     }
 }
+
+#[test]
+fn wrapped_keys_written_by_python_open() {
+    use audience_core::crypto::{rewrap, unlock_keys, CryptoError};
+    let cases: Vec<Value> = serde_json::from_str(&fs::read_to_string(fixture("keys_wrapped.json")).unwrap()).unwrap();
+    assert!(cases.len() >= 2);
+    for c in &cases {
+        let info: KeyInfo = serde_json::from_value(c["keyinfo"].clone()).unwrap();
+        let keys = unlock_keys(c["passphrase"].as_str().unwrap(), &info).unwrap();
+        assert_eq!(keys.db_key_hex, c["db_key_hex"].as_str().unwrap(), "{}", c["name"]);
+        assert_eq!(hex::encode(keys.optout_key), c["optout_key_hex"].as_str().unwrap(), "{}", c["name"]);
+        assert!(matches!(unlock_keys("not the passphrase", &info), Err(CryptoError::WrongPassphrase)));
+        // Rust re-wraps byte for byte like Python, given the same salt and nonce.
+        let mut salt = [0u8; 16];
+        for (i, b) in salt.iter_mut().enumerate() {
+            *b = 16 + i as u8;
+        }
+        let mut nonce = [0u8; 12];
+        for (i, b) in nonce.iter_mut().enumerate() {
+            *b = i as u8;
+        }
+        let again = rewrap(&keys, c["passphrase"].as_str().unwrap(), &info, Some(salt), Some(nonce)).unwrap();
+        assert_eq!(serde_json::to_value(&again).unwrap(), c["keyinfo"], "{}", c["name"]);
+    }
+}

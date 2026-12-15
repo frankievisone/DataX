@@ -27,7 +27,8 @@ import pyarrow as pa
 from pyroaring import BitMap
 
 from .compat import arrow_table, one, scalar
-from .crypto import decrypt_blob, derive_keys, encrypt_blob, load_keyinfo
+from .crypto import (WrongPassphrase, check_new_passphrase, decrypt_blob, encrypt_blob, load_keyinfo,
+                     rewrap, save_keyinfo, unlock_keys)
 from .query import Or, evaluate, parse, refs, to_text
 from .search import Trait, TraitIndex
 
@@ -231,9 +232,35 @@ def normalize(kind: str, value: str) -> str:
     return re.sub(r"\D", "", value)[-10:]
 
 
+def update_manifest_line(root: str, rel: str) -> bool:
+    """Give `rel` its current SHA-256 in MANIFEST.sha256 (atomic rewrite). False when the
+    drive has no manifest or the manifest does not list `rel`."""
+    import hashlib
+    manifest = os.path.join(root, "MANIFEST.sha256")
+    if not os.path.exists(manifest):
+        return False
+    with open(os.path.join(root, *rel.split("/")), "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    with open(manifest, newline="") as f:
+        lines = f.read().split("\n")
+    found = False
+    for i, line in enumerate(lines):
+        if line.endswith("  " + rel):
+            lines[i], found = f"{digest}  {rel}", True
+    if found:
+        tmp = manifest + ".new"
+        with open(tmp, "w", newline="") as f:
+            f.write("\n".join(lines))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, manifest)
+    return found
+
+
 class AudienceStore:
     def __init__(self, con, root, keys, low_memory: bool):
         self.con, self.root, self.low_memory = con, root, low_memory
+        self._keys = keys
         self.meta = {k: json.loads(v) for k, v in con.execute("SELECT key, value FROM aud.meta").fetchall()}
         self.n = {"person": int(self.meta["people"]), "business": int(self.meta["businesses"])}
         self.index = {"person": self._load_index("traits"), "business": self._load_index("business_traits")}
@@ -251,7 +278,10 @@ class AudienceStore:
         db_path = os.path.join(root, "data", "audience.duckdb")
         if not os.path.exists(db_path):
             raise UnlockError(f"No database found at {db_path}")
-        keys = derive_keys(passphrase, load_keyinfo(os.path.join(root, "data", "keyinfo.json")))
+        try:
+            keys = unlock_keys(passphrase, load_keyinfo(os.path.join(root, "data", "keyinfo.json")))
+        except WrongPassphrase:
+            raise UnlockError("Wrong passphrase") from None
         ram = total_ram_bytes()
         if low_memory is None:
             low_memory = ram < 30 * (1 << 30)
@@ -287,6 +317,22 @@ class AudienceStore:
                     os.remove(p)
             except OSError:
                 pass
+
+    def change_passphrase(self, current: str, new: str) -> None:
+        """Make `new` the passphrase of this drive. The data is not re-encrypted: the drive's
+        keys are stored in data/keyinfo.json, encrypted under the new passphrase (crypto.py).
+        MANIFEST.sha256 gets the new file's fingerprint, so verify_drive.py still passes."""
+        path = os.path.join(self.root, "data", "keyinfo.json")
+        info = load_keyinfo(path)
+        try:
+            ok = unlock_keys(current, info) == self._keys
+        except WrongPassphrase:
+            ok = False
+        if not ok:
+            raise UnlockError("The current passphrase is not right")
+        check_new_passphrase(current, new)
+        save_keyinfo(path, rewrap(self._keys, new, info))
+        update_manifest_line(self.root, "data/keyinfo.json")
 
     def _load_index(self, table) -> TraitIndex:
         rows = self.con.execute(f"""SELECT trait_id, trait_code, domain, name, value, label,
@@ -472,17 +518,30 @@ class AudienceStore:
                 pass
 
     def preview(self, aud: Audience, limit: int = 100, offset: int = 0, sort: Optional[str] = None,
-                desc: bool = False, columns=None, max_identifiers: int = 3, reveal: bool = False):
+                desc: bool = False, columns=None, max_identifiers: int = 3, reveal: bool = False,
+                matched: bool = False):
+        """Rows of the view. With `matched`, each row also gets "_matched": the trait codes
+        of the view's main expression (sorted) that this record has."""
         keys = self.resolve(aud)
         if not sort:  # no sort: take the page straight from the bitmap
             page = BitMap(keys[offset:offset + limit]) if len(keys) > offset else BitMap()
             keys, offset = page, 0
         self._prepare(aud, keys)
         try:
-            tbl = arrow_table(self.con, self._rows_sql(aud, columns, max_identifiers, sort, desc, limit, offset))
+            sql = self._rows_sql(aud, columns, max_identifiers, sort, desc, limit, offset)
+            if matched:
+                key = "person_key" if aud.entity == "person" else "business_key"
+                sql = f"SELECT b.{key} AS _key, " + sql[len("SELECT "):]
+            tbl = arrow_table(self.con, sql)
         finally:
             self._cleanup()
         rows = tbl.to_pylist()
+        if matched:
+            codes = sorted(refs(parse(aud.expr))) if aud.expr else []
+            bms = [(c, self.bitmap(aud.entity, c)) for c in codes]
+            for r in rows:
+                k = r.pop("_key")
+                r["_matched"] = [c for c, bm in bms if k in bm]
         if not reveal:
             for r in rows:
                 for c in r:

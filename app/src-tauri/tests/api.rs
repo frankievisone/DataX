@@ -307,3 +307,42 @@ fn window_never_leaves_the_app() {
     assert!(!ok("data", None, None, false));
     assert!(!ok("tauri", Some("evil"), None, false));
 }
+
+#[test]
+fn cancel_export_change_passphrase_and_matched_rows() {
+    let Some(d) = drive("cancel") else { return };
+    let pass = answers()["passphrase"].as_str().unwrap().to_string();
+    let st = state(&d);
+    assert!(!api::cancel_export(&st), "nothing to cancel while locked");
+    api::unlock(&st, d.to_str().unwrap(), &pass).unwrap();
+    let everyone = Audience { entity: Entity::Person, expr: None, employer_expr: None };
+
+    // Cancel from the progress callback, as the UI's button does between batches.
+    let args = api::ExportArgs { split_rows: Some(50), ..Default::default() };
+    let err = api::export_with(&st, &everyone, "stopped", None, &args, |_, _| { api::cancel_export(&st); }).unwrap_err();
+    assert_eq!(err.code, "CANCELLED", "{}", err.message);
+    let left: Vec<_> = std::fs::read_dir(d.join("exports")).map(|r| r.flatten().map(|e| e.file_name()).collect()).unwrap_or_default();
+    assert!(left.is_empty(), "{left:?}");
+    // The next export is not stopped by the old request.
+    let ok = api::export_with(&st, &everyone, "kept", None, &api::ExportArgs::default(), |_, _| {}).unwrap();
+    assert!(ok.rows > 0);
+    assert!(!api::cancel_export(&st), "no export running now");
+    assert!(api::count(&st, &everyone).unwrap().count > 0, "a late cancel stops nothing else");
+
+    // Matched rules: hidden from the column list, present per row.
+    let aud = Audience { entity: Entity::Person, expr: Some("geo.state=OH AND household.is_home_owner=true".into()), employer_expr: None };
+    let p = api::preview(&st, &aud, &PreviewOpts { limit: Some(5), matched: Some(true), ..Default::default() }).unwrap();
+    assert!(!p.columns.iter().any(|c| c.starts_with('_')));
+    assert!(p.rows.iter().all(|r| r["_matched"].as_array().unwrap().len() == 2));
+
+    // Passphrase change: wrong current one refused with a clear message; new one works.
+    let e = api::change_passphrase(&st, "nope", "a long new passphrase").unwrap_err();
+    assert_eq!((e.code, e.message.as_str()), ("WRONG_PASSPHRASE", "The current passphrase is not right"));
+    assert_eq!(api::change_passphrase(&st, &pass, "short").unwrap_err().code, "INVALID");
+    api::change_passphrase(&st, &pass, "a long new passphrase").unwrap();
+    assert!(api::info(&st).is_ok(), "still unlocked after the change");
+    api::lock(&st);
+    assert_eq!(api::unlock(&st, d.to_str().unwrap(), &pass).unwrap_err().code, "WRONG_PASSPHRASE");
+    let info = api::unlock(&st, d.to_str().unwrap(), "a long new passphrase").unwrap();
+    assert!(!info.app_version.is_empty() && info.drive.ends_with(d.file_name().unwrap().to_str().unwrap()));
+}

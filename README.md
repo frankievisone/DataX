@@ -8,6 +8,8 @@ Windows, macOS and Linux, with no install and no network.
 - **CLAUDE.md**: the hard rules, current status and decisions. Claude Code reads it first.
 - **SPEC.md**: the full build spec.
 - **docs/DATA-DAY.md**: the one-page card for building the drive from the real data.
+- **docs/LOCAL-HANDOFF-PROMPT.md**: one prompt to paste into Claude Code on your own computer,
+  from a fresh clone to a drive ready for the real data.
 
 ## On your own computer
 
@@ -15,7 +17,7 @@ Install Python 3.12+, Rust 1.97.0, Node 22 (`app/ui/.nvmrc`) and git (HANDOFF.md
 has the per-OS extras), then:
 
 ```bash
-git clone https://github.com/frankievisone/audience-explorer.git datax && cd datax
+git clone https://github.com/frankievisone/DataX.git datax && cd datax
 python -m venv .venv
 . .venv/bin/activate              # Windows: .venv\Scripts\activate
 pip install -r requirements.txt

@@ -7,6 +7,7 @@ import { quote } from "./lib/builder";
 import { Builder, BuilderHeader, CountCard, sentence } from "./screens/Builder";
 import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog } from "./screens/Dialogs";
 import { Results, ResultsSkeleton } from "./screens/Results";
+import { Settings } from "./screens/Settings";
 import { Unlock } from "./screens/Unlock";
 import {
   builderFromSaved, emptyBuilder, modKey, newGroup, toAudience, useDebounced, useLatest, withLabels, type BuilderState,
@@ -29,22 +30,25 @@ export default function App() {
   return <CrashGuard><Main info={info} setInfo={setInfo} /></CrashGuard>;
 }
 
-type View = "build" | "optouts" | "log" | "info";
+type View = "build" | "optouts" | "log" | "info" | "settings";
 
 const icon = (d: ReactNode) => (
   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
 );
-const ICONS: Record<"build" | "optouts" | "log", ReactNode> = {
+type NavId = "build" | "optouts" | "log" | "settings";
+const ICONS: Record<NavId, ReactNode> = {
   build: icon(<><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>),
   optouts: icon(<><circle cx="12" cy="12" r="8" /><path d="M6.5 6.5l11 11" /></>),
   log: icon(<><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></>),
+  settings: icon(<><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>),
 };
-const NAV: { id: "build" | "optouts" | "log"; label: string }[] = [
+const NAV: { id: NavId; label: string }[] = [
   { id: "build", label: "View builder" },
   { id: "optouts", label: "Opt-outs" },
   { id: "log", label: "Export history" },
+  { id: "settings", label: "Settings" },
 ];
-const PAGE_NAME: Record<View, string> = { build: "View builder", optouts: "Opt-outs", log: "Export history", info: "Data info" };
+const PAGE_NAME: Record<View, string> = { build: "View builder", optouts: "Opt-outs", log: "Export history", info: "Data info", settings: "Settings" };
 
 /** A file name from the audience description: "Homeowner and Fishing enthusiast" -> short and readable. */
 function fileLabel(b: BuilderState): string {
@@ -85,6 +89,9 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
     return () => clearTimeout(t);
   }, [toast]);
   const audience = toAudience(builder);
+  // Trait code -> label and rule number (as the rule rows number them) for the Matches column.
+  const labels = Object.fromEntries(builder.groups.filter((g) => g.traits.length)
+    .flatMap((g, i) => g.traits.map((t) => [t.code, { label: t.label, rule: i + 1 }] as const)));
   const key = JSON.stringify(audience) + optoutVersion;
   const debouncedKey = useDebounced(key, 250);
   const count = useLatest(() => api.count(audience), debouncedKey);
@@ -128,6 +135,9 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
       e.preventDefault();
       setView("build");
       setTimeout(() => document.getElementById("trait-search")?.focus(), 0);
+    } else if (k === ",") {
+      e.preventDefault();
+      setView("settings");
     } else if (k === "s" && view === "build") {
       e.preventDefault();
       setSaving(true);
@@ -172,7 +182,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
               )}
             </li>
           ))}
-          {saved.length === 0 && <li className="none">No saved views yet.</li>}
+          {saved.length === 0 && <li className="none">No saved views yet.<span className="none-hint">Press <kbd>{modKey.replace("+", "")} S</kbd> to save the current view.</span></li>}
         </ul>
         <div className="spacer" />
         <button className={`dataset ${view === "info" ? "on" : ""}`} aria-current={view === "info" ? "page" : undefined}
@@ -202,7 +212,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
           <span className="spacer" />
           {info.synthetic && <span className="pill"><span className="dot" aria-hidden="true" /><span className="pill-long">Synthetic data</span><span className="pill-short" aria-hidden="true">Synthetic</span></span>}
         </div>
-        <div className="page">
+        <div className="page" key={view}>
         {!warningsSeen && (info.warnings ?? []).length > 0 && (
           <div className="notice drive-warning" role="alert">
             {(info.warnings ?? []).map((w) => <p key={w}>{w}</p>)}
@@ -216,7 +226,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
               <Builder state={builder} setState={(b) => setBuilder(b)} />
               <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
             </div>
-            {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait}
+            {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait} labels={labels}
                                  rules={builder.advanced ? null : builder.groups.filter((g) => g.traits.length).length} />}
             {!count.data && !count.error && <ResultsSkeleton />}
           </>
@@ -224,6 +234,7 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}
         {view === "log" && <ExportLog layouts={info.export_layouts} />}
         {view === "info" && <DataInfo info={info} />}
+        {view === "settings" && <Settings info={info} />}
         </div>
       </main>
       <div className="toast" role="status" aria-live="polite">{toast && <span>{toast}</span>}</div>

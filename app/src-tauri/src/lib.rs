@@ -73,8 +73,8 @@ fn count(st: State<'_, AppState>, audience: Audience) -> ApiResult<api::CountRes
 
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
-fn preview(st: State<'_, AppState>, audience: Audience, limit: Option<usize>, offset: Option<usize>, sort: Option<String>, desc: Option<bool>, reveal: Option<bool>) -> ApiResult<api::PreviewResult> {
-    api::preview(&st, &audience, &api::PreviewOpts { limit, offset, sort, desc, reveal })
+fn preview(st: State<'_, AppState>, audience: Audience, limit: Option<usize>, offset: Option<usize>, sort: Option<String>, desc: Option<bool>, reveal: Option<bool>, matched: Option<bool>) -> ApiResult<api::PreviewResult> {
+    api::preview(&st, &audience, &api::PreviewOpts { limit, offset, sort, desc, reveal, matched })
 }
 
 #[tauri::command(async)]
@@ -86,6 +86,17 @@ fn export(app: tauri::AppHandle, st: State<'_, AppState>, audience: Audience, la
     api::export_with(&st, &audience, &label, path.as_deref(), &args, |done, total| {
         let _ = app.emit("export_progress", ProgressEvent { done, total });
     })
+}
+
+// Not async-queued behind the export: runs on its own and only flips a flag.
+#[tauri::command(async)]
+fn cancel_export(st: State<'_, AppState>) -> bool {
+    api::cancel_export(&st)
+}
+
+#[tauri::command(async)]
+fn change_passphrase(st: State<'_, AppState>, current: String, new: String) -> ApiResult<()> {
+    api::change_passphrase(&st, &current, &new)
 }
 
 #[tauri::command(async)]
@@ -207,7 +218,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             find_drives, unlock, lock, info, search_traits, trait_categories, browse_traits, list_places, count, preview, export,
             optout_add, optout_add_person, optout_import, optout_list, saved_list, saved_put, saved_delete,
-            export_log, reveal_export, insight, insight_export
+            export_log, reveal_export, insight, insight_export, cancel_export, change_passphrase
         ])
         .run(tauri::generate_context!())
         .expect("error while running DataX");

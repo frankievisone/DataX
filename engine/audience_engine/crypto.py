@@ -6,6 +6,15 @@ One passphrase unlocks everything. Argon2id stretches it into 64 bytes:
 
 The salt and Argon2 settings live in data/keyinfo.json (not secret). The passphrase and
 the derived keys are never written to disk.
+
+Changing the passphrase (keyinfo with "wrapped_key_b64"): the 64 key bytes stay the same,
+so the database and the encrypted lists are not rewritten. Instead they are stored in
+keyinfo.json encrypted with AES-256-GCM under a key-encryption key, bytes 0-31 of
+Argon2id(new passphrase, new salt):
+    wrapped_key_b64 = base64(nonce(12) || AES-GCM(kek, nonce, key bytes, AAD=b"AUDKEY2"))
+A drive built by the pipeline has no wrapped key until its passphrase is first changed;
+its key bytes are then the ones the build derived. Copies of the drive made before a
+change (backups) keep the old keyinfo.json, so they still open with the old passphrase.
 """
 from __future__ import annotations
 
@@ -36,10 +45,10 @@ def new_keyinfo(test_mode: bool = False) -> dict:
     return info
 
 
-def derive_keys(passphrase: str, keyinfo: dict) -> Keys:
+def _argon2(passphrase: str, keyinfo: dict) -> bytes:
     if not passphrase:
         raise ValueError("Passphrase is empty")
-    raw = hash_secret_raw(
+    return hash_secret_raw(
         secret=passphrase.encode("utf-8"),
         salt=base64.b64decode(keyinfo["salt_b64"]),
         time_cost=int(keyinfo["time_cost"]),
@@ -48,7 +57,58 @@ def derive_keys(passphrase: str, keyinfo: dict) -> Keys:
         hash_len=64,
         type=Type.ID,
     )
+
+
+def derive_keys(passphrase: str, keyinfo: dict) -> Keys:
+    """Keys straight from the passphrase (a drive whose passphrase was never changed)."""
+    raw = _argon2(passphrase, keyinfo)
     return Keys(db_key_hex=raw[:32].hex(), optout_key=raw[32:])
+
+
+WRAP_AAD = b"AUDKEY2"
+MIN_PASSPHRASE = 12
+
+
+class WrongPassphrase(ValueError):
+    pass
+
+
+def unlock_keys(passphrase: str, keyinfo: dict) -> Keys:
+    """The drive's keys from its passphrase, for either kind of keyinfo.json.
+    Raises WrongPassphrase when a wrapped key does not open (the database open catches a
+    wrong passphrase on a drive without one)."""
+    if "wrapped_key_b64" not in keyinfo:
+        return derive_keys(passphrase, keyinfo)
+    kek = _argon2(passphrase, keyinfo)[:32]
+    blob = base64.b64decode(keyinfo["wrapped_key_b64"])
+    try:
+        raw = AESGCM(kek).decrypt(blob[:12], blob[12:], WRAP_AAD)
+    except Exception:
+        raise WrongPassphrase("Wrong passphrase") from None
+    if len(raw) != 64:
+        raise WrongPassphrase("Wrong passphrase")
+    return Keys(db_key_hex=raw[:32].hex(), optout_key=raw[32:])
+
+
+def check_new_passphrase(old: str, new: str) -> None:
+    if len(new) < MIN_PASSPHRASE:
+        raise ValueError(f"Use at least {MIN_PASSPHRASE} characters for the new passphrase "
+                         "(several random words are best)")
+    if new == old:
+        raise ValueError("The new passphrase is the same as the current one")
+
+
+def rewrap(keys: Keys, new_passphrase: str, keyinfo: dict, salt: bytes | None = None,
+           nonce: bytes | None = None) -> dict:
+    """A new keyinfo.json that opens the same keys with `new_passphrase` (same Argon2
+    settings, new salt). `salt` and `nonce` are for test fixtures only."""
+    info = {k: keyinfo[k] for k in ("kdf", "time_cost", "memory_cost_kib", "parallelism", "version")}
+    info["salt_b64"] = base64.b64encode(salt or os.urandom(16)).decode()
+    kek = _argon2(new_passphrase, info)[:32]
+    nonce = nonce or os.urandom(12)
+    raw = bytes.fromhex(keys.db_key_hex) + keys.optout_key
+    info["wrapped_key_b64"] = base64.b64encode(nonce + AESGCM(kek).encrypt(nonce, raw, WRAP_AAD)).decode()
+    return info
 
 
 def load_keyinfo(path: str) -> dict:
@@ -57,8 +117,13 @@ def load_keyinfo(path: str) -> dict:
 
 
 def save_keyinfo(path: str, info: dict) -> None:
-    with open(path, "w") as f:
+    """Write keyinfo.json whole or not at all: a half-written file would lock everyone out."""
+    tmp = path + ".new"
+    with open(tmp, "w") as f:
         json.dump(info, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
 
 MAGIC = b"AUDOPT1"

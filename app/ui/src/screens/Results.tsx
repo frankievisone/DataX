@@ -14,17 +14,25 @@ const KEEP_PAGES = 2;
 const ROW_H = 32;
 
 const isContact = (c: string) => c.startsWith("email_") || c.startsWith("phone_");
-const sortable = (c: string) => !isContact(c) && c !== "employer" && c !== "available_contact";
 const CONTACT = "available_contact";
-const pretty = (c: string) => c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
+/** Which of the view's rules each record meets (from the core's "_matched"). */
+const MATCHES = "matches";
+const sortable = (c: string) => !isContact(c) && c !== "employer" && c !== CONTACT && c !== MATCHES;
+const pretty = (c: string) => c === MATCHES ? "Matches"
+  : c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
+export interface MatchLabel { label: string; rule: number }
+/** Chips shown in a Matches cell before "+N". */
+const MATCH_CHIPS = 2;
 
 type Tab = "preview" | "insight";
 
 /** The audience's records (Preview) or who they are compared with everyone (Insight). */
-export function Results({ audience, label, onAddTrait, rules }: {
+export function Results({ audience, label, onAddTrait, rules, labels }: {
   audience: Audience; label: string; onAddTrait?: (code: string, label: string) => void;
   /** How many rules the view has (null: a hand-written expression). */
   rules?: number | null;
+  /** Trait code -> its label and rule number, for the Matches column (codes show as they are without one). */
+  labels?: Record<string, MatchLabel>;
 }) {
   const [tab, setTab] = useState<Tab>("preview");
   const tabs = (
@@ -51,13 +59,15 @@ export function Results({ audience, label, onAddTrait, rules }: {
           <p className="sub">{tab === "preview" ? why : "Who this view is, compared with everyone on the drive."}</p>
         </div>
       </div>
-      {tab === "preview" ? <Preview audience={audience} tabs={tabs} />
+      {tab === "preview" ? <Preview audience={audience} tabs={tabs} labels={labels ?? {}} />
         : <InsightView audience={audience} label={label} tabs={tabs} onAddTrait={onAddTrait} />}
     </section>
   );
 }
 
-function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
+function Preview({ audience, tabs, labels }: { audience: Audience; tabs: ReactNode; labels: Record<string, MatchLabel> }) {
+  // Only views with rules have anything to match; "everyone" leaves the column out.
+  const withMatches = !!audience.expr;
   const [sort, setSort] = useState<{ col: string; desc: boolean } | null>(null);
   const [reveal, setReveal] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
@@ -94,7 +104,7 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
     if (loading.current.has(p)) return;
     loading.current.add(p);
     const g = gen.current;
-    api.preview(audience, { limit: PAGE, offset: p * PAGE, sort: sort?.col, desc: sort?.desc, reveal }).then(
+    api.preview(audience, { limit: PAGE, offset: p * PAGE, sort: sort?.col, desc: sort?.desc, reveal, matched: withMatches }).then(
       (d) => {
         if (g !== gen.current) return;
         setTotal(d.total);
@@ -146,10 +156,29 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
   // Contact values stay off screen unless the user reveals them: by default the preview only
   // says which kinds of contact a record has (the values come masked from the core anyway).
   const hasContacts = columns.some(isContact);
-  const shownCols = reveal || !hasContacts ? columns : [...columns.filter((c) => !isContact(c)), CONTACT];
+  const shownCols = [...(withMatches && columns.length ? [MATCHES] : []),
+    ...(reveal || !hasContacts ? columns : [...columns.filter((c) => !isContact(c)), CONTACT])];
   const visibleCols = shownCols.filter((c) => !hidden.has(c));
   const cell = (r: Row, c: string) => {
-    if (c !== CONTACT) return r[c] ?? "";
+    if (c === MATCHES) {
+      // In rule order, as the rows above number them; hand-written expressions have no numbers.
+      const m = (r._matched ?? []).map((code) => labels[code] ?? { label: code, rule: 0 })
+        .sort((a, b) => (a.rule || 99) - (b.rule || 99) || a.label.localeCompare(b.label));
+      if (!m.length) return <span className="muted">—</span>;
+      const names = m.map((x) => x.label);
+      return (
+        <span className="matches" title={names.join(" · ")}>
+          {m.slice(0, MATCH_CHIPS).map((x) => (
+            <span key={x.label} className="mchip">
+              {x.rule > 0 && <span className="mi" aria-hidden="true">{String(x.rule).padStart(2, "0")}</span>}{x.label}
+            </span>
+          ))}
+          {m.length > MATCH_CHIPS && <span className="mchip more" aria-hidden="true">+{m.length - MATCH_CHIPS}</span>}
+          {m.length > MATCH_CHIPS && <span className="sr-only">, and {names.slice(MATCH_CHIPS).join(", ")}</span>}
+        </span>
+      );
+    }
+    if (c !== CONTACT) return (r[c] as string | number | null) ?? "";
     const kinds = [["email_", "Email"], ["phone_", "Phone"]].filter(([p]) => columns.some((k) => k.startsWith(p) && r[k]));
     return kinds.length ? kinds.map(([, l]) => <span key={l} className="flag">{l}</span>) : <span className="muted">None</span>;
   };
@@ -215,7 +244,8 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
           <thead>
             <tr>
               {visibleCols.map((c) => (
-                <th key={c} className={sortable(c) ? "sortable" : ""} onClick={() => clickSort(c)}
+                <th key={c} className={`${sortable(c) ? "sortable" : ""}${c === MATCHES ? " mcol" : ""}`} onClick={() => clickSort(c)}
+                    title={c === MATCHES ? "The view's rules this record meets" : undefined}
                     aria-sort={sort?.col === c ? (sort.desc ? "descending" : "ascending") : undefined}>
                   {pretty(c)}{sort?.col === c ? (sort.desc ? " ▼" : " ▲") : ""}
                 </th>
@@ -229,7 +259,7 @@ function Preview({ audience, tabs }: { audience: Audience; tabs: ReactNode }) {
               return (
                 <tr key={it.index} style={{ height: ROW_H, ["--r" as string]: Math.min(it.index - firstIdx, 16) }} className={r ? "" : "placeholder"}>
                   {visibleCols.map((c, ci) => (
-                    <td key={c}>{r ? cell(r, c) : <span className="sk" style={{ width: `${40 + ((it.index * 7 + ci * 13) % 40)}%`, ["--d" as string]: `${(it.index % 12 + ci) * 50}ms` }} />}</td>
+                    <td key={c} className={c === MATCHES ? "mcell" : undefined}>{r ? cell(r, c) : <span className="sk" style={{ width: `${40 + ((it.index * 7 + ci * 13) % 40)}%`, ["--d" as string]: `${(it.index % 12 + ci) * 50}ms` }} />}</td>
                   ))}
                 </tr>
               );

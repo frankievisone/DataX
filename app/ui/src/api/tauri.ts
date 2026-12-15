@@ -35,6 +35,8 @@ export const tauriApi: Api = {
       un?.();
     }
   },
+  cancelExport: () => call("cancel_export"),
+  changePassphrase: (current, next) => call("change_passphrase", { current, new: next }),
   insight: (audience) => call("insight", { audience }),
   insightExport: (audience, label, path) => call("insight_export", { audience, label, path: path ?? null }),
   optoutAdd: (entity, kind, value) => call("optout_add", { entity, kind, value }),

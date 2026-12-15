@@ -261,3 +261,79 @@ fn export_leaves_no_partial_file() {
     drop(s);
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn change_passphrase_keeps_data_and_manifest() {
+    let Some(d) = drive("passphrase") else { return };
+    let aud = person(Some("geo.state=OH"));
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    let before = s.count(&aud).unwrap();
+    s.saved_put("Ohio", &aud).unwrap();
+    assert!(matches!(s.change_passphrase("not it", "a long new passphrase"), Err(StoreError::WrongPassphrase)));
+    assert!(matches!(s.change_passphrase(PASS, "short"), Err(StoreError::Invalid(m)) if m.contains("at least 12")));
+    s.change_passphrase(PASS, "a long new passphrase").unwrap();
+    drop(s);
+    assert!(matches!(Store::open(&d, PASS, None), Err(StoreError::WrongPassphrase)));
+    let mut s = Store::open(&d, "a long new passphrase", None).unwrap();
+    assert_eq!(s.count(&aud).unwrap(), before);
+    assert_eq!(s.saved_list().len(), 1);
+    // Again from a wrapped key, then MANIFEST.sha256 must still match every file.
+    s.change_passphrase("a long new passphrase", "and a third passphrase").unwrap();
+    drop(s);
+    Store::open(&d, "and a third passphrase", None).unwrap();
+    let verify = std::process::Command::new(std::env::var("AUD_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../build/verify_drive.py")).arg(&d).output();
+    if let Ok(out) = verify {
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    }
+}
+
+#[test]
+fn export_cancel_keeps_no_file_and_the_store_still_works() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let Some(d) = drive("cancel") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    let out = d.join("exports").join("stopped.csv");
+    let flag = Arc::new(AtomicBool::new(false));
+    let opts = audience_core::store::ExportOptions { batch: 3, data_sheet: true, cancel: Some(flag.clone()), ..Default::default() };
+    let mut calls = 0;
+    let r = s.export_full(&person(None), &out, &opts, |_, _| {
+        calls += 1;
+        if calls == 2 {
+            flag.store(true, Ordering::SeqCst);
+        }
+    });
+    assert!(matches!(r, Err(StoreError::Cancelled)), "{r:?}");
+    let left: Vec<_> = fs::read_dir(d.join("exports")).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert!(left.is_empty(), "{left:?}");
+    // A query interrupted mid-way leaves the connection usable.
+    s.interrupt_handle().interrupt();
+    assert!(s.count(&person(Some("geo.state=OH"))).unwrap() > 0);
+    flag.store(false, Ordering::SeqCst);
+    let ok = s.export_full(&person(Some("geo.state=OH")), &out, &opts, |_, _| {}).unwrap();
+    assert!(ok.rows > 0 && out.exists());
+}
+
+#[test]
+fn preview_matched_rules() {
+    let Some(d) = drive("matched") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    let (a, b) = ("geo.state=OH", "household.is_home_owner=true");
+    let both = s.preview_with(&person(Some(&format!("{a} AND {b}"))), 40, 0, None, false, false, true).unwrap();
+    assert!(!both.is_empty());
+    for r in &both {
+        assert_eq!(r["_matched"], serde_json::json!([a, b]));
+    }
+    let expr = format!("{a} OR {b}");
+    let n = s.count(&person(Some(&expr))).unwrap() as usize;
+    let rows = s.preview_with(&person(Some(&expr)), n, 0, None, false, false, true).unwrap();
+    assert_eq!(rows.len(), n);
+    for code in [a, b] {
+        let has = rows.iter().filter(|r| r["_matched"].as_array().unwrap().iter().any(|v| v == code)).count() as u64;
+        assert_eq!(has, s.count(&person(Some(&format!("{code} AND ({expr})")))).unwrap());
+    }
+    let sorted = s.preview_with(&person(Some(&expr)), 25, 0, Some("last_name"), false, false, true).unwrap();
+    assert!(sorted.iter().all(|r| !r["_matched"].as_array().unwrap().is_empty() && !r.contains_key("_key")));
+    assert!(!s.preview(&person(Some(&expr)), 3, 0, None, false, false).unwrap()[0].contains_key("_matched"));
+}
