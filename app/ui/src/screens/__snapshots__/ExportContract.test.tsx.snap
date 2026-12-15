@@ -1,0 +1,240 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`export arguments stay identical 1`] = `
+{
+  "business, meta": {
+    "aud": {
+      "entity": "business",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "meta",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "business, standard defaults": {
+    "aud": {
+      "entity": "business",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "standard",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "emails, 2 per record, split 5000": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "emails",
+      "maxIdentifiers": 2,
+      "path": undefined,
+      "splitRows": 5000,
+    },
+  },
+  "emails, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "emails",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "google, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "google",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "maids_google, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "maids_google",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "maids_meta, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "maids_meta",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "mailing, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "mailing",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "meta, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "meta",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "phones, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "phones",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "standard, 1 identifier, split 2000, no data sheet": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": false,
+      "label": "Ohio test",
+      "layout": "standard",
+      "maxIdentifiers": 1,
+      "path": undefined,
+      "splitRows": 2000,
+    },
+  },
+  "standard, defaults": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "standard",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "standard, employer filter": {
+    "aud": {
+      "employer_expr": "techstack.Salesforce",
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": undefined,
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "standard",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+  "standard, without phones and ZIP": {
+    "aud": {
+      "entity": "person",
+      "expr": "geo.state=OH",
+    },
+    "opts": {
+      "columns": [
+        "first_name",
+        "last_name",
+        "street",
+        "city",
+        "state",
+        "county",
+        "dma",
+        "cbsa",
+        "birth_year",
+        "gender",
+        "emails",
+      ],
+      "dataSheet": true,
+      "label": "Ohio test",
+      "layout": "standard",
+      "maxIdentifiers": 3,
+      "path": undefined,
+      "splitRows": undefined,
+    },
+  },
+}
+`;
+
+exports[`formats offered per audience > business formats 1`] = `
+[
+  "standard",
+  "emails",
+  "phones",
+  "mailing",
+  "meta",
+  "google",
+]
+`;
