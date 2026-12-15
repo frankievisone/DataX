@@ -41,7 +41,7 @@ export function TileField({ active = false }: { active?: boolean }) {
       cells.push({ x: c * s, y: r * s, k: c + r * 0.7, ember, fill: ember ? "#e88835" : light ? "#76726b" : mid ? "#4a4842" : "#3a3935" });
     }
   return (
-    <svg className="art" viewBox={`0 0 ${cols * s - (s - t)} ${rows * s - (s - t)}`} aria-hidden="true">
+    <svg className="art" viewBox={`0 0 ${cols * s - (s - t)} ${rows * s - (s - t)}`} preserveAspectRatio="xMinYMid meet" aria-hidden="true">
       {cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={t} height={t} rx="3" fill={c.fill} />)}
       {active && (
         <g className="wave">
