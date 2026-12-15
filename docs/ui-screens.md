@@ -1,7 +1,14 @@
 # UI screens
 
-Five screens, in the order people use them. Desktop window, minimum 960 x 640 (1366 px
-at 125% scaling is about 1093 CSS px). Plain, dense, fast: this is a work tool used by one
+Five screens, in the order people use them. Designed for the desktop window (minimum
+720 x 540), and whole at every width from a 360 px phone to a 2560 px monitor:
+above 1180 px the match summary sits beside the rules; 1060-1180 px it narrows and rule
+labels sit above their chips (1366 px at 125% scaling is about 1093 CSS px); below 1060 px
+it goes under the rules; below 900 px the rail becomes a drawer behind a menu button
+(Escape closes it and returns focus); below 640 px rows stack, dialogs fill the screen
+with their actions at the bottom, and tables scroll inside their panel. Over 1800 px the
+page centres at a wider cap. No width scrolls the page sideways (checked at 360, 390,
+768, 1024, 1280, 1920 and 2560 px with axe). Plain, dense, fast: this is a work tool used by one
 person, not a consumer app.
 
 **DataX design (December 2026, branch `datax-design`, supersedes the Ledger notes below
