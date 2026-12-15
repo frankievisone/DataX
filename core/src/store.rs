@@ -1000,7 +1000,8 @@ impl Store {
         let result = (|| -> Result<()> {
             // One finished file: its .partial copy is renamed only once complete (as in store.py).
             let finish = |partial: &Path, target: &Path| -> Result<()> {
-                fs::File::open(partial)?.sync_all()?;
+                // Opened for writing: on Windows, flushing a file opened read-only is "Access is denied".
+                fs::OpenOptions::new().write(true).open(partial)?.sync_all()?;
                 fs::rename(partial, target)?;
                 Ok(())
             };
