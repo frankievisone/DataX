@@ -170,6 +170,15 @@ Each item: what to do, then how you know it's done.
   `pyreadline3` for Windows explicitly.
 - **Line endings:** `.gitattributes` forces LF; without it a Windows checkout would change
   file hashes the answer key depends on.
+- **Windows refuses to flush a read-only handle** (`File::open(..).sync_all()` is "Access is
+  denied"): open files for writing before `sync_all`. Only the full Windows suite (answer-key
+  exports) caught it, so run the full suite (`[full]` in a commit message, or "Run workflow")
+  after touching file handling. The nightly full run (06:17 UTC) had not fired yet on
+  2026-12-15; check the Actions tab shows "schedule" runs, or start one by hand.
+- **Files written in text mode on Windows have `\r\n` line endings** (e.g. `MANIFEST.sha256`
+  from the pipeline): code that edits such a file keeps them as they are.
+- **GitHub's macOS runners can be scarce:** a Mac job that never starts is cancelled after
+  15 minutes with no steps run. That is the queue, not the code: use "Re-run failed jobs".
 
 ## 9. Prompt to start the next session
 
