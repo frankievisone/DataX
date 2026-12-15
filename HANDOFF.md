@@ -39,7 +39,7 @@ the same answers. Python also has the build pipeline and the synthetic data gene
 | 0–2 Setup, synthetic data, build pipeline | Done |
 | 3 Query core (Python + Rust) | Done. Rust matches Python byte-for-byte on the answer key and on a 2 M-person drive |
 | 3c Plain-words search model | **Done except one download**: all-MiniLM-L6-v2 chosen and tested, **98.2 % top-5** (keywords 61.8 %), Python = Rust. Fetch it with `packaging/fetch_model.py` where huggingface.co is reachable |
-| 4 Desktop app | Done: all 24 commands, full UI in the approved **DataX design** (docs/ui-screens.md; app named DataX, DataX icons, loading states built from the logo), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
+| 4 Desktop app | Done: all 28 commands, full UI in the approved **DataX design** (docs/ui-screens.md; app named DataX, DataX icons, loading states built from the logo), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
 | 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow (`package`) **builds all three apps on GitHub** (Linux AppImage, universal Mac app, Windows exe, each with its command-line tool) as `.tar.gz`. The frozen WebView2 runtime is added once its download link is pinned (item 2 below); until then the exe uses the WebView2 built into Windows 10/11. Unsigned until certificates exist. `source/` (vendored deps) done and an offline rebuild proven |
 | 6 Real data | Waiting on the data engineers; done by the owner, outside Claude |
 
@@ -84,13 +84,13 @@ data day on synthetic data. The full developer suites:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 163 passed
+python -m pytest -q tests                                        # 165 passed
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 17 passed, no DuckDB
-AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 37 passed
-cd ../app/ui && npm ci && npm test                               # 88 passed
+AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 38 passed
+cd ../app/ui && npm ci && npm test                               # 97 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
-cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 9 passed
+cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 10 passed
 cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)
 ```
 

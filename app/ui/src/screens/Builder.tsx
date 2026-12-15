@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type CountResult, type Entity, type Info, type PlaceLevel, type TraitHit } from "../api";
 import { compileGroups, type Group } from "../lib/builder";
 import { CategoryBrowser } from "./Browse";
@@ -171,7 +171,13 @@ function useTween(target: number) {
   return value;
 }
 
-export function Builder({ state, setState }: { state: BuilderState; setState: (s: BuilderState) => void }) {
+/** Undo/redo of the builder (App keeps the history). */
+export type History = { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
+
+const UNDO = <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>;
+const REDO = <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h3" /></svg>;
+
+export function Builder({ state, setState, history }: { state: BuilderState; setState: (s: BuilderState) => void; history?: History }) {
   const [problem, setProblem] = useState<string | null>(null);
   const set = (patch: Partial<BuilderState>) => setState({ ...state, ...patch });
   const mainEntity: Entity = state.mode === "business" ? "business" : "person";
@@ -215,6 +221,12 @@ export function Builder({ state, setState }: { state: BuilderState; setState: (s
         <h2>Match rules</h2>
         <p className="sub">Every rule must match. Use + Or for alternatives within a rule; excluded rules remove anyone who matches them.</p>
       </div>
+      {history && (
+        <div className="history" role="group" aria-label="History">
+          <button className="icon-btn" onClick={history.undo} disabled={!history.canUndo} aria-label="Undo" title={`Undo (${modKey.replace("+", "")} Z)`}>{UNDO}</button>
+          <button className="icon-btn" onClick={history.redo} disabled={!history.canRedo} aria-label="Redo" title={`Redo (${modKey.replace("+", "")} ${modKey === "⌘" ? "⇧ Z" : "Y"})`}>{REDO}</button>
+        </div>
+      )}
     </div>
   );
 
@@ -523,13 +535,27 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   }, [sq, entity, scope, go]);
   // Still waiting: typed but not yet searched, or the search is on its way.
   const pending = q.trim().length >= 2 && (q !== sq || asking);
+  // With the box empty, the big search lists this session's recent picks (kept in memory only).
+  const [recents, setRecents] = useState<TraitHit[]>(() => RECENT[entity] ?? []);
+  useEffect(() => setRecents(RECENT[entity] ?? []), [entity]);
   const pick = (t: TraitHit) => {
     onPick(t);
+    if (big) {
+      RECENT[entity] = [t, ...(RECENT[entity] ?? []).filter((r) => r.code !== t.code)].slice(0, 5);
+      setRecents(RECENT[entity]);
+    }
+    setOpen(false); // recent picks show on the next focus or arrow key, not over the rule just added
     setQ("");
     setHits([]);
     setNone(false);
   };
-  const showing = open && hits.length > 0;
+  const recent = big && !q.trim() && recents.length > 0;
+  // In All, traits first then places, each under its own heading; the ranking within each is kept.
+  const list = recent ? recents : scope === "all" ? [...hits.filter((h) => !isPlace(h)), ...hits.filter(isPlace)] : hits;
+  const grouped = !recent && scope === "all" && list.some(isPlace) && list.some((h) => !isPlace(h));
+  const showing = open && list.length > 0 && (recent || q.trim().length >= 2);
+  useEffect(() => setActive(0), [recent]);
+  const words = (recent ? "" : sq).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
   return (
     <div ref={box} className={`search ${big ? "big" : ""} ${pending ? "pending" : ""}`} aria-busy={pending}>
       <input id={id} ref={input} placeholder={placeholder} value={q} autoFocus={autoFocus}
@@ -544,10 +570,10 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
                setOpen(false); if (!q) onDone?.();
              }, 150)}
              onKeyDown={(e) => {
-               if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, hits.length - 1)); }
+               if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, list.length - 1)); }
                if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
                if (e.key === "Enter") {
-                 if (showing && hits[active]) pick(hits[active]);
+                 if (showing && list[active]) pick(list[active]);
                  else { setNow(q); setOpen(true); }
                }
                if (e.key === "Escape") { setOpen(false); onDone?.(); }
@@ -560,20 +586,46 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
         </p>
       )}
       {showing && (
-        <ul className="dropdown" role="listbox" id={listId} aria-label="Matching traits">
-          {hits.map((h, i) => (
-            <li key={h.code} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
-                onMouseDown={() => pick(h)}>
-              <span className="label">{h.label}</span>
-              <span className="tag">{isPlace(h) ? "place" : h.domain}</span>
-              <span className="size">{compact(h.size)}</span>
-              {h.availability_note && <span className="note">{h.availability_note}</span>}
-            </li>
+        <ul className="dropdown" role="listbox" id={listId} aria-label={recent ? "Recent picks" : "Matching traits"}>
+          {recent && <li role="presentation" className="group">Recent</li>}
+          {list.map((h, i) => (
+            <Fragment key={h.code}>
+              {grouped && (i === 0 || isPlace(h) !== isPlace(list[i - 1])) && (
+                <li role="presentation" className="group">{isPlace(h) ? "Places" : "Traits"}</li>
+              )}
+              <li id={`${listId}-${i}`} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
+                  onMouseDown={() => pick(h)}>
+                <span className="label">{marked(h.label, words)}</span>
+                <span className="tag">{isPlace(h) ? "place" : h.domain}</span>
+                <span className="size">{compact(h.size)}</span>
+                {h.availability_note && <span className="note">{h.availability_note}</span>}
+              </li>
+            </Fragment>
           ))}
         </ul>
       )}
     </div>
   );
+}
+
+/** This session's recent picks per record type, in memory only (nothing is written to the computer). */
+const RECENT: Partial<Record<Entity, TraitHit[]>> = {};
+
+/** The label with the searched words marked (a word matches at the start of a label word). */
+export function marked(label: string, words: string[]): ReactNode {
+  if (!words.length) return label;
+  const esc = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length);
+  const re = new RegExp(`\\b(${esc.join("|")})`, "gi");
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of label.matchAll(re)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push(label.slice(last, at));
+    out.push(<mark key={at}>{m[0]}</mark>);
+    last = at + m[0].length;
+  }
+  if (last < label.length) out.push(label.slice(last));
+  return out;
 }
 
 const LEVELS: { id: PlaceLevel; label: string }[] = [

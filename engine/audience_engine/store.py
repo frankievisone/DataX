@@ -691,9 +691,11 @@ class AudienceStore:
         table, key = ("aud.contacts", "person_key") if entity == "person" else ("aud.business_contacts", "business_key")
         keys = [r[0] for r in self.con.execute(f"SELECT DISTINCT {key} FROM {table} WHERE kind = ? AND value = ?", [kind, v]).fetchall()]
         now = _now()
-        have = {(e["entity"], e["key"]) for e in self.optouts.entries}
+        # One entry per (request, record): a record already out through another request still
+        # gets this one, so taking back either request (optout_remove) keeps the other.
+        have = {(e["entity"], e["key"], e["kind"], e["value"]) for e in self.optouts.entries}
         for k in keys:
-            if (entity, k) not in have:
+            if (entity, k, kind, v) not in have:
                 self.optouts.entries.append({"entity": entity, "key": int(k), "kind": kind, "value": v, "added_at": now})
         # Keep the identifier even with no match today, as a record of the request.
         if not keys:
@@ -712,10 +714,10 @@ class AudienceStore:
             ORDER BY person_key""", [first, last, zip5]).fetchall()]
         now = _now()
         value = f"{first} {last} {zip5}"
-        have = {(e["entity"], e["key"]) for e in self.optouts.entries}
+        have = {(e["entity"], e["key"], e["kind"], e["value"]) for e in self.optouts.entries}
         parts = [first, last, zip5]  # exact parts, so a data refresh can apply it again
         for k in keys:
-            if ("person", k) not in have:
+            if ("person", k, "name", value) not in have:
                 self.optouts.entries.append({"entity": "person", "key": int(k), "kind": "name",
                                              "value": value, "added_at": now, "name_parts": parts})
         if not keys:
@@ -723,6 +725,35 @@ class AudienceStore:
                                          "value": value, "added_at": now, "name_parts": parts})
         self.optouts.save()
         return len(keys)
+
+    def optout_remove(self, index: int, added_at: str, reason: str) -> int:
+        """Take back an opt-out request added by mistake. `index` is the entry's position in
+        the stored list and `added_at` its time, both as `optout_list` shows them, so a list
+        that changed meanwhile is refused. Every entry of the same request (entity, kind and
+        identifier) goes, so its records count again. The removal is written to
+        logs/optouts.log with the identifier masked and the reason given. Returns how many
+        records are back in counts and exports."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("Say why the opt-out is being removed")
+        if len(reason) > 500:
+            raise ValueError("Keep the reason under 500 characters")
+        entries = self.optouts.entries
+        if not 0 <= index < len(entries) or entries[index]["added_at"] != added_at:
+            raise ValueError("The opt-out list has changed: reload it and try again")
+        e = entries[index]
+        same = lambda x: x["entity"] == e["entity"] and x["kind"] == e["kind"] and x["value"] == e["value"]
+        records = sum(1 for x in entries if same(x) and x["key"] >= 0)
+        self.optouts.entries = [x for x in entries if not same(x)]
+        self.optouts.save()
+        masked = mask_email(e["value"]) if e["kind"] == "email" else mask_phone(e["value"]) if e["kind"] == "phone" else "(name)"
+        logs = os.path.join(self.root, "logs")
+        os.makedirs(logs, exist_ok=True)
+        rec = {"time": _now(), "action": "removed", "entity": e["entity"], "kind": e["kind"],
+               "value_masked": masked, "added_at": e["added_at"], "records": records, "reason": reason}
+        with open(os.path.join(logs, "optouts.log"), "a") as f:
+            f.write(json.dumps(rec) + "\n")
+        return records
 
     def optout_import_csv(self, path: str, entity: str = "person") -> dict:
         """Import a CSV with a header row and columns `kind,value` (kind = email or phone).
@@ -910,7 +941,7 @@ class AudienceStore:
 
     def info(self) -> dict:
         return {**self.meta, "low_memory_mode": self.low_memory,
-                "opt_outs": sum(1 for e in self.optouts.entries if e["key"] >= 0),
+                "opt_outs": len({(e["entity"], e["key"]) for e in self.optouts.entries if e["key"] >= 0}),
                 "person_traits": len(self.index["person"].traits),
                 "business_traits": len(self.index["business"].traits),
                 "warnings": self.warnings()}

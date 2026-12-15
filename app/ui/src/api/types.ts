@@ -118,6 +118,8 @@ export interface SavedAudience extends Audience {
 }
 
 export interface OptOutEntry {
+  /** Position in the stored list: with `added_at`, names the request for `optoutRemove`. */
+  index: number;
   entity: Entity;
   kind: "email" | "phone" | "name";
   value_masked: string;
@@ -139,6 +141,8 @@ export interface ExportLogEntry {
   records?: number;
   files?: string[];
   data_sheet?: string;
+  /** Whether the first file is still in the drive's exports folder (absent in older app versions). */
+  on_drive?: boolean;
 }
 
 /** Columns the core can export or show, per entity (core/src/store.rs PERSON_COLUMNS etc.). */
@@ -220,6 +224,15 @@ export interface Api {
   optoutAddPerson(firstName: string, lastName: string, zip5: string): Promise<{ matched: number }>;
   optoutImport(entity: Entity, csvPath: string): Promise<{ matched: number; rows: number }>;
   optoutList(): Promise<{ entries: OptOutEntry[]; total: number }>;
+  /** Take back an opt-out request (every record of it), with a reason; logged, masked, to logs/optouts.log.
+   *  INVALID when the reason is empty or the list changed since it was read. */
+  optoutRemove(index: number, addedAt: string, reason: string): Promise<{ restored: number }>;
+  /** Delete exported files (bare names) from the drive's exports folder; names already gone are skipped. */
+  deleteExports(files: string[]): Promise<{ deleted: number }>;
+  /** Seconds before the idle lock; null when locked. Asking does not count as use. */
+  idleLeft(): Promise<number | null>;
+  /** Count as use, so the idle lock starts over. */
+  keepAlive(): Promise<void>;
   exportLog(limit?: number): Promise<ExportLogEntry[]>;
   /** Show an exported CSV in Finder / Explorer / the file manager. */
   revealExport(path: string): Promise<void>;

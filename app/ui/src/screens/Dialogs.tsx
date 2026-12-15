@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   api, BUSINESS_COLUMNS, isTauri, PERSON_COLUMNS,
   type ApiError, type Audience, type Entity, type ExportLayout, type ExportLogEntry, type ExportResult, STANDARD_LAYOUT, type Info, type OptOutEntry,
@@ -62,21 +62,28 @@ export function formatsFor(layouts: ExportLayout[] | undefined, entity: string, 
   return ok.length ? ok : [STANDARD_LAYOUT];
 }
 
-export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, onClose }: {
+/** Settings of an earlier export, to run it again (from Export history). */
+export type ExportPreset = { layout?: string; columns?: string[] | null; dataSheet?: boolean };
+
+export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, onClose, preset }: {
   audience: Audience; count: number; defaultLabel?: string; layouts?: ExportLayout[]; kinds?: string[] | null; onClose: () => void;
+  preset?: ExportPreset;
 }) {
   const person = audience.entity === "person";
   const base = person ? PERSON_COLUMNS : BUSINESS_COLUMNS;
   const all = [...base, "emails", "phones", ...(person ? ["employer"] : [])];
   const formats = formatsFor(layouts, audience.entity, kinds);
-  const [layout, setLayout] = useState(formats[0].name);
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(all.filter((c) => c !== "employer" || audience.employer_expr)));
+  const [layout, setLayout] = useState(formats.find((f) => f.name === preset?.layout)?.name ?? formats[0].name);
+  const [chosen, setChosen] = useState<Set<string>>(() => {
+    const again = preset?.columns?.filter((c) => all.includes(c));
+    return new Set(again?.length ? again : all.filter((c) => c !== "employer" || audience.employer_expr));
+  });
   const [label, setLabel] = useState(defaultLabel || "audience");
   const [ids, setIds] = useState(3);
   const [path, setPath] = useState<string | null>(null);
   const [split, setSplit] = useState(false);
   const [splitRows, setSplitRows] = useState(String(SPLIT_DEFAULT));
-  const [sheet, setSheet] = useState(true);
+  const [sheet, setSheet] = useState(preset?.dataSheet ?? true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [running, setRunning] = useState(false);
   // Stop pressed, waiting for the core to reach the next batch; then "stopped" until the next run.
@@ -438,6 +445,24 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
     done(r.matched, `Read ${full(r.rows)} row(s). `);
   });
   const ready = kind === "name" ? !!(first.trim() && last.trim() && zip.trim()) : !!value.trim();
+  // Taking back an opt-out added by mistake: one row at a time, with a reason that is logged.
+  const [removing, setRemoving] = useState<OptOutEntry | null>(null);
+  const [reason, setReason] = useState("");
+  const remove = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = removing;
+    if (!target) return;
+    guard(async () => {
+      const r = await api.optoutRemove(target.index, target.added_at, reason);
+      setRemoving(null);
+      setReason("");
+      setMsg(r.restored
+        ? `Opt-out removed: ${full(r.restored)} record(s) are back in counts and exports.`
+        : "Opt-out removed. No record came back (it matched nobody, or another opt-out still covers them).");
+      load();
+      onChanged();
+    });
+  };
 
   return (
     <section className="panel optouts">
@@ -474,11 +499,37 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
       </div>
       {msg && <p className="notice" role="status">{msg}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <table>
-        <thead><tr><th>Type</th><th>Identifier</th><th>Added</th><th>Matched</th></tr></thead>
+      <table className="optout-list">
+        <thead><tr><th>Type</th><th>Identifier</th><th>Added</th><th>Matched</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {entries.map((e, i) => (
-            <tr key={i}><td>{e.entity} {e.kind}</td><td>{e.value_masked}</td><td>{e.added_at}</td><td>{e.matched ? "Yes" : "No"}</td></tr>
+            <Fragment key={`${e.index}-${e.added_at}-${i}`}>
+              <tr className={removing === e ? "removing" : ""}>
+                <td>{e.entity} {e.kind}</td><td>{e.value_masked}</td><td>{e.added_at}</td><td>{e.matched ? "Yes" : "No"}</td>
+                <td className="row-actions">
+                  {removing !== e && (
+                    <button className="quiet" onClick={() => { setRemoving(e); setReason(""); setError(null); setMsg(null); }}
+                            aria-label={`Remove the opt-out for ${e.value_masked}, added ${e.added_at}`}>Remove…</button>
+                  )}
+                </td>
+              </tr>
+              {removing === e && (
+                <tr className="remove-row"><td colSpan={5}>
+                  <form className="remove-optout" onSubmit={remove} aria-label="Remove opt-out">
+                    <p><strong>Take back this opt-out?</strong> Every record it matched comes back into counts, previews
+                      and exports, unless another opt-out still covers them. Only do this for a request added by mistake.</p>
+                    <label><span>Reason (kept in <code>logs/optouts.log</code>; leave out the person's details)</span>
+                      <input autoFocus value={reason} maxLength={500} onChange={(x) => setReason(x.target.value)}
+                             placeholder="Typed the wrong address" />
+                    </label>
+                    <div className="actions">
+                      <button type="button" onClick={() => setRemoving(null)}>Cancel</button>
+                      <button className="danger" disabled={!reason.trim() || busy}>Remove opt-out</button>
+                    </div>
+                  </form>
+                </td></tr>
+              )}
+            </Fragment>
           ))}
           {entries.length === 0 && <tr><td colSpan={5} className="empty">
             <strong>No opt-outs yet.</strong>
@@ -491,13 +542,26 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-export function ExportLog({ layouts, drive, onOpen }: { layouts?: ExportLayout[]; drive?: string; onOpen?: (e: ExportLogEntry) => void }) {
+export function ExportLog({ layouts, drive, onOpen, onRerun }: {
+  layouts?: ExportLayout[]; drive?: string; onOpen?: (e: ExportLogEntry) => void; onRerun?: (e: ExportLogEntry) => void;
+}) {
   const [entries, setEntries] = useState<ExportLogEntry[] | null>(null);
+  const [confirmDel, setConfirmDel] = useState<number | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const load = () => api.exportLog(500).then(setEntries, (e: Error) => setError(e.message));
+  // Every file the export wrote: its parts and its data sheet.
+  const filesOf = (e: ExportLogEntry) => [...(e.files?.length ? e.files : e.file ? [e.file] : []), ...(e.data_sheet ? [e.data_sheet] : [])];
+  const del = (e: ExportLogEntry) => {
+    setConfirmDel(null);
+    api.deleteExports(filesOf(e)).then((r) => { setNote(`Deleted ${full(r.deleted)} file(s) from the drive's exports folder.`); load(); },
+                                      (err: Error) => setError(err.message));
+  };
   const formatOf = (name?: string) => (layouts ?? [STANDARD_LAYOUT]).find((l) => l.name === (name ?? "standard"))?.label ?? name ?? "Full records";
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState<{ row: number; message: string } | null>(null);
   useEffect(() => {
-    api.exportLog(500).then(setEntries, (e: Error) => setError(e.message));
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // The log keeps file names only; exports go to the drive's exports folder unless another place was chosen.
   const inExports = (file: string) => {
@@ -519,6 +583,7 @@ export function ExportLog({ layouts, drive, onOpen }: { layouts?: ExportLayout[]
       <h1>Export history</h1>
       <p className="muted">Every export from this drive, newest first (<code>logs/exports.log</code>). Exported files are not encrypted: delete them once used.</p>
       {error && <p className="error">{error}</p>}
+      {note && <p className="notice" role="status">{note}</p>}
       {entries === null ? (
         <table>
           {head}
@@ -534,15 +599,22 @@ export function ExportLog({ layouts, drive, onOpen }: { layouts?: ExportLayout[]
                 <td className="wrap-cell" title={[e.expr, e.employer_expr].filter(Boolean).join(" | ")}>{e.audience}</td>
                 <td>{formatOf(e.layout)}</td>
                 <td className="num">{full(e.rows)}</td>
-                <td className="file-cell">
-                  <span className="file-name">{e.file}</span>{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}
+                <td className={`file-cell ${e.on_drive === false ? "gone" : ""}`}>
+                  <span className="file-name">{e.file}</span>
+                  {e.on_drive === false && <span className="muted small block">Not in the exports folder (deleted, or saved elsewhere)</span>}{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}
                   {missing?.row === i && <span className="error small block" role="alert">{missing.message}</span>}
                 </td>
                 <td className="row-actions">
                   {onOpen && <button className="quiet" onClick={() => onOpen(e)} aria-label={`Open the view of the ${e.time} export`}>Open view</button>}
-                  {e.file?.toLowerCase().endsWith(".csv") && (
+                  {onRerun && <button className="quiet" onClick={() => onRerun(e)} aria-label={`Export the view of the ${e.time} export again`}>Export again</button>}
+                  {e.on_drive !== false && e.file?.toLowerCase().endsWith(".csv") && (
                     <button className="quiet" onClick={() => reveal(i, e.file!)} aria-label={`Show ${e.file} in its folder`}>Show in folder</button>
                   )}
+                  {e.on_drive && (confirmDel === i ? (
+                    <button className="quiet danger-text" onClick={() => del(e)} aria-label={`Confirm: delete ${filesOf(e).length} file(s) of the ${e.time} export`}>Delete {filesOf(e).length > 1 ? `${filesOf(e).length} files` : "file"}?</button>
+                  ) : (
+                    <button className="quiet" onClick={() => setConfirmDel(i)} aria-label={`Delete the files of the ${e.time} export`}>Delete</button>
+                  ))}
                 </td>
               </tr>
             ))}
@@ -586,5 +658,51 @@ export function DataInfo({ info }: { info: Info }) {
         ))}
       </ol>
     </section>
+  );
+}
+
+/** Every keyboard shortcut, opened with ? (or ⌘/Ctrl /) anywhere outside a text box. */
+export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
+  const ref = useDialog(onClose);
+  const mod = isMac ? "⌘" : "Ctrl";
+  const groups: [string, [string[], string][]][] = [
+    ["Anywhere", [
+      [[mod, "K"], "Search traits"],
+      [[mod, ","], "Settings"],
+      [[mod, "L"], "Lock now"],
+      [["?"], "This list"],
+    ]],
+    ["View builder", [
+      [[mod, "S"], "Save the view"],
+      [[mod, "E"], "Export the view"],
+      [[mod, "Z"], "Undo a change to the rules"],
+      [isMac ? [mod, "⇧", "Z"] : [mod, "Y"], "Redo"],
+    ]],
+    ["Search box", [
+      [["↑", "↓"], "Move through the suggestions"],
+      [["Enter"], "Add the highlighted one (or search now)"],
+      [["Esc"], "Close the suggestions"],
+      [["←", "→"], "Change the search type (on All · Traits · Places)"],
+    ]],
+  ];
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="card shortcuts-sheet" ref={ref}>
+        <h2>Keyboard shortcuts</h2>
+        {groups.map(([title, rows]) => (
+          <section key={title}>
+            <h3>{title}</h3>
+            <dl>
+              {rows.map(([k, what]) => (
+                <div key={what} className="sc-row">
+                  <dt>{k.map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+        <div className="actions"><button className="primary" onClick={onClose}>Done</button></div>
+      </div>
+    </div>
   );
 }

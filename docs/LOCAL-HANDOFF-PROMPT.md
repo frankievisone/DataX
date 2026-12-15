@@ -57,8 +57,8 @@ what's missing, and tell me before anything that needs admin rights):
 
 STEP 3. Prove the whole project works here:
   python scripts/verify_all.py
-  It runs every suite (Python 163, Rust 17 + 37 with DuckDB, UI 88, offline check, app
-  commands 9, answer key) and must end with "Everything passed." The first run compiles
+  It runs every suite (Python 165, Rust 17 + 38 with DuckDB, UI 97, offline check, app
+  commands 10, answer key) and must end with "Everything passed." The first run compiles
   DuckDB (15-20 minutes); that is normal. If a step fails, show me its log (the script
   prints the path), find the cause and fix it in the code, keeping rule 5. On Linux also
   run: sh scripts/cross-check.sh (needs the Windows/macOS rustup targets and clang;

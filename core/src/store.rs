@@ -596,7 +596,8 @@ impl Store {
 
     /// Opt-out entries matched to a record (key >= 0) count as active opt-outs.
     pub fn active_optouts(&self) -> usize {
-        self.optouts.iter().filter(|o| o.key >= 0).count()
+        // Records opted out (each once), however many requests name them.
+        self.optouts.iter().filter(|o| o.key >= 0).map(|o| (o.entity.as_str(), o.key)).collect::<std::collections::HashSet<_>>().len()
     }
 
     pub fn traits(&self, e: Entity) -> &[Trait] {
@@ -1467,7 +1468,8 @@ impl Store {
         let keys: Vec<u32> = st.query_map(params![kind, v], |r| r.get(0))?.filter_map(|r| r.ok()).collect();
         let now = chrono_like_now();
         for k in &keys {
-            if !self.optouts.iter().any(|o| o.entity == e.as_str() && o.key == *k as i64) {
+            // One entry per (request, record), as in Python: taking back one request keeps the others.
+            if !self.optouts.iter().any(|o| o.entity == e.as_str() && o.key == *k as i64 && o.kind == kind && o.value == v) {
                 self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: *k as i64, kind: kind.into(), value: v.clone(), added_at: now.clone(), name_parts: None });
             }
         }
@@ -1495,7 +1497,7 @@ impl Store {
         let value = format!("{first} {last} {zip}");
         let parts = Some(vec![first.to_string(), last.to_string(), zip.clone()]);
         for k in &keys {
-            if !self.optouts.iter().any(|o| o.entity == "person" && o.key == *k as i64) {
+            if !self.optouts.iter().any(|o| o.entity == "person" && o.key == *k as i64 && o.kind == "name" && o.value == value) {
                 self.optouts.push(OptOutEntry { entity: "person".into(), key: *k as i64, kind: "name".into(), value: value.clone(), added_at: now.clone(), name_parts: parts.clone() });
             }
         }
@@ -1504,6 +1506,42 @@ impl Store {
         }
         self.save_list("optouts.enc", &self.optouts)?;
         Ok(keys.len())
+    }
+
+    /// Take back an opt-out request added by mistake (port of Python `optout_remove`).
+    /// `index` and `added_at` name the entry as the list shows it, so a list that changed
+    /// meanwhile is refused. Every entry of the same request goes; the removal is logged to
+    /// logs/optouts.log with the identifier masked. Returns the records back in counts.
+    pub fn optout_remove(&mut self, index: usize, added_at: &str, reason: &str) -> Result<usize> {
+        use std::io::Write;
+        let reason = reason.trim();
+        if reason.is_empty() {
+            return Err(StoreError::Invalid("Say why the opt-out is being removed".into()));
+        }
+        if reason.chars().count() > 500 {
+            return Err(StoreError::Invalid("Keep the reason under 500 characters".into()));
+        }
+        let Some(e) = self.optouts.get(index).filter(|e| e.added_at == added_at).cloned() else {
+            return Err(StoreError::Invalid("The opt-out list has changed: reload it and try again".into()));
+        };
+        let same = |x: &OptOutEntry| x.entity == e.entity && x.kind == e.kind && x.value == e.value;
+        let records = self.optouts.iter().filter(|x| same(x) && x.key >= 0).count();
+        let kept: Vec<OptOutEntry> = self.optouts.iter().filter(|x| !same(x)).cloned().collect();
+        let old = std::mem::replace(&mut self.optouts, kept);
+        if let Err(err) = self.save_list("optouts.enc", &self.optouts) {
+            self.optouts = old;
+            return Err(err);
+        }
+        let masked = match e.kind.as_str() { "email" => mask_email(&e.value), "phone" => mask_phone(&e.value), _ => "(name)".into() };
+        let rec = serde_json::json!({
+            "time": chrono_like_now(), "action": "removed", "entity": e.entity, "kind": e.kind,
+            "value_masked": masked, "added_at": e.added_at, "records": records, "reason": reason,
+        });
+        let logs = self.root.join("logs");
+        fs::create_dir_all(&logs)?;
+        let mut f = fs::OpenOptions::new().create(true).append(true).open(logs.join("optouts.log"))?;
+        writeln!(f, "{rec}")?;
+        Ok(records)
     }
 
     /// Import a CSV with a header row and columns `kind,value` (kind = email or phone).

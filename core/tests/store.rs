@@ -343,3 +343,40 @@ fn preview_matched_rules() {
     assert!(sorted.iter().all(|r| !r["_matched"].as_array().unwrap().is_empty() && !r.contains_key("_key")));
     assert!(!s.preview(&person(Some(&expr)), 3, 0, None, false, false).unwrap()[0].contains_key("_matched"));
 }
+
+#[test]
+fn optout_remove_takes_back_one_request_and_logs_it() {
+    let Some(d) = drive("optout-remove") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    let before = s.count(&person(None)).unwrap();
+    // One person opted out twice: by email and by phone.
+    let rows = s.preview(&person(None), 200, 0, None, false, true).unwrap();
+    let r = rows.iter().find(|r| r["email_1"].is_string() && r["phone_1"].is_string()).expect("someone with both");
+    let (email, phone) = (r["email_1"].as_str().unwrap().to_string(), r["phone_1"].as_str().unwrap().to_string());
+    assert_eq!(s.optout("email", &email, Entity::Person).unwrap(), 1);
+    assert_eq!(s.optout("phone", &phone, Entity::Person).unwrap(), 1);
+    assert_eq!(s.count(&person(None)).unwrap(), before - 1);
+    assert_eq!(s.active_optouts(), 1, "records are counted once");
+    let i = s.optouts.iter().position(|o| o.kind == "email").unwrap();
+    let at = s.optouts[i].added_at.clone();
+    assert!(matches!(s.optout_remove(i, &at, "  "), Err(StoreError::Invalid(_))));
+    assert!(matches!(s.optout_remove(i, "1999-01-01T00:00:00Z", "x"), Err(StoreError::Invalid(_))));
+    assert!(matches!(s.optout_remove(99, &at, "x"), Err(StoreError::Invalid(_))));
+    assert_eq!(s.optout_remove(i, &at, "Wrong address").unwrap(), 1);
+    // The phone request still stands, so the person stays out.
+    assert_eq!(s.count(&person(None)).unwrap(), before - 1);
+    let j = s.optouts.iter().position(|o| o.kind == "phone").unwrap();
+    let at = s.optouts[j].added_at.clone();
+    assert_eq!(s.optout_remove(j, &at, "Wrong number").unwrap(), 1);
+    assert_eq!(s.count(&person(None)).unwrap(), before);
+    drop(s);
+    let s2 = Store::open(&d, PASS, None).unwrap();
+    assert!(s2.optouts.is_empty());
+    let log = fs::read_to_string(d.join("logs").join("optouts.log")).unwrap();
+    let lines: Vec<serde_json::Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["action"], "removed");
+    assert_eq!(lines[0]["kind"], "email");
+    assert_eq!(lines[0]["reason"], "Wrong address");
+    assert!(!log.contains(&email) && !log.contains(&phone), "identifiers are masked in the log");
+}

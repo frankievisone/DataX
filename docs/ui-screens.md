@@ -63,7 +63,7 @@ above, white cards on the paper, a segmented People/Businesses switch, and tacti
 (lift on hover, press on click; still under reduced motion). The black Export/Unlock button
 has a solid colour under its gradient.
 
-**Sidebar:** brand mark, Build an audience · Opt-outs · Export history, saved audiences
+**Sidebar:** brand mark, View builder · Compare views · Opt-outs · Export history · Settings, saved audiences
 (click to reopen, × then "Delete?" to remove), New audience, a Dataset card (people,
 businesses, build date; click for Data info), keyboard hints and Lock.
 
@@ -177,7 +177,12 @@ traits already in the audience show "Added".
 - Import a CSV…: a header row with `kind,value` (kind `email` or `phone`). Every row is
   checked first; on any bad row nothing is applied and the bad lines are listed. Then
   "Imported N rows, M matched".
-- Table of entries, newest first (masked values, date, matched yes/no).
+- Table of entries, newest first (masked values, date, matched yes/no). On phones the rows stack.
+- **Remove…** on a row takes back a request added by mistake: an inline form warns that every
+  record it matched comes back unless another opt-out still covers it, and asks for a reason
+  (required, kept in `logs/optouts.log` with the masked value; "leave out the person's
+  details"). "Remove opt-out" is disabled until a reason is typed. Done: "Opt-out removed: N
+  record(s) are back in counts and exports."
 - Note: "Opted-out people are removed from every count, preview and export immediately."
 
 ## 6. Settings (⌘/Ctrl ,)
@@ -191,6 +196,10 @@ traits already in the audience show "Added".
   leaked along with a copy of the drive, change it and then rebuild from the delivery (new key).
 - **Session:** locks after 15 minutes without use and when the drive is removed; the
   keyboard shortcuts; Lock now.
+- **Appearance:** Match computer · Light · Dark. Kept in memory only (nothing is written to
+  the computer), so each start follows the computer again. Dark uses the same ramps stepped
+  for a dark surface and the light DataX wordmark.
+- **All keyboard shortcuts (?)** opens the shortcuts sheet.
 - **About:** app name and version, drive folder, build date, records, memory mode, and
   "Online features: None".
 
@@ -212,12 +221,30 @@ traits already in the audience show "Added".
   and the known limits of the data (no political-party field, no Do Not Call status, nobody
   under 18, some sensitive traits withheld by state).
 - **Export history:** newest first: date, view, format, rows, file name, and per row
-  **Open view** (rebuilds that export's view in the builder, unsaved) and **Show in folder**
-  (looks in the drive's `exports/` folder; if the file was moved, deleted or saved elsewhere
-  it says so). On phones the rows stack as cards.
+  **Open view** (rebuilds that export's view in the builder, unsaved), **Export again** (opens
+  that view, then the export dialog with the same format, columns and data sheet; the count is
+  today's), **Show in folder** (looks in the drive's `exports/` folder; if the file was moved,
+  deleted or saved elsewhere it says so) and **Delete** (two clicks, "Delete file?" / "Delete N
+  files?": removes the export's files, parts and data sheet from `exports/`; the history keeps
+  the row). A file no longer in `exports/` is struck through with "Not in the exports folder".
+  On phones the rows stack as cards.
+- **Compare views** (sidebar): pick View A and View B (the current view or any saved view of
+  the same kind; people-at-business views can't be compared yet). A bar and a table show Only
+  in A, In both, Only in B and In either, with each part as a share of A and of B; **Open in
+  builder** opens a part as an unsaved view. The parts are the expressions `(A) AND NOT (B)`,
+  `(A) AND (B)`, `(B) AND NOT (A)`, so the counts are the core's own.
+- **Saved views:** each has Rename (pencil, or double-click the name; Enter or leaving the box
+  saves, Esc cancels; a name already used is refused) and Duplicate ("<name> copy", "copy 2"…).
+- **Undo / Redo** in the Match rules header, and ⌘/Ctrl Z, ⇧⌘Z or Ctrl Y while not typing:
+  up to 100 steps; quick edits within 0.6 s count as one; filling in labels is not a step.
+- **Search suggestions:** in All, traits first then places, each under a small heading; the
+  searched words are marked in each label. With the box empty, focusing it lists this
+  session's last 5 picks ("Recent", in memory only).
 - **Keyboard:** ⌘ on Mac, Ctrl elsewhere. K: focus the trait search; E: export; S: save;
-  L: lock now.
+  L: lock now; Z: undo; ⇧Z / Y: redo; `?`: all shortcuts.
 - **Auto-lock** after 15 minutes idle returns to Unlock and clears all results from memory.
+  In the last 90 seconds a "Locking soon" box counts down with **Stay unlocked** (counts as
+  use) and **Lock now**. The countdown asks the core (`idle_left`), which does not count as use.
 - **Empty audience:** under the search, "Try" starters in plain words (homeowners, new
   movers…; for businesses, software companies…). A starter only fills the search box and
   opens its matches; it adds nothing by itself. Starters disappear once a rule exists.

@@ -346,3 +346,51 @@ fn cancel_export_change_passphrase_and_matched_rows() {
     let info = api::unlock(&st, d.to_str().unwrap(), "a long new passphrase").unwrap();
     assert!(!info.app_version.is_empty() && info.drive.ends_with(d.file_name().unwrap().to_str().unwrap()));
 }
+
+#[test]
+fn optout_remove_delete_exports_and_idle_warning() {
+    let Some(d) = drive("remove") else { return };
+    let _ = std::fs::remove_file(d.join("data").join("optouts.enc"));
+    let pass = answers()["passphrase"].as_str().unwrap().to_string();
+    let st = state(&d);
+    // Locked: no time left to report, and nothing to do.
+    assert_eq!(api::idle_left(&st), None);
+    assert_eq!(api::keep_alive(&st).unwrap_err().code, "LOCKED");
+    assert_eq!(api::optout_remove(&st, 0, "x", "y").unwrap_err().code, "LOCKED");
+    assert_eq!(api::delete_exports(&st, &["x.csv".into()]).unwrap_err().code, "LOCKED");
+    api::unlock(&st, d.to_str().unwrap(), &pass).unwrap();
+    let left = api::idle_left(&st).unwrap();
+    assert!(left > 890 && left <= 900, "{left}");
+    api::keep_alive(&st).unwrap();
+
+    // Opt out by email, then take it back through the list's index and time.
+    let everyone = Audience { entity: Entity::Person, expr: None, employer_expr: None };
+    let before = api::count(&st, &everyone).unwrap().count;
+    let p = api::preview(&st, &everyone, &PreviewOpts { limit: Some(1), reveal: Some(true), ..Default::default() }).unwrap();
+    let email = p.rows[0]["email_1"].as_str().unwrap().to_string();
+    api::optout_add(&st, "person", "email", &email).unwrap();
+    assert_eq!(api::count(&st, &everyone).unwrap().count, before - 1);
+    let e = api::optout_list(&st).unwrap().entries.remove(0);
+    assert_eq!(api::optout_remove(&st, e.index, &e.added_at, "").unwrap_err().code, "INVALID");
+    assert_eq!(api::optout_remove(&st, e.index, "2000-01-01T00:00:00Z", "mistake").unwrap_err().code, "INVALID");
+    assert_eq!(api::optout_remove(&st, e.index, &e.added_at, "Added by mistake").unwrap().restored, 1);
+    assert_eq!(api::count(&st, &everyone).unwrap().count, before);
+    assert_eq!(api::optout_list(&st).unwrap().total, 0);
+    let log = std::fs::read_to_string(d.join("logs").join("optouts.log")).unwrap();
+    assert!(log.contains("\"removed\"") && !log.contains(&email));
+
+    // Export, see it on the drive, delete it (and its data sheet), see it gone.
+    let r = api::export_with(&st, &everyone, "Delete me", None, &api::ExportArgs::default(), |_, _| {}).unwrap();
+    let name = |p: &str| Path::new(p).file_name().unwrap().to_string_lossy().to_string();
+    let csv = name(&r.path);
+    let sheet = name(r.data_sheet.as_deref().unwrap());
+    assert_eq!(api::export_log(&st, Some(1)).unwrap()[0]["on_drive"], true);
+    for bad in ["../data/keyinfo.json", "/etc/passwd", "..", "x.json", "sub/x.csv", "C:x.csv", ".hidden.csv"] {
+        assert_eq!(api::delete_exports(&st, &[bad.to_string()]).unwrap_err().code, "INVALID", "{bad}");
+    }
+    assert!(d.join("data").join("keyinfo.json").is_file());
+    assert_eq!(api::delete_exports(&st, &[csv.clone(), sheet.clone(), "missing.csv".into()]).unwrap().deleted, 2);
+    assert!(!Path::new(&r.path).exists());
+    assert_eq!(api::export_log(&st, Some(1)).unwrap()[0]["on_drive"], false);
+    let _ = std::fs::remove_dir_all(&d);
+}

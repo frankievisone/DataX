@@ -492,6 +492,8 @@ pub fn optout_add(st: &AppState, entity: &str, kind: &str, value: &str) -> ApiRe
 
 #[derive(Debug, Serialize)]
 pub struct OptOutView {
+    /// Position in the stored list, for `optout_remove` (with `added_at`).
+    pub index: usize,
     pub entity: String,
     pub kind: String,
     pub value_masked: String,
@@ -508,7 +510,8 @@ pub struct OptOutList {
 pub fn optout_list(st: &AppState) -> ApiResult<OptOutList> {
     use audience_core::store::{mask_email, mask_phone};
     Ok(st.session().with_store(|s| {
-        let entries: Vec<OptOutView> = s.optouts.iter().rev().map(|o| OptOutView {
+        let entries: Vec<OptOutView> = s.optouts.iter().enumerate().rev().map(|(index, o)| OptOutView {
+            index,
             entity: o.entity.clone(),
             kind: o.kind.clone(),
             value_masked: match o.kind.as_str() { "email" => mask_email(&o.value), "phone" => mask_phone(&o.value), _ => "(name)".into() },
@@ -517,6 +520,22 @@ pub fn optout_list(st: &AppState) -> ApiResult<OptOutList> {
         }).collect();
         let total = entries.len();
         Ok(OptOutList { entries, total })
+    })?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Restored {
+    /// Records back in counts and exports (0 when another request still covers them, or none matched).
+    pub restored: usize,
+}
+
+/// Take back an opt-out request added by mistake; a reason is required and the removal is
+/// logged (masked) to logs/optouts.log. `INVALID` when the list changed since it was read.
+pub fn optout_remove(st: &AppState, index: usize, added_at: &str, reason: &str) -> ApiResult<Restored> {
+    Ok(st.session().with_store(|s| {
+        let before = s.active_optouts();
+        s.optout_remove(index, added_at, reason)?;
+        Ok(Restored { restored: before - s.active_optouts() })
     })?)
 }
 
@@ -538,9 +557,62 @@ pub fn optout_import(st: &AppState, entity: &str, csv_path: &str) -> ApiResult<I
     })?)
 }
 
-/// Export log entries, newest first (`logs/exports.log`).
+/// Export log entries, newest first (`logs/exports.log`). Each gets `on_drive`: whether its
+/// first file is still in the drive's exports folder (false once deleted, or saved elsewhere).
 pub fn export_log(st: &AppState, limit: Option<usize>) -> ApiResult<Vec<Value>> {
-    Ok(st.session().with_store(|s| s.export_log(limit.unwrap_or(100).min(10_000)))?)
+    Ok(st.session().with_store(|s| {
+        let dir = s.root().join("exports");
+        let mut entries = s.export_log(limit.unwrap_or(100).min(10_000))?;
+        for e in entries.iter_mut() {
+            let here = e.get("file").and_then(Value::as_str).and_then(export_name).is_some_and(|f| dir.join(f).is_file());
+            if let Some(o) = e.as_object_mut() {
+                o.insert("on_drive".into(), Value::Bool(here));
+            }
+        }
+        Ok(entries)
+    })?)
+}
+
+/// A bare file name an export can have: no folders, no `..`, ending .csv or .txt.
+fn export_name(f: &str) -> Option<&str> {
+    let ok = !f.is_empty() && !f.contains(['/', '\\', ':']) && f != "." && f != ".." && !f.starts_with('.')
+        && (f.to_ascii_lowercase().ends_with(".csv") || f.to_ascii_lowercase().ends_with(".txt"));
+    ok.then_some(f)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Deleted {
+    pub deleted: usize,
+}
+
+/// Delete exported files from the drive's exports folder: bare file names only (.csv or
+/// .txt), never anything outside that folder. Names already gone are skipped. This is an
+/// ordinary delete, not a secure wipe.
+pub fn delete_exports(st: &AppState, files: &[String]) -> ApiResult<Deleted> {
+    Ok(st.session().with_store(|s| {
+        let dir = s.root().join("exports");
+        let names: Vec<&str> = files.iter().map(|f| export_name(f)).collect::<Option<_>>()
+            .ok_or_else(|| audience_core::store::StoreError::Invalid("Only exported files in the drive's exports folder can be deleted".into()))?;
+        let mut deleted = 0;
+        for n in names {
+            let p = dir.join(n);
+            if p.is_file() {
+                std::fs::remove_file(&p)?;
+                deleted += 1;
+            }
+        }
+        Ok(Deleted { deleted })
+    })?)
+}
+
+/// Seconds before the idle lock (null when locked). Asking does not count as use.
+pub fn idle_left(st: &AppState) -> Option<u64> {
+    st.session().idle_left().map(|d| d.as_secs())
+}
+
+/// Count as use, so the idle lock starts over ("Stay unlocked").
+pub fn keep_alive(st: &AppState) -> ApiResult<()> {
+    Ok(st.session().with_store(|_| Ok(()))?)
 }
 
 /// Check a path before showing it in Finder/Explorer: only an existing CSV file, and only

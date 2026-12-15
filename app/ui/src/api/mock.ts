@@ -112,9 +112,18 @@ function catalog(entity: Entity): TraitHit[] {
 }
 const CATALOG: Record<Entity, TraitHit[]> = { person: catalog("person"), business: catalog("business") };
 
-const optouts: (OptOutEntry & { key: number })[] = [];
+const optouts: (Omit<OptOutEntry, "index"> & { key: number; ident: string })[] = [];
+const deleted = new Set<string>(); // export file names deleted from the (pretend) exports folder
+const IDLE_LIMIT = 900;
+let idleLimit = IDLE_LIMIT;
+let lastUse = Date.now();
+/** Tests only: a shorter idle limit for the auto-lock warning (seconds; no argument resets it). */
+export function setMockIdleLimit(seconds = IDLE_LIMIT) {
+  idleLimit = seconds;
+  lastUse = Date.now();
+}
 const saved: SavedAudience[] = [];
-const exportLog: ExportLogEntry[] = [];
+const exportLog: (ExportLogEntry & { picked?: boolean })[] = [];
 let unlocked = false;
 let passphrase = "demo";
 let cancelRequested = false;
@@ -126,6 +135,7 @@ const delay = <V>(v: V, ms = 120) => new Promise<V>((res) => setTimeout(() => re
 
 function need() {
   if (!unlocked) throw new ApiError("LOCKED", "Locked");
+  lastUse = Date.now();
 }
 
 function resolve(a: Audience): Rec[] {
@@ -310,7 +320,7 @@ export const mockApi: Api = {
     const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
     exportLog.push({ time: new Date().toISOString().slice(0, 19) + "Z", audience: describe(a), entity: a.entity, expr: a.expr,
                      employer_expr: a.employer_expr, rows, file: base(paths[0]), columns: columns ?? null, seconds: 0.8,
-                     layout, records: total, files: paths.map(base), ...(sheet ? { data_sheet: base(sheet) } : {}) });
+                     layout, records: total, files: paths.map(base), ...(sheet ? { data_sheet: base(sheet) } : {}), picked: !!path });
     return { rows, records: total, path: paths[0], paths, data_sheet: sheet, seconds: 0.8 };
   },
   cancelExport: async () => {
@@ -339,7 +349,8 @@ export const mockApi: Api = {
   },
   exportLog: async (limit = 100) => {
     need();
-    return delay([...exportLog].reverse().slice(0, limit), 40);
+    // on_drive: written to the drive's exports folder (not a picked place) and not deleted since.
+    return delay([...exportLog].reverse().slice(0, limit).map(({ picked, ...e }) => ({ ...e, on_drive: !!e.file && !deleted.has(e.file) && !picked })), 40);
   },
   revealExport: async () => {
     need();
@@ -354,9 +365,10 @@ export const mockApi: Api = {
     const m = DATA.person.filter((r) => String(r.row.first_name).toLowerCase() === first.trim().toLowerCase()
       && String(r.row.last_name).toLowerCase() === last.trim().toLowerCase() && r.row.zip5 === zip);
     const now = new Date().toISOString().slice(0, 19);
-    for (const r of m) if (!optouts.some((o) => o.entity === "person" && o.key === r.key))
-      optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: true, key: r.key });
-    if (!m.length) optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: false, key: -1 });
+    const ident = `${first.trim()} ${last.trim()} ${zip}`;
+    for (const r of m) if (!optouts.some((o) => o.entity === "person" && o.key === r.key && o.kind === "name" && o.ident === ident))
+      optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: true, key: r.key, ident });
+    if (!m.length) optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: false, key: -1, ident });
     return delay({ matched: m.length });
   },
   optoutImport: async (entity) => {
@@ -371,13 +383,48 @@ export const mockApi: Api = {
     const v = kind === "email" ? value.trim().toLowerCase() : value.replace(/\D/g, "").slice(-10);
     const matches = DATA[entity].filter((r) => (kind === "email" ? r.row.email_1 === v : r.row.phone_1 === v));
     const now = new Date().toISOString().slice(0, 19);
-    for (const m of matches) optouts.push({ entity, kind, value_masked: kind === "email" ? maskEmail(v)! : maskPhone(v)!, added_at: now, matched: true, key: m.key });
-    if (!matches.length) optouts.push({ entity, kind, value_masked: kind === "email" ? maskEmail(v)! : maskPhone(v)!, added_at: now, matched: false, key: -1 });
+    const masked = kind === "email" ? maskEmail(v)! : maskPhone(v)!;
+    for (const m of matches) if (!optouts.some((o) => o.entity === entity && o.key === m.key && o.kind === kind && o.ident === v))
+      optouts.push({ entity, kind, value_masked: masked, added_at: now, matched: true, key: m.key, ident: v });
+    if (!matches.length) optouts.push({ entity, kind, value_masked: masked, added_at: now, matched: false, key: -1, ident: v });
     return delay({ matched: matches.length });
   },
   optoutList: async () => {
     need();
-    return { entries: [...optouts].reverse().map(({ key: _k, ...e }) => e), total: optouts.length };
+    return { entries: optouts.map(({ key: _k, ident: _i, ...e }, index) => ({ ...e, index })).reverse(), total: optouts.length };
+  },
+  optoutRemove: async (index, addedAt, reason) => {
+    need();
+    if (!reason.trim()) throw new ApiError("INVALID", "Say why the opt-out is being removed");
+    const e = optouts[index];
+    if (!e || e.added_at !== addedAt) throw new ApiError("INVALID", "The opt-out list has changed: reload it and try again");
+    const out = (list: typeof optouts) => new Set(list.filter((o) => o.key >= 0).map((o) => `${o.entity}:${o.key}`)).size;
+    const before = out(optouts);
+    const keep = optouts.filter((o) => !(o.entity === e.entity && o.kind === e.kind && o.ident === e.ident));
+    optouts.splice(0, optouts.length, ...keep);
+    return delay({ restored: before - out(optouts) });
+  },
+  deleteExports: async (files) => {
+    need();
+    if (files.some((f) => /[\\/:]/.test(f) || f.startsWith(".") || !/\.(csv|txt)$/i.test(f)))
+      throw new ApiError("INVALID", "Only exported files in the drive's exports folder can be deleted");
+    const known = new Set(exportLog.flatMap((e) => [...(e.files ?? [e.file ?? ""]), e.data_sheet ?? ""]));
+    let n = 0;
+    for (const f of files) if (known.has(f) && !deleted.has(f)) { deleted.add(f); n++; }
+    return delay({ deleted: n });
+  },
+  idleLeft: async () => {
+    if (!unlocked) return null;
+    const left = Math.max(0, Math.round(idleLimit - (Date.now() - lastUse) / 1000));
+    if (left === 0) {
+      unlocked = false;
+      lockHandlers.forEach((h) => h("idle"));
+      return null;
+    }
+    return left;
+  },
+  keepAlive: async () => {
+    need();
   },
   savedList: async () => {
     need();

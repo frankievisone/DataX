@@ -339,6 +339,70 @@ def test_optout_by_name_and_csv_import(drive, tmp_path):
         s.close()
 
 
+def test_optout_remove_takes_back_a_request_and_logs_it(drive, tmp_path):
+    copy = _private_copy(drive, tmp_path)
+    s = AudienceStore.open(copy, PASSPHRASE)
+    try:
+        email = s.con.execute("SELECT value FROM aud.contacts WHERE kind='email' LIMIT 1").fetchall()[0][0]
+        phone = s.con.execute("SELECT value FROM aud.contacts WHERE kind='phone' LIMIT 1").fetchall()[0][0]
+        before = s.count(Audience("person"))
+        n_email = s.optout("email", email)
+        n_phone = s.optout("phone", phone)
+        assert n_email >= 1 and n_phone >= 1
+        after = s.count(Audience("person"))
+        # The email request: every entry with that identifier goes.
+        i = next(i for i, e in enumerate(s.optouts.entries) if e["kind"] == "email")
+        e = s.optouts.entries[i]
+        with pytest.raises(ValueError):
+            s.optout_remove(i, e["added_at"], "  ")  # a reason is required
+        with pytest.raises(ValueError):
+            s.optout_remove(i, "1999-01-01T00:00:00Z", "mistake")  # list changed
+        with pytest.raises(ValueError):
+            s.optout_remove(len(s.optouts.entries), e["added_at"], "mistake")
+        assert s.optout_remove(i, e["added_at"], "Added the wrong address") == n_email
+        assert not any(x["kind"] == "email" for x in s.optouts.entries)
+        assert any(x["kind"] == "phone" for x in s.optouts.entries)  # other requests stay
+        assert after <= s.count(Audience("person")) <= before
+        s.close()
+        s = AudienceStore.open(copy, PASSPHRASE)  # persists
+        assert not any(x["kind"] == "email" for x in s.optouts.entries)
+        lines = open(os.path.join(copy, "logs", "optouts.log")).read().splitlines()
+        rec = json.loads(lines[-1])
+        assert rec["action"] == "removed" and rec["kind"] == "email" and rec["records"] == n_email
+        assert rec["reason"] == "Added the wrong address" and "****" in rec["value_masked"]
+        assert email not in "\n".join(lines)  # never the plain identifier
+        # A no-match request can be removed too (records 0).
+        s.optout("email", "nobody@example.invalid")
+        j = len(s.optouts.entries) - 1
+        assert s.optout_remove(j, s.optouts.entries[j]["added_at"], "typo") == 0
+    finally:
+        s.close()
+
+
+def test_optout_remove_keeps_a_record_another_request_still_covers(drive, tmp_path):
+    """Same as Rust store test: one person out by email and by phone; taking back the
+    email request keeps them out, taking back the phone request too brings them back."""
+    copy = _private_copy(drive, tmp_path)
+    s = AudienceStore.open(copy, PASSPHRASE)
+    try:
+        email, phone = s.con.execute("""SELECT e.value, p.value FROM aud.contacts e JOIN aud.contacts p
+            ON e.person_key = p.person_key AND e.kind = 'email' AND p.kind = 'phone' LIMIT 1""").fetchall()[0]
+        before = s.count(Audience("person"))
+        assert s.optout("email", email) >= 1 and s.optout("phone", phone) >= 1
+        out = before - s.count(Audience("person"))
+        assert s.info()["opt_outs"] == out  # each record once
+        i = next(i for i, e in enumerate(s.optouts.entries) if e["kind"] == "email")
+        s.optout_remove(i, s.optouts.entries[i]["added_at"], "wrong address")
+        shared = s.con.execute("""SELECT count(DISTINCT person_key) FROM aud.contacts WHERE kind='phone' AND value=?""",
+                               [phone]).fetchall()[0][0]
+        assert before - s.count(Audience("person")) == shared
+        j = next(i for i, e in enumerate(s.optouts.entries) if e["kind"] == "phone")
+        s.optout_remove(j, s.optouts.entries[j]["added_at"], "wrong number")
+        assert s.count(Audience("person")) == before
+    finally:
+        s.close()
+
+
 def test_preview_matched_rules(store):
     """Each row's "_matched" lists exactly the view's traits that the record has."""
     from audience_engine.store import Audience

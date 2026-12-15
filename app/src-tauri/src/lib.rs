@@ -142,6 +142,27 @@ fn reveal_export(st: State<'_, AppState>, path: String) -> ApiResult<()> {
 }
 
 #[tauri::command(async)]
+fn optout_remove(st: State<'_, AppState>, index: usize, added_at: String, reason: String) -> ApiResult<api::Restored> {
+    api::optout_remove(&st, index, &added_at, &reason)
+}
+
+#[tauri::command(async)]
+fn delete_exports(st: State<'_, AppState>, files: Vec<String>) -> ApiResult<api::Deleted> {
+    api::delete_exports(&st, &files)
+}
+
+// async: never on the main thread, even while a long export holds the session.
+#[tauri::command(async)]
+fn idle_left(st: State<'_, AppState>) -> Option<u64> {
+    api::idle_left(&st)
+}
+
+#[tauri::command(async)]
+fn keep_alive(st: State<'_, AppState>) -> ApiResult<()> {
+    api::keep_alive(&st)
+}
+
+#[tauri::command(async)]
 fn saved_list(st: State<'_, AppState>) -> ApiResult<Vec<SavedAudience>> {
     api::saved_list(&st)
 }
@@ -218,7 +239,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             find_drives, unlock, lock, info, search_traits, trait_categories, browse_traits, list_places, count, preview, export,
             optout_add, optout_add_person, optout_import, optout_list, saved_list, saved_put, saved_delete,
-            export_log, reveal_export, insight, insight_export, cancel_export, change_passphrase
+            export_log, reveal_export, insight, insight_export, cancel_export, change_passphrase,
+            optout_remove, delete_exports, idle_left, keep_alive
         ])
         .run(tauri::generate_context!())
         .expect("error while running DataX");

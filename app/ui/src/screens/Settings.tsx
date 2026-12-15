@@ -146,7 +146,12 @@ const SHORTCUTS: [string, string][] = [
   ["L", "Lock now"],
 ];
 
-export function Settings({ info }: { info: Info }) {
+export type Theme = "system" | "light" | "dark";
+const THEMES: { id: Theme; label: string }[] = [{ id: "system", label: "Match computer" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }];
+
+export function Settings({ info, theme = "system", setTheme, onShortcuts }: {
+  info: Info; theme?: Theme; setTheme?: (t: Theme) => void; onShortcuts?: () => void;
+}) {
   const ids = useId();
   const about: [string, ReactNode][] = [
     ["App", <>DataX {info.app_version ? <code>{info.app_version}</code> : null}</>],
@@ -176,11 +181,23 @@ export function Settings({ info }: { info: Info }) {
                 <span key={k} className="sc"><kbd>{modKey.replace("+", "")}</kbd><kbd>{k}</kbd><span>{what}</span></span>
               ))}
             </div>
+            {onShortcuts && <button className="link all-shortcuts" onClick={onShortcuts}>All keyboard shortcuts (?)</button>}
             <button className="lock-now" onClick={() => api.lock()}>
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
               Lock now
             </button>
           </Card>
+          {setTheme && (
+            <Card id={`${ids}-t`} title="Appearance" sub="Light, dark, or the same as the computer. Not saved: each start follows the computer."
+                  icon={ico(<><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" /></>)}>
+              <div className="tabs small theme-pick" role="radiogroup" aria-label="Appearance">
+                {THEMES.map((t) => (
+                  <button key={t.id} role="radio" aria-checked={theme === t.id} className={theme === t.id ? "on" : ""}
+                          onClick={() => setTheme(t.id)}>{t.label}</button>
+                ))}
+              </div>
+            </Card>
+          )}
           <Card id={`${ids}-a`} title="About" sub="This copy of DataX and the drive it opened."
                 icon={ico(<><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></>)}>
             <table className="kv compact"><tbody>{about.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table>

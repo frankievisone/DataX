@@ -43,6 +43,10 @@ export const tauriApi: Api = {
   optoutAddPerson: (firstName, lastName, zip5) => call("optout_add_person", { firstName, lastName, zip5 }),
   optoutImport: (entity, csvPath) => call("optout_import", { entity, csvPath }),
   optoutList: () => call("optout_list"),
+  optoutRemove: (index, addedAt, reason) => call("optout_remove", { index, addedAt, reason }),
+  deleteExports: (files) => call("delete_exports", { files }),
+  idleLeft: () => call("idle_left"),
+  keepAlive: () => call("keep_alive"),
   exportLog: (limit = 100) => call("export_log", { limit }),
   revealExport: (path) => call("reveal_export", { path }),
   pickCsvFile: async () => {

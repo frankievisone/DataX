@@ -109,6 +109,13 @@ impl Session {
         reason
     }
 
+    /// Time left before the idle lock, without counting as use (so asking does not keep the
+    /// session open). `None` when locked.
+    pub fn idle_left(&self) -> Option<Duration> {
+        self.store.as_ref()?;
+        Some(self.idle_limit.saturating_sub(self.last_used.elapsed()))
+    }
+
     /// Run `f` with the open store, refreshing the idle timer.
     pub fn with_store<T>(&mut self, f: impl FnOnce(&mut Store) -> Result<T, StoreError>) -> Result<T, SessionError> {
         if let Some(r) = self.check() {
