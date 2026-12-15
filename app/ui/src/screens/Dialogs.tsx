@@ -530,12 +530,12 @@ export function ExportLog({ layouts, drive, onOpen }: { layouts?: ExportLayout[]
           <tbody>
             {entries.map((e, i) => (
               <tr key={i}>
-                <td>{e.time.replace("T", " ").replace(/Z$/, " UTC")}</td>
+                <td className="date-cell">{e.time.replace("T", " ").replace(/Z$/, " UTC")}</td>
                 <td className="wrap-cell" title={[e.expr, e.employer_expr].filter(Boolean).join(" | ")}>{e.audience}</td>
                 <td>{formatOf(e.layout)}</td>
                 <td className="num">{full(e.rows)}</td>
-                <td>
-                  {e.file}{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}
+                <td className="file-cell">
+                  <span className="file-name">{e.file}</span>{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}
                   {missing?.row === i && <span className="error small block" role="alert">{missing.message}</span>}
                 </td>
                 <td className="row-actions">

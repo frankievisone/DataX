@@ -887,6 +887,7 @@ button.stop[aria-busy="true"] { color: var(--muted); cursor: progress; }
 
 /* Export history: actions per row; Clear all at the end of the rules footer. */
 table.log .row-actions { white-space: nowrap; text-align: right; }
+table.log .date-cell, table.log .file-name { white-space: nowrap; }
 table.log .row-actions button + button { margin-left: 2px; }
 .error.block { display: block; margin-top: 4px; }
 .rules-foot .clear-all { margin-left: auto; color: var(--muted); font-weight: 500; }

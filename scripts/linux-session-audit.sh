@@ -42,10 +42,10 @@ key Return; shot 6-exported 6
 key Escape
 # Search type: Places only, through the Search button and the type switch (keyboard only).
 key ctrl+k; xdotool type --delay 40 "county"; key Tab Return; shot 7-search-all 3
-key Tab Tab Tab Return; shot 8-search-places 3
+key Tab Tab Right Right; shot 8-search-places 3
 key Escape
 # Export history, then Open view on the export just made (window-relative clicks).
-WID=$(xdotool search --name DataX | head -1)
+WID=$(xdotool search --onlyvisible --name DataX | head -1)
 if [ -n "$WID" ]; then
   xdotool mousemove --window "$WID" 110 215 click 1; shot 9-history 3
 fi

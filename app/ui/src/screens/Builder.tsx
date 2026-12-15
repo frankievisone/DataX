@@ -279,6 +279,8 @@ const BUSINESS_STARTERS = ["software companies", "restaurants", "uses Salesforce
 /** What the big search looks in: everything, traits only, or places only. Only changes which
  *  suggestions are listed; a picked trait is added exactly as before. */
 type Scope = "all" | "traits" | "places";
+/** A request to search now: from the Search button (focus goes back to the box) or a type change (it stays). */
+type Go = { n: number; focus: boolean };
 const SCOPES: { id: Scope; label: string; title: string; placeholder?: string }[] = [
   { id: "all", label: "All", title: "Search traits and places" },
   { id: "traits", label: "Traits", title: "Search traits only, no places", placeholder: "Search traits: homeowners, interested in solar…" },
@@ -306,7 +308,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   const [orOpen, setOrOpen] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<{ text: string }>();
   const [scope, setScope] = useState<Scope>("all");
-  const [go, setGo] = useState(0);
+  const [go, setGo] = useState<Go>({ n: 0, focus: false });
   const update = (id: string, patch: Partial<Group>) => onChange(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   const addTo = (g: Group, t: TraitHit) =>
     !g.traits.some((x) => x.code === t.code) && update(g.id, { traits: [...g.traits, { code: t.code, label: t.label }] });
@@ -356,14 +358,24 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
         <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={SCOPES.find((x) => x.id === scope)!.placeholder ?? placeholder}
                      big prefill={prefill} scope={scope} go={go}
                      hint={searchId ? `${modKey.replace("+", "")} K` : undefined} />
-        <button className="primary search-go" onClick={() => setGo((n) => n + 1)}>Search</button>
+        <button className="primary search-go" onClick={() => setGo((g) => ({ n: g.n + 1, focus: true }))}>Search</button>
       </div>
       <div className="search-opts">
         <span className="search-opts-label" id="search-type-label">Search in</span>
-        <div className="tabs small scope" role="radiogroup" aria-label="Search type">
+        <div className="tabs small scope" role="radiogroup" aria-label="Search type"
+             onKeyDown={(e) => {
+               // One tab stop; arrow keys move the choice, as in any radio group.
+               const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+               if (!step) return;
+               e.preventDefault();
+               const i = (SCOPES.findIndex((x) => x.id === scope) + step + SCOPES.length) % SCOPES.length;
+               setScope(SCOPES[i].id);
+               setGo((g) => ({ n: g.n + 1, focus: false }));
+             }}>
           {SCOPES.map((x) => (
-            <button key={x.id} role="radio" aria-checked={scope === x.id} className={scope === x.id ? "on" : ""} title={x.title}
-                    onClick={() => { setScope(x.id); setGo((n) => n + 1); }}>{x.label}</button>
+            <button key={x.id} role="radio" aria-checked={scope === x.id} tabIndex={scope === x.id ? 0 : -1}
+                    className={scope === x.id ? "on" : ""} title={x.title}
+                    onClick={() => { setScope(x.id); setGo((g) => ({ n: g.n + 1, focus: false })); }}>{x.label}</button>
           ))}
         </div>
         <button className={`browse-btn ${browsing ? "on" : ""}`} onClick={() => setBrowsing(!browsing)} aria-expanded={browsing}>
@@ -438,12 +450,12 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   );
 }
 
-function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill, scope = "all", go = 0 }: {
+function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill, scope = "all", go }: {
   entity: Entity;
   /** Which suggestions to list (the big search's Search type). */
   scope?: Scope;
-  /** Bumped by the Search button: search now, without waiting for the pause in typing. */
-  go?: number;
+  /** Bumped by the Search button or the type switch: search now, without waiting for the pause in typing. */
+  go?: Go;
   /** Text put into the box from outside (the starter examples); a new object each time. */
   prefill?: { text: string };
   onPick: (t: TraitHit) => void;
@@ -471,11 +483,24 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   }, [prefill]);
   // The Search button searches the text as it is now, skipping the pause in typing.
   const [now, setNow] = useState<string | null>(null);
+  const keep = useRef(false); // a type change just asked to show the list: don't close it on blur
+  const box = useRef<HTMLDivElement>(null);
+  // The list can be open while focus is on the type switch: a click anywhere else closes it.
   useEffect(() => {
-    if (!go) return;
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (!box.current?.contains(t) && !t.closest?.(".search-opts")) setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+  useEffect(() => {
+    if (!go?.n) return;
     setNow(q);
     setOpen(true);
-    input.current?.focus();
+    if (go.focus) input.current?.focus();
+    else keep.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [go]);
   const sq = now !== null && now === q ? now : dq;
@@ -506,14 +531,18 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   };
   const showing = open && hits.length > 0;
   return (
-    <div className={`search ${big ? "big" : ""} ${pending ? "pending" : ""}`} aria-busy={pending}>
+    <div ref={box} className={`search ${big ? "big" : ""} ${pending ? "pending" : ""}`} aria-busy={pending}>
       <input id={id} ref={input} placeholder={placeholder} value={q} autoFocus={autoFocus}
              aria-label={big ? (entity === "person" ? "Describe who you're looking for" : "Describe the business") : "Search traits for this rule"}
              role="combobox" aria-autocomplete="list" aria-expanded={showing} aria-controls={listId}
              aria-activedescendant={showing ? `${listId}-${active}` : undefined}
              onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-             onFocus={() => setOpen(true)}
-             onBlur={() => setTimeout(() => { if (document.activeElement === input.current) return; setOpen(false); if (!q) onDone?.(); }, 150)}
+             onFocus={() => { keep.current = false; setOpen(true); }}
+             onBlur={() => setTimeout(() => {
+               if (document.activeElement === input.current) return;
+               if (keep.current) { keep.current = false; return; }
+               setOpen(false); if (!q) onDone?.();
+             }, 150)}
              onKeyDown={(e) => {
                if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, hits.length - 1)); }
                if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }

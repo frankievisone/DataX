@@ -387,8 +387,14 @@ test("search type narrows the suggestions to traits or places, and Search search
   fireEvent.mouseDown(screen.getAllByRole("option")[0]);
   await waitFor(() => expect(document.querySelector(".rule.location")).toBeTruthy(), slow);
 
+  // Arrow keys move the choice (one tab stop): Places -> All (wraps) -> Traits.
+  expect(within(types).getByRole("radio", { name: "Places" })).toHaveAttribute("tabindex", "0");
+  expect(within(types).getByRole("radio", { name: "All" })).toHaveAttribute("tabindex", "-1");
+  fireEvent.keyDown(within(types).getByRole("radio", { name: "Places" }), { key: "ArrowRight" });
+  expect(within(types).getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+  fireEvent.keyDown(within(types).getByRole("radio", { name: "All" }), { key: "ArrowRight" });
   // Traits only: no places listed.
-  fireEvent.click(within(types).getByRole("radio", { name: "Traits" }));
+  expect(within(types).getByRole("radio", { name: "Traits" })).toHaveAttribute("aria-checked", "true");
   fireEvent.change(box, { target: { value: "county" } });
   fireEvent.keyDown(box, { key: "Enter" }); // nothing listed yet: Enter searches now
   await waitFor(() => {
