@@ -31,16 +31,16 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 | 5. Portable packaging | **Release workflow and drive assembly written:** `.github/workflows/package.yml` (AppImage, universal Mac app, portable Windows exe, CLI for each; signs/notarizes when secrets exist), `packaging/assemble_drive.py` (apps onto the drive + `MANIFEST.sha256`), launcher, START HERE. `packaging/make_source.py` builds `source/` (project + vendored crates + npm cache for 4 platforms + Python 3.12 wheels); offline rebuild proven. The workflow downloads the WebView2 Fixed Version runtime and puts it next to the Windows exe (pin `WEBVIEW2_CAB_URL`/`WEBVIEW2_CAB_SHA256` repo variables). Not yet: run on real machines, certificates | docs/cross-platform.md, docs/evergreen.md |
 | 6. Real data | Waiting on inputs from the data engineers | see SPEC.md last section |
 
-Tests (all passing at the end of session six; CI runs them on all three OSes):
+Tests (all passing on 2026-12-15, after the Ledger restyle and hardening pass; CI runs them on all three OSes):
 
 | Suite | Command | Count |
 | --- | --- | --- |
-| Python engine + pipeline | `python -m pytest -q tests` | 79 (adds reach counts, model drive, delivery check, readiness rehearsal; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
-| Rust, no DuckDB | `cd core && cargo test` | 15 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
-| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 27 (adds reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
-| UI | `cd app/ui && npm install && npm test` | 42 (builder + masking + groups round-trip vs Python cases, 9 end-to-end flows on the mock) |
+| Python engine + pipeline | `python -m pytest -q tests` | 143 (adds refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Rust, no DuckDB | `cd core && cargo test` | 16 (parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
+| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 33 (adds insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
+| UI | `cd app/ui && npm install && npm test` | 69 (builder + masking + groups round-trip vs Python cases, 15 end-to-end flows on the mock, window guards, crash screen) |
 | UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL, and on any network/shell/opener/updater permission in the Tauri config |
-| App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 7 (every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
+| App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 8 (window never leaves the app; every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
 | Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
 | Windows + macOS compile | `sh scripts/cross-check.sh` | `cargo check` of core and app for x86_64-pc-windows-msvc, aarch64/x86_64-apple-darwin (needs those rustup targets and clang) |
 | Whole-session audit (Linux) | `sh scripts/linux-session-audit.sh <app binary> <AUDIENCE> <passphrase>` | unlock, search, add trait, export, lock under Xvfb + strace with an empty HOME: fails on any network connection or file left on the host |

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type CountResult, type Entity, type Info, type PlaceLevel, type TraitHit } from "../api";
 import { compileGroups, type Group } from "../lib/builder";
 import { CategoryBrowser } from "./Browse";
@@ -70,12 +70,14 @@ export function CountCard({ state, count, info, onSave, onExport }: {
         ? `${sentence(state.groups)}, working at: ${sentence(state.employerGroups).replace(/^Everyone$/, "any business")}`
         : sentence(state.groups);
   const reach = count.data?.reach;
+  const shown = useTween(count.data?.count ?? 0);
   return (
     <section className="hero count" aria-label="Live count" aria-live="polite">
       <div className="hero-main">
         <div className="hero-label">Matching {noun}</div>
         <div className="hero-num">
-          <span className={`big ${count.error ? "stale" : ""}`}>{count.data ? full(count.data.count) : "…"}</span>
+          <span className={`big ${count.error ? "stale" : ""} ${count.loading ? "busy" : ""}`} aria-hidden="true">{count.data ? full(shown) : "…"}</span>
+          <span className="sr-only">{count.data ? `${full(count.data.count)} ${noun}` : "Counting"}</span>
           <span className="hero-meta">
             {count.loading
               ? "counting…"
@@ -110,6 +112,33 @@ export function CountCard({ state, count, info, onSave, onExport }: {
       </div>
     </section>
   );
+}
+
+/** The big number rolls to its new value (about a quarter second) unless the system asks for
+ *  reduced motion; screen readers get the final value only. */
+function useTween(target: number) {
+  const [value, setValue] = useState(target);
+  const from = useRef(target);
+  useEffect(() => {
+    const still = typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still || from.current === target) {
+      from.current = target;
+      setValue(target);
+      return;
+    }
+    const start = performance.now(), a = from.current, ms = 260;
+    let frame = 0;
+    const step = () => {
+      const k = Math.min(1, Math.max(0, (performance.now() - start) / ms));
+      const v = Math.round(a + (target - a) * (1 - (1 - k) ** 3));
+      from.current = v;
+      setValue(v);
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return value;
 }
 
 export function Builder({ state, setState }: { state: BuilderState; setState: (s: BuilderState) => void }) {
@@ -203,6 +232,10 @@ function RawEditor({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
+// Plain-words examples for an empty audience: they fill the search box, they don't add anything.
+const PERSON_STARTERS = ["homeowners", "new movers", "interested in solar", "dog owners"];
+const BUSINESS_STARTERS = ["software companies", "restaurants", "uses Salesforce"];
+
 const isPlace = (t: TraitHit) => t.domain === "geo" || t.code.startsWith("geo.");
 
 /** A row's heading: AND between rows, OR between the chips inside a row, NOT for exclusions. */
@@ -222,6 +255,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   const [picking, setPicking] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [orOpen, setOrOpen] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState<{ text: string }>();
   const update = (id: string, patch: Partial<Group>) => onChange(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   const addTo = (g: Group, t: TraitHit) =>
     !g.traits.some((x) => x.code === t.code) && update(g.id, { traits: [...g.traits, { code: t.code, label: t.label }] });
@@ -268,7 +302,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
     <div className="rules">
       <div className="search-row">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={placeholder} big
+        <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={placeholder} big prefill={prefill}
                      hint={searchId ? `${modKey}K to search` : undefined} />
         <button className={`browse-btn ${browsing ? "on" : ""}`} onClick={() => setBrowsing(!browsing)} aria-expanded={browsing}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
@@ -276,6 +310,14 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
         </button>
       </div>
       {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} />}
+      {used.size === 0 && !browsing && (
+        <div className="starters">
+          <span className="starters-label">Try</span>
+          {(entity === "person" ? PERSON_STARTERS : BUSINESS_STARTERS).map((t) => (
+            <button key={t} className="starter" onClick={() => setPrefill({ text: t })}>{t}</button>
+          ))}
+        </div>
+      )}
       {shown.map((g) => {
         const label = rowLabel(g, firstInclude);
         if (!g.exclude && !g.location) firstInclude = false;
@@ -331,8 +373,10 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   );
 }
 
-function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone }: {
+function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill }: {
   entity: Entity;
+  /** Text put into the box from outside (the starter examples); a new object each time. */
+  prefill?: { text: string };
   onPick: (t: TraitHit) => void;
   id?: string;
   placeholder: string;
@@ -345,13 +389,24 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   const dq = useDebounced(q, 200);
   const [hits, setHits] = useState<TraitHit[]>([]);
   const [active, setActive] = useState(0);
+  const [none, setNone] = useState(false); // searched, and nothing matched
+  const [open, setOpen] = useState(true);
+  const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!prefill) return;
+    setQ(prefill.text);
+    setOpen(true);
+    input.current?.focus();
+  }, [prefill]);
   useEffect(() => {
     let live = true;
     if (dq.trim().length < 2) {
       setHits([]);
+      setNone(false);
       return;
     }
-    api.searchTraits(entity, dq, 12).then((h) => live && (setHits(h), setActive(0)), () => live && setHits([]));
+    api.searchTraits(entity, dq, 12).then((h) => live && (setHits(h), setActive(0), setNone(h.length === 0)), () => live && setHits([]));
     return () => {
       live = false;
     };
@@ -360,24 +415,32 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
     onPick(t);
     setQ("");
     setHits([]);
+    setNone(false);
   };
+  const showing = open && hits.length > 0;
   return (
     <div className={`search ${big ? "big" : ""}`}>
-      <input id={id} placeholder={placeholder} value={q} autoFocus={autoFocus}
+      <input id={id} ref={input} placeholder={placeholder} value={q} autoFocus={autoFocus}
              aria-label={big ? (entity === "person" ? "Describe who you're looking for" : "Describe the business") : "Search traits for this rule"}
-             onChange={(e) => setQ(e.target.value)}
-             onBlur={() => setTimeout(() => { setHits([]); if (!q) onDone?.(); }, 150)}
+             role="combobox" aria-autocomplete="list" aria-expanded={showing} aria-controls={listId}
+             aria-activedescendant={showing ? `${listId}-${active}` : undefined}
+             onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+             onFocus={() => setOpen(true)}
+             onBlur={() => setTimeout(() => { setOpen(false); if (!q) onDone?.(); }, 150)}
              onKeyDown={(e) => {
-               if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, hits.length - 1));
-               if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
-               if (e.key === "Enter" && hits[active]) pick(hits[active]);
-               if (e.key === "Escape") { setHits([]); onDone?.(); }
+               if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, hits.length - 1)); }
+               if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+               if (e.key === "Enter" && showing && hits[active]) pick(hits[active]);
+               if (e.key === "Escape") { setOpen(false); onDone?.(); }
              }} />
       {hint && !q && <span className="kbd-hint">{hint}</span>}
-      {hits.length > 0 && (
-        <ul className="dropdown" role="listbox" aria-label="Matching traits">
+      {open && none && q.trim().length >= 2 && dq === q && (
+        <p className="dropdown no-match" role="status">No traits match “{q.trim()}”. Try other words, or open All categories.</p>
+      )}
+      {showing && (
+        <ul className="dropdown" role="listbox" id={listId} aria-label="Matching traits">
           {hits.map((h, i) => (
-            <li key={h.code} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
+            <li key={h.code} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
                 onMouseDown={() => pick(h)}>
               <span className="label">{h.label}</span>
               <span className="tag">{isPlace(h) ? "place" : h.domain}</span>

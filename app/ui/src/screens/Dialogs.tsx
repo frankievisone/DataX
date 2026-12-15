@@ -8,15 +8,34 @@ import { isMac } from "../state";
 
 const pretty = (c: string) => c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
 
-/** Close on Escape and keep focus inside the dialog's first field. */
+/** A dialog: Escape closes it, Tab stays inside it, focus starts on its first field and goes
+ *  back to whatever opened it when it closes. */
 function useDialog<E extends HTMLElement = HTMLDivElement>(onClose: () => void, busy = false) {
   const ref = useRef<E>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   useEffect(() => {
-    const f = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    window.addEventListener("keydown", f);
+    const opener = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("input, select, button")?.focus();
-    return () => window.removeEventListener("keydown", f);
-  }, [onClose, busy]);
+    const f = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busyRef.current) close.current();
+      if (e.key !== "Tab" || !ref.current) return;
+      const items = [...ref.current.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+        .filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (!ref.current.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", f);
+    return () => {
+      window.removeEventListener("keydown", f);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
   return ref;
 }
 

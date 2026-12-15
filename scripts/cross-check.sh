@@ -17,7 +17,7 @@ TARGETS="x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin"
 
 rustup target add $TARGETS >/dev/null
 rm -rf "$WORK/proj" && mkdir -p "$WORK/proj" "$WORK/fakelib"
-(cd "$ROOT" && git archive HEAD core app/src-tauri .cargo) | tar -x -C "$WORK/proj"
+(cd "$ROOT" && git archive HEAD core app/src-tauri .cargo engine/audience_engine/export_layouts.json) | tar -x -C "$WORK/proj"
 mkdir -p "$WORK/proj/app/ui/dist"
 if [ -d "$ROOT/app/ui/dist" ]; then cp -r "$ROOT/app/ui/dist/." "$WORK/proj/app/ui/dist/"; else echo '<!doctype html>' > "$WORK/proj/app/ui/dist/index.html"; fi
 sed -i.bak 's/features = \["bundled"\], optional = true/optional = true/' "$WORK/proj/core/Cargo.toml"

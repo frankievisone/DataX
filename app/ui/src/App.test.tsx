@@ -163,7 +163,7 @@ test("opt out by name and ZIP, import a CSV, and see data info", async () => {
   fireEvent.change(screen.getByLabelText("Last name"), { target: { value: cells[1] } });
   fireEvent.change(screen.getByLabelText("ZIP"), { target: { value: cells[4] } });
   fireEvent.click(screen.getByRole("button", { name: "Opt out" }));
-  expect(await screen.findByRole("status", {}, slow)).toHaveTextContent(/Opted out \d+ matching/);
+  expect(await screen.findByText(/Opted out \d+ matching/, {}, slow)).toBeInTheDocument();
   expect(screen.getAllByText("(name)").length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Import a CSV…" }));
   expect(await screen.findByText(/Read 2 row\(s\)/, {}, slow)).toBeInTheDocument();
@@ -267,7 +267,9 @@ test("insight: breakdowns with readout and table view, + Add a standout, export 
   await waitFor(() => expect(bigNumber()).toBeLessThan(before), slow);
   expect(document.querySelector(".count .description")!.textContent).toMatch(new RegExp(`^Homeowner,? and ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
 
-  fireEvent.click(within(screen.getByRole("region", { name: "Insight" })).getByRole("button", { name: "Export insight (CSV)" }));
+  const exportInsight = within(screen.getByRole("region", { name: "Insight" })).getByRole("button", { name: "Export insight (CSV)" });
+  await waitFor(() => expect(exportInsight).toBeEnabled(), slow); // the insight reloads for the new audience first
+  fireEvent.click(exportInsight);
   expect(await screen.findByText(/-insight-2026-12-13\.csv/, {}, slow)).toBeInTheDocument();
 }, 20000);
 
@@ -295,3 +297,32 @@ test("All categories: browse a category, filter, switch groups, add a trait", as
   fireEvent.change(within(browser).getByLabelText("Filter traits"), { target: { value: "nothing like this" } });
   expect(await within(browser).findByText(/No traits match/, {}, slow)).toBeInTheDocument();
 }, 20000);
+
+test("empty audience: starters fill the search, no-match message, save confirms, dialogs return focus", async () => {
+  await unlock();
+  const box = screen.getByRole("combobox", { name: "Describe who you're looking for" });
+  fireEvent.click(screen.getByRole("button", { name: "homeowners" }));
+  expect(box).toHaveValue("homeowners");
+  expect(box).toHaveFocus();
+  await screen.findByRole("option", { name: /Homeowner/ }, slow);
+  expect(box).toHaveAttribute("aria-expanded", "true");
+  expect(box.getAttribute("aria-activedescendant")).toBeTruthy();
+  fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
+  expect(screen.queryByRole("button", { name: "homeowners" })).toBeNull(); // starters go once a rule exists
+
+  fireEvent.change(box, { target: { value: "zzqx nothing" } });
+  expect(await screen.findByText(/No traits match “zzqx nothing”/, {}, slow)).toBeInTheDocument();
+  fireEvent.change(box, { target: { value: "" } });
+
+  const saveBtn = screen.getByRole("button", { name: "Save" });
+  saveBtn.focus();
+  fireEvent.click(saveBtn);
+  const dialog = await screen.findByRole("dialog", { name: "Save audience" });
+  expect(within(dialog).getByLabelText("Name")).toHaveFocus();
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Owners" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved “Owners”", {}, slow)).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(saveBtn).toHaveFocus();
+});

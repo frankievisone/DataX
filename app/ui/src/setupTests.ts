@@ -7,3 +7,9 @@ Element.prototype.getBoundingClientRect = function () {
 for (const [prop, v] of [["offsetHeight", 600], ["offsetWidth", 1000], ["clientHeight", 600], ["clientWidth", 1000]] as const) {
   Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => v });
 }
+
+// The tests read the big count, so ask for reduced motion: numbers land at once, no roll.
+window.matchMedia = ((q: string) => ({
+  matches: q.includes("reduce"), media: q, onchange: null,
+  addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+})) as typeof window.matchMedia;

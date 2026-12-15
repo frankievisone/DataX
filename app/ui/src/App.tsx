@@ -1,4 +1,5 @@
 import { Mark } from "./Mark";
+import { CrashGuard } from "./Crash";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
@@ -25,7 +26,7 @@ export default function App() {
     setLockedReason(LOCK_TEXT[r]);
   }), []);
   if (!info) return <Unlock lockedReason={lockedReason} onUnlocked={(i) => { setInfo(i); setLockedReason(undefined); }} />;
-  return <Main info={info} setInfo={setInfo} />;
+  return <CrashGuard><Main info={info} setInfo={setInfo} /></CrashGuard>;
 }
 
 type View = "build" | "optouts" | "log" | "info";
@@ -58,6 +59,12 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [optoutVersion, setOptoutVersion] = useState(0);
   const [warningsSeen, setWarningsSeen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
   const audience = toAudience(builder);
   const key = JSON.stringify(audience) + optoutVersion;
   const debouncedKey = useDebounced(key, 250);
@@ -176,12 +183,13 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
         {view === "log" && <ExportLog layouts={info.export_layouts} />}
         {view === "info" && <DataInfo info={info} />}
       </main>
+      <div className="toast" role="status" aria-live="polite">{toast && <span>{toast}</span>}</div>
       {exporting && count.data && (
         <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} layouts={info.export_layouts} onClose={() => setExporting(false)} />
       )}
       {saving && (
         <SaveDialog existing={saved.map((s) => s.name)} onClose={() => setSaving(false)}
-                    onSave={async (name) => { await api.savedPut(name, audience); setCurrent(name); await loadSaved(); }} />
+                    onSave={async (name) => { await api.savedPut(name, audience); setCurrent(name); await loadSaved(); setToast(`Saved “${name}”`); }} />
       )}
     </div>
   );

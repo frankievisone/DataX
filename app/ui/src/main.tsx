@@ -5,10 +5,17 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { isTauri } from "./api";
+import { CrashGuard } from "./Crash";
+import { guardWindow } from "./shell";
 import "./styles.css";
+
+if (isTauri) guardWindow();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <CrashGuard>
+      <App />
+    </CrashGuard>
   </StrictMode>,
 );

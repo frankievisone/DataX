@@ -286,3 +286,18 @@ fn webview_files_go_to_the_drive() {
     assert_eq!(webview_data_dir(Some(&root), Some(&root)), None); // neither: web view default
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn window_never_leaves_the_app() {
+    let ok = api::navigation_allowed;
+    assert!(ok("tauri", Some("localhost"), None, false));
+    assert!(ok("http", Some("tauri.localhost"), None, false));
+    assert!(ok("https", Some("tauri.localhost"), None, false));
+    assert!(ok("http", Some("localhost"), Some(1420), true));
+    assert!(!ok("http", Some("localhost"), Some(1420), false), "dev server only in debug builds");
+    assert!(!ok("http", Some("localhost"), Some(8080), true));
+    assert!(!ok("https", Some("example.com"), None, false));
+    assert!(!ok("file", None, None, false));
+    assert!(!ok("data", None, None, false));
+    assert!(!ok("tauri", Some("evil"), None, false));
+}

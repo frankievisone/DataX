@@ -166,7 +166,17 @@ pub fn run() {
                 .inner_size(1320.0, 880.0)
                 .min_inner_size(1100.0, 700.0)
                 .center()
-                .incognito(true);
+                .incognito(true)
+                // Defence in depth on top of the CSP: never leave the app's own pages, never
+                // open a second window.
+                .on_navigation(|url| {
+                    let ok = api::navigation_allowed(url.scheme(), url.host_str(), url.port(), cfg!(debug_assertions));
+                    if !ok {
+                        eprintln!("blocked navigation away from the app");
+                    }
+                    ok
+                })
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
             if let Some(dir) = webview_dir.as_ref().filter(|d| std::fs::create_dir_all(d).is_ok()) {
                 window = window.data_directory(dir.clone());
             }

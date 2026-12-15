@@ -148,3 +148,21 @@ traits already in the audience show "Added".
 - **Keyboard:** ⌘ on Mac, Ctrl elsewhere. K: focus the trait search; E: export; S: save;
   L: lock now.
 - **Auto-lock** after 15 minutes idle returns to Unlock and clears all results from memory.
+- **Empty audience:** under the search, "Try" starters in plain words (homeowners, new
+  movers…; for businesses, software companies…). A starter only fills the search box and
+  opens its matches; it adds nothing by itself. Starters disappear once a rule exists.
+- **Trait search** is an ARIA combobox (arrow keys, Enter, Escape; the active option is
+  announced). When nothing matches it says so and points to All categories.
+- **Live count:** the number rolls to its new value in about a quarter second and dims while
+  counting; with the system's reduced-motion setting it changes at once. Screen readers hear
+  the final number only.
+- **Dialogs** (export, save) start on their first field, keep Tab inside, close on Escape
+  (not while an export runs) and give focus back to the button that opened them.
+- **Saved confirmation:** a short "Saved “name”" note at the bottom of the window.
+- **If a screen fails to draw** the window shows "This screen stopped working" with Go back
+  and Lock the drive, never a blank page; that screen's results are dropped with it.
+- **Desktop window guards** (app only, not the browser preview): no reload (F5, ⌘/Ctrl R),
+  print, find, view-source or developer-tools keys; no right-click menu except in text
+  boxes; a file dropped on the window is ignored. The Rust side refuses any navigation away
+  from the app's own pages and any new window (`api::navigation_allowed`, tested), on top of
+  the CSP (`object-src`, `base-uri`, `form-action`, `frame-src`, `worker-src` all `'none'`).

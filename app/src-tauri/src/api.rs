@@ -67,6 +67,18 @@ impl AppState {
 /// known at startup (the `--drive` argument, or the app running from the drive). SPEC.md:
 /// nothing is left on the host. Locking empties only the files directly in `tmp/`, so this
 /// folder stays while the window is open. None: let the web view use its default place.
+/// The window may only ever show the app's own pages: `tauri://localhost` (macOS, Linux),
+/// `http(s)://tauri.localhost` (Windows), and in a debug build the Vite dev server on
+/// localhost:1420. Any other navigation (a link, a dropped file, a redirect) is refused.
+pub fn navigation_allowed(scheme: &str, host: Option<&str>, port: Option<u16>, debug: bool) -> bool {
+    match (scheme, host) {
+        ("tauri", Some("localhost")) => true,
+        ("http" | "https", Some("tauri.localhost")) => true,
+        ("http", Some("localhost")) => debug && port == Some(1420),
+        _ => false,
+    }
+}
+
 pub fn webview_data_dir(drive_arg: Option<&Path>, app_dir: Option<&Path>) -> Option<PathBuf> {
     let drive = match drive_arg {
         Some(d) if d.join("data").join("audience.duckdb").is_file() => Some(d.to_path_buf()),

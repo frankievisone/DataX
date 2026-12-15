@@ -83,13 +83,13 @@ data day on synthetic data. The full developer suites:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 79 passed (1 more skipped without `tokenizers`)
+python -m pytest -q tests                                        # 143 passed
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
-cd core && cargo test                                            # 15 passed, no DuckDB
-AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 27 passed
-cd ../app/ui && npm ci && npm test                               # 42 passed
+cd core && cargo test                                            # 16 passed, no DuckDB
+AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 33 passed
+cd ../app/ui && npm ci && npm test                               # 69 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
-cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 7 passed
+cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 8 passed
 cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)
 ```
 

@@ -10,5 +10,5 @@ export default defineConfig({
   server: { port: 1420, strictPort: true },
   // No data: URIs: the CSP allows fonts and scripts only from the app itself (font-src 'self').
   build: { target: "es2022", sourcemap: false, assetsInlineLimit: 0 },
-  test: { environment: "jsdom", globals: true, setupFiles: ["./src/setupTests.ts"] },
+  test: { environment: "jsdom", globals: true, setupFiles: ["./src/setupTests.ts"], testTimeout: 20000 },
 });
