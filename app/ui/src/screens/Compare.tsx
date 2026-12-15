@@ -35,7 +35,7 @@ export function Compare({ saved, current, onOpen }: {
     ? "Views of people at businesses can't be compared yet. Pick views of people or of businesses."
     : A.audience.entity !== B.audience.entity
       ? `One view is of ${ENTITY_WORD[A.audience.entity]} and the other of ${ENTITY_WORD[B.audience.entity]}: pick two of the same kind.`
-      : ai === bi ? "Pick two different views." : null;
+      : ai === bi ? (saved.length ? "Pick two different views." : "") : null;
 
   const [res, setRes] = useState<{ a: number; b: number; both: number; onlyA: number; onlyB: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +82,7 @@ export function Compare({ saved, current, onOpen }: {
         {pick("View B", bi, setBi)}
       </div>
       {saved.length === 0 && <p className="muted small">Save a view (⌘/Ctrl S in the builder) to compare it with the current one.</p>}
-      {problem && <p className="notice">{problem}</p>}
+      {problem ? <p className="notice">{problem}</p> : null}
       {error && <p className="error" role="alert">{error}</p>}
       {!problem && !error && !res && <SkelLines n={3} className="cmp-sk" />}
       {res && (

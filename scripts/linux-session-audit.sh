@@ -7,7 +7,7 @@
 #
 # Starts the app on a virtual display with an empty home folder, traces every connect()
 # call, then types like a user: unlock, search for a trait, add it, open the export dialog,
-# export, search places, open the export history and Settings, lock. Screenshots go to $OUT (default ./session-audit). Passes when no internet
+# export, search places, open Compare views, the export history and Settings, lock. Screenshots go to $OUT (default ./session-audit). Passes when no internet
 # connection was attempted and nothing was written under the empty home folder.
 # Needs: Xvfb, xdotool, strace, ImageMagick (import).
 set -eu
@@ -44,10 +44,11 @@ key Escape
 key ctrl+k; xdotool type --delay 40 "county"; key Tab Return; shot 7-search-all 3
 key Tab Tab Right Right; shot 8-search-places 3
 key Escape
-# Export history, then Open view on the export just made (window-relative clicks).
+# Compare views, then Export history (window-relative clicks on the sidebar).
 WID=$(xdotool search --onlyvisible --name DataX | head -1)
 if [ -n "$WID" ]; then
-  xdotool mousemove --window "$WID" 110 215 click 1; shot 9-history 3
+  xdotool mousemove --window "$WID" 110 168 click 1; shot 9a-compare 3
+  xdotool mousemove --window "$WID" 110 261 click 1; shot 9-history 3
 fi
 key ctrl+comma; shot 10-settings 3
 key ctrl+l; shot 11-locked 3

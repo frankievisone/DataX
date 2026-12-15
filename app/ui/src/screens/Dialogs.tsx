@@ -604,7 +604,7 @@ export function ExportLog({ layouts, drive, onOpen, onRerun }: {
                   {e.on_drive === false && <span className="muted small block">Not in the exports folder (deleted, or saved elsewhere)</span>}{e.files && e.files.length > 1 ? <span className="muted"> + {e.files.length - 1} more</span> : null}
                   {missing?.row === i && <span className="error small block" role="alert">{missing.message}</span>}
                 </td>
-                <td className="row-actions">
+                <td className="row-actions"><div className="acts">
                   {onOpen && <button className="quiet" onClick={() => onOpen(e)} aria-label={`Open the view of the ${e.time} export`}>Open view</button>}
                   {onRerun && <button className="quiet" onClick={() => onRerun(e)} aria-label={`Export the view of the ${e.time} export again`}>Export again</button>}
                   {e.on_drive !== false && e.file?.toLowerCase().endsWith(".csv") && (
@@ -615,7 +615,7 @@ export function ExportLog({ layouts, drive, onOpen, onRerun }: {
                   ) : (
                     <button className="quiet" onClick={() => setConfirmDel(i)} aria-label={`Delete the files of the ${e.time} export`}>Delete</button>
                   ))}
-                </td>
+                </div></td>
               </tr>
             ))}
             {entries.length === 0 && <tr><td colSpan={6} className="empty">
