@@ -1,4 +1,4 @@
-# Handoff: offline audience search app
+# Handoff: DataX, the offline audience search app
 
 This file is for the next person, or the next Claude account, picking up this project.
 Read it first, then `CLAUDE.md` (rules, status, decisions), then `SPEC.md` (the full
@@ -38,7 +38,7 @@ the same answers. Python also has the build pipeline and the synthetic data gene
 | 0–2 Setup, synthetic data, build pipeline | Done |
 | 3 Query core (Python + Rust) | Done. Rust matches Python byte-for-byte on the answer key and on a 2 M-person drive |
 | 3c Plain-words search model | **Done except one download**: all-MiniLM-L6-v2 chosen and tested, **98.2 % top-5** (keywords 61.8 %), Python = Rust. Fetch it with `packaging/fetch_model.py` where huggingface.co is reachable |
-| 4 Desktop app | Done: all 18 commands, full UI **restyled to the Ledger design** (paper and black ink, signal orange for the match, Inter Tight and IBM Plex Mono; new grid-of-cells icon), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
+| 4 Desktop app | Done: all 18 commands, full UI in the approved **DataX design** (docs/ui-screens.md; app named DataX, DataX icons, loading states built from the logo), with "with email / with phone" counts. Linux: a whole session leaves nothing on the host and makes no network connection (audited). **CI on GitHub passes on Linux, macOS and Windows**, including the full Rust suite against the answer key and the app command tests. Not yet run by hand on a Mac or Windows PC |
 | 5 Packaging | Linux AppImage built, put on a test drive with `packaging/assemble_drive.py`, verified, started via `start-linux.sh`. Release workflow (`package`) **builds all three apps on GitHub** (Linux AppImage, universal Mac app, Windows exe, each with its command-line tool) as `.tar.gz`. The frozen WebView2 runtime is added once its download link is pinned (item 2 below); until then the exe uses the WebView2 built into Windows 10/11. Unsigned until certificates exist. `source/` (vendored deps) done and an offline rebuild proven |
 | 6 Real data | Waiting on the data engineers; done by the owner, outside Claude |
 
@@ -120,8 +120,8 @@ Each item: what to do, then how you know it's done.
 3. **Try the three app builds** from the `package` run's artifacts on a synthetic drive
    (`packaging/assemble_drive.py`), on a real Mac and Windows PC. Check nothing is left
    in the home folder / AppData after a session (Linux: `scripts/linux-session-audit.sh`).
-4. **Owner's review of the restyled UI** (session six followed `Light.dc.html` from the
-   "three design directions" canvas). Any changes: `docs/ui-screens.md`, then the UI.
+4. **Rename the GitHub repo to `datax`** (Settings > General > Repository name); GitHub
+   redirects the old URL. Any UI changes: `docs/ui-screens.md`, then the UI.
 5. **Signing (Phase 5).** Add the secrets below and rerun `package`.
    *Done when* the Mac app opens from exFAT with Wi-Fi off (notarized and stapled) and
    the Windows exe runs without SmartScreen blocking it.

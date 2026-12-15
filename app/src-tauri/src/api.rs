@@ -87,6 +87,17 @@ pub fn webview_data_dir(drive_arg: Option<&Path>, app_dir: Option<&Path>) -> Opt
     Some(drive.join("tmp").join("webview"))
 }
 
+/// Linux: WebKitGTK starts GStreamer, which caches its plugin list in
+/// ~/.cache/gstreamer-1.0 unless `GST_REGISTRY` says otherwise. Keep it on the drive
+/// next to the web view's files, or, with no drive, nowhere (/dev/null: GStreamer
+/// can't save it and works from memory). Found by scripts/linux-session-audit.sh.
+pub fn gst_registry_path(webview_dir: Option<&Path>) -> PathBuf {
+    match webview_dir.and_then(|d| d.parent()) {
+        Some(tmp) => tmp.join("gstreamer").join("registry.bin"),
+        None => PathBuf::from("/dev/null"),
+    }
+}
+
 pub fn parse_drive_arg(args: &[String]) -> Option<PathBuf> {
     let mut it = args.iter();
     while let Some(a) = it.next() {

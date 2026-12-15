@@ -152,6 +152,17 @@ pub fn run() {
 
     let webview_dir = api::webview_data_dir(drive_arg.as_deref(), app_dir.as_deref());
 
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GST_REGISTRY").is_none() {
+        let reg = api::gst_registry_path(webview_dir.as_deref());
+        if let Some(parent) = reg.parent().filter(|p| *p != std::path::Path::new("/dev")) {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        #[allow(unused_unsafe)]
+        // SAFETY: still single-threaded: no window, runtime or thread exists yet.
+        unsafe { std::env::set_var("GST_REGISTRY", &reg) };
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         // Used only from Rust (reveal_export); the UI is granted no opener permission.
@@ -164,7 +175,7 @@ pub fn run() {
             let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("DataX")
                 .inner_size(1320.0, 880.0)
-                .min_inner_size(960.0, 640.0)
+                .min_inner_size(720.0, 540.0)
                 .center()
                 .incognito(true)
                 // Defence in depth on top of the CSP: never leave the app's own pages, never

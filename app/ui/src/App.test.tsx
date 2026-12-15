@@ -205,8 +205,12 @@ test("results scroll loads later pages; reveal shows contacts", async () => {
 
 test("keyboard shortcut locks the app", async () => {
   await unlock();
-  fireEvent.keyDown(window, { key: "l", ctrlKey: true });
-  expect(await screen.findByText(/^Locked\. Enter the passphrase/, {}, slow)).toBeInTheDocument();
+  // Unlock finishes on a short timer, so the shortcut listener may attach a frame after the
+  // page paints; press until it is listening (locking twice is harmless).
+  await waitFor(() => {
+    if (!screen.queryByText(/^Locked\. Enter the passphrase/)) fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+    expect(screen.getByText(/^Locked\. Enter the passphrase/)).toBeInTheDocument();
+  }, slow);
 });
 
 test("Ctrl+E opens the export dialog and Enter in the file label exports", async () => {
@@ -339,4 +343,23 @@ test("empty audience: starters fill the search, no-match message, save confirms,
   expect(await screen.findByText("Saved “Owners”", {}, slow)).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(saveBtn).toHaveFocus();
+});
+
+test("narrow windows: the menu opens the rail as a drawer; Escape closes it and returns focus", async () => {
+  await unlock();
+  const menu = screen.getByRole("button", { name: "Menu" });
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  expect(menu).toHaveAttribute("aria-controls", "side");
+  fireEvent.click(menu);
+  expect(menu).toHaveAttribute("aria-expanded", "true");
+  expect(document.querySelector(".app")).toHaveClass("drawer-open");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "View builder" })));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  expect(document.activeElement).toBe(menu);
+  // Choosing a page closes it too.
+  fireEvent.click(menu);
+  fireEvent.click(screen.getByRole("button", { name: "Opt-outs" }));
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  expect(await screen.findByRole("heading", { name: "Opt-outs" })).toBeInTheDocument();
 });

@@ -1,6 +1,6 @@
-import { Lockup } from "./Mark";
+import { AppIcon, Lockup } from "./Mark";
 import { CrashGuard } from "./Crash";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
 import { quote } from "./lib/builder";
@@ -53,7 +53,22 @@ function fileLabel(b: BuilderState): string {
 }
 
 function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
-  const [view, setView] = useState<View>("build");
+  const [view, setViewRaw] = useState<View>("build");
+  // Narrow windows (tablet, phone): the rail is a drawer opened from the top bar.
+  const [drawer, setDrawer] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const closeDrawer = useCallback((refocus = false) => {
+    setDrawer(false);
+    if (refocus) menuBtn.current?.focus();
+  }, []);
+  const setView = useCallback((v: View) => { setViewRaw(v); setDrawer(false); }, []);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeDrawer(true); };
+    window.addEventListener("keydown", onKey);
+    document.querySelector<HTMLElement>("#side nav button")?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer, closeDrawer]);
   const [builder, setBuilder] = useState<BuilderState>(emptyBuilder());
   const [exporting, setExporting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -127,8 +142,9 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
   }, [shortcuts]);
 
   return (
-    <div className="app">
-      <aside>
+    <div className={`app ${drawer ? "drawer-open" : ""}`}>
+      {drawer && <div className="scrim" aria-hidden="true" onClick={() => closeDrawer(true)} />}
+      <aside id="side">
         <div className="brand"><Lockup on="light" height={26} /></div>
         <p className="side-head">Workspace</p>
         <nav aria-label="Main">
@@ -175,11 +191,16 @@ function Main({ info, setInfo }: { info: Info; setInfo: (i: Info) => void }) {
       </aside>
       <main>
         <div className="topbar">
+          <button ref={menuBtn} className="icon-btn menu-btn" aria-label="Menu" aria-controls="side" aria-expanded={drawer}
+                  onClick={() => setDrawer((d) => !d)}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+          </button>
+          <span className="top-mark"><AppIcon size={26} /></span>
           <nav className="crumbs" aria-label="Breadcrumb">
-            <span>Workspace</span><span aria-hidden="true">/</span><span aria-current="page">{PAGE_NAME[view]}</span>
+            <span className="crumb-root">Workspace</span><span className="crumb-root" aria-hidden="true">/</span><span aria-current="page">{PAGE_NAME[view]}</span>
           </nav>
           <span className="spacer" />
-          {info.synthetic && <span className="pill"><span className="dot" aria-hidden="true" />Synthetic data</span>}
+          {info.synthetic && <span className="pill"><span className="dot" aria-hidden="true" /><span className="pill-long">Synthetic data</span><span className="pill-short" aria-hidden="true">Synthetic</span></span>}
         </div>
         <div className="page">
         {!warningsSeen && (info.warnings ?? []).length > 0 && (

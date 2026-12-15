@@ -287,6 +287,9 @@ fn webview_files_go_to_the_drive() {
     assert_eq!(webview_data_dir(Some(&drive), None), want); // --drive
     assert_eq!(webview_data_dir(None, Some(&app_dir)), want); // running from the drive
     assert_eq!(webview_data_dir(Some(&root), Some(&root)), None); // neither: web view default
+    // GStreamer's plugin cache follows the web view onto the drive, or goes nowhere.
+    assert_eq!(api::gst_registry_path(want.as_deref()), drive.join("tmp").join("gstreamer").join("registry.bin"));
+    assert_eq!(api::gst_registry_path(None), PathBuf::from("/dev/null"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

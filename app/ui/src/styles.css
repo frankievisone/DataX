@@ -357,6 +357,7 @@ td { border-bottom: 1px solid var(--line-2); color: var(--ink-2); }
 /* Mid widths (e.g. 1366 px at 125%): the summary stays beside the rules, a little narrower. */
 @media (max-width: 1180px) {
   .workspace { grid-template-columns: minmax(0, 1fr) 292px; gap: 18px; }
+  .search.big input { padding-right: 14px; }
   .rule { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
   .rule-label { grid-column: 1; grid-row: 1; min-height: 28px; }
   .rule-body { grid-column: 1 / -1; grid-row: 2; }
@@ -368,7 +369,7 @@ td { border-bottom: 1px solid var(--line-2); color: var(--ink-2); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .rule { grid-template-columns: 150px minmax(0, 1fr) auto; }
   .rule-label, .rule-body, .rule-actions { grid-column: auto; grid-row: auto; min-height: 36px; }
-  .hero { position: static; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); column-gap: 28px; }
+  .hero { position: relative; top: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); column-gap: 28px; }
   .hero > * { grid-column: 1; }
   .hero-top { grid-column: 1 / -1; }
   .hero .reach, .hero-actions { grid-column: 2; }
@@ -653,3 +654,127 @@ tbody.fresh tr { animation: row-in .34s cubic-bezier(.2, .7, .2, 1) both; animat
   .pline.unknown > span { left: 0; width: 100%; opacity: .35; }
 }
 .done-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+
+/* ================================================================ Every window size
+   Desktop is the design; these keep it whole from phones up to very large monitors. */
+.menu-btn, .top-mark, .scrim, .pill-short { display: none; }
+
+/* Large monitors: keep reading widths sensible and the page centred. */
+.page { margin-inline: auto; }
+@media (min-width: 1800px) {
+  .page { max-width: 1640px; }
+  .workspace { grid-template-columns: minmax(0, 1fr) 400px; }
+}
+@media (min-width: 2400px) {
+  .page { max-width: 1840px; }
+  .results .table-wrap { height: 64vh; }
+}
+
+/* Tablets and narrow windows: the rail becomes a drawer. */
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  aside { position: fixed; z-index: 30; inset: 0 auto 0 0; width: min(300px, 86vw); height: 100vh; height: 100dvh;
+    transform: translateX(-102%); visibility: hidden; box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    transition: transform .22s cubic-bezier(.2, .7, .2, 1), visibility 0s .22s, box-shadow .22s; }
+  .drawer-open aside { transform: none; visibility: visible; box-shadow: 24px 0 60px rgba(23, 24, 27, .22);
+    transition: transform .22s cubic-bezier(.2, .7, .2, 1), visibility 0s, box-shadow .22s; }
+  .scrim { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(23, 24, 27, .36); }
+  .menu-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-left: -8px; }
+  .top-mark { display: inline-flex; }
+  .top-mark img { display: block; }
+  .topbar { padding: 0 20px; gap: 10px; }
+  .page { padding: 22px 20px 40px; gap: 18px; }
+  .page-head { align-items: flex-start; }
+  .tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tabs button { flex: none; }
+  .browser { grid-template-columns: 170px minmax(0, 1fr); }
+  .panel { padding: 22px 20px; }
+  .limits li { grid-template-columns: 140px 1fr; }
+  .legend-actions { position: static; padding: 0; margin: 4px 0 8px; }
+}
+
+/* Phones. */
+@media (max-width: 640px) {
+  .crumb-root { display: none; }
+  .pill-long { display: none; }
+  .pill-short { display: inline; }
+  .topbar { height: 54px; padding: 0 14px; }
+  .page { padding: 18px 14px 32px; }
+  .page-head h1 { font-size: 34px; }
+  .page-head .sub { font-size: 14.5px; }
+  .tabs { width: 100%; }
+  .tabs button { flex: 1 0 auto; padding-inline: 12px; }
+
+  .rules-card { padding: 18px 16px 4px; border-radius: 16px; }
+  .rules-card .card-head { flex-wrap: wrap; }
+  .search-row { flex-wrap: wrap; }
+  .search-row .search { flex: 1 1 100%; }
+  .search-row .browse-btn { flex: 1 1 auto; }
+  .kbd-hint { display: none; }
+  .search-row > svg { top: 25px; }
+  .search.big input { padding-right: 14px; }
+  .rule, .rule.exclude { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
+  .rule-label { grid-column: 1; grid-row: 1; min-height: 28px; }
+  .rule-body { grid-column: 1 / -1; grid-row: 2; }
+  .rule-actions { grid-column: 2; grid-row: 1; min-height: 28px; opacity: 1; }
+  .rule-body .search { max-width: none; }
+  .rules-foot { gap: 4px 18px; }
+
+  .hero { display: flex; padding: 20px 18px; border-radius: 16px; }
+  .hero > *, .hero .reach, .hero-actions { grid-column: auto; grid-row: auto; }
+  .hero .reach { margin-top: 14px; border-top: 1px solid var(--dark-line); }
+  .hero-actions { grid-template-columns: 1fr 1.3fr; }
+
+  .results > .card-head { padding: 18px 16px 0; }
+  .toolbar { padding: 14px 16px 12px; }
+  .results .pad { padding: 0 16px 20px; }
+  .results .table-wrap { height: 56vh; }
+  .insight { padding: 16px; }
+  .browser { grid-template-columns: minmax(0, 1fr); }
+  .browser .cats { max-height: 180px; overflow: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+
+  .panel { padding: 18px 16px; }
+  .optouts .row { flex-wrap: wrap; }
+  .optouts .row > * { flex: 1 1 140px; }
+  .optouts .row > .muted { flex-basis: 100%; }
+  .limits li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+
+  /* Dialogs fill the screen, actions stay in reach. */
+  .modal { padding: 0; place-items: stretch; }
+  .modal .card, .modal .card.export { width: 100%; max-height: none; height: 100vh; height: 100dvh; border-radius: 0; }
+  .modal .card:not(.export) { padding: 22px 18px; }
+  .dialog-head { padding: 18px 16px 14px; }
+  .modal .card .dialog-head h2 { font-size: 24px; }
+  .dialog-body { padding: 16px; gap: 18px; }
+  .dialog-foot { flex-wrap: wrap; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .dialog-foot > .muted, .dialog-foot > .error, .export-wait { flex: 1 1 100%; max-width: none; }
+  .dialog-foot .spacer { display: none; }
+  .dialog-foot button { flex: 1 1 0; }
+  .format-grid { grid-template-columns: 1fr; }
+  .checks { grid-template-columns: minmax(0, 1fr); }
+  .legend-actions { position: static; padding: 0; margin: 4px 0 8px; }
+
+  .unlock .poster { padding: 24px 18px; gap: 18px; }
+  .unlock .poster h1 { font-size: 36px; }
+  .unlock .lockup { height: 40px; }
+  .unlock > .card { width: calc(100% - 28px); margin: 18px 0 28px; padding: 22px 18px; }
+  .unlock .card h2 { font-size: 28px; }
+}
+
+/* Very small phones (320 px). */
+@media (max-width: 380px) {
+  .hero-actions { grid-template-columns: minmax(0, 1fr); }
+  .tabs button { font-size: 13px; padding-inline: 8px; }
+  .reach { grid-template-columns: minmax(0, 1fr); }
+  .reach .tile + .tile { border-left: 0; border-top: 1px solid var(--dark-line); padding-left: 6px; }
+}
+
+/* Short windows (landscape phones, small laptops): nothing pinned that eats the height. */
+@media (max-height: 560px) {
+  .hero { position: relative; top: auto; }
+  .topbar { position: static; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  aside, .drawer-open aside { transition: none; }
+}
