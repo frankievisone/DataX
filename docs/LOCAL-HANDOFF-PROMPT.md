@@ -37,6 +37,11 @@ query precedence; don't make claims about encryption or "nothing leaves the driv
 beyond what is tested.
 
 STEP 1. Get the code.
+  If this folder already holds the project (CLAUDE.md is here), use it. If it has no .git
+  folder (downloaded as a ZIP), run: git init && git remote add origin
+  https://github.com/frankievisone/DataX.git && git fetch origin main &&
+  git reset --mixed origin/main, then git status must show nothing changed (if files
+  differ, show me the list before going on). Otherwise:
   git clone https://github.com/frankievisone/DataX.git datax && cd datax
   Read HANDOFF.md, CLAUDE.md, README.md, then skim SPEC.md, docs/app-api.md,
   docs/ui-screens.md, docs/DATA-DAY.md and docs/real-data-runbook.md.
@@ -57,8 +62,8 @@ what's missing, and tell me before anything that needs admin rights):
 
 STEP 3. Prove the whole project works here:
   python scripts/verify_all.py
-  It runs every suite (Python 165, Rust 17 + 38 with DuckDB, UI 97, offline check, app
-  commands 10, answer key) and must end with "Everything passed." The first run compiles
+  It runs every suite (Python 174, Rust 18 + 42 with DuckDB, UI 109, offline check, app
+  commands 11, answer key) and must end with "Everything passed." The first run compiles
   DuckDB (15-20 minutes); that is normal. If a step fails, show me its log (the script
   prints the path), find the cause and fix it in the code, keeping rule 5. On Linux also
   run: sh scripts/cross-check.sh (needs the Windows/macOS rustup targets and clang;
