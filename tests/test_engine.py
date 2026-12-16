@@ -379,6 +379,90 @@ def test_optout_remove_takes_back_a_request_and_logs_it(drive, tmp_path):
         s.close()
 
 
+def test_optout_log_records_adds_imports_and_removals(drive, tmp_path):
+    """logs/optouts.log holds every change to the opt-out list, newest first through
+    optout_log, identifiers masked; Rust writes the same lines."""
+    copy = _private_copy(drive, tmp_path)
+    if os.path.exists(os.path.join(copy, "logs", "optouts.log")):
+        os.remove(os.path.join(copy, "logs", "optouts.log"))  # other tests add opt-outs on the shared drive
+    s = AudienceStore.open(copy, PASSPHRASE)
+    try:
+        assert s.optout_log() == []
+        email = s.con.execute("SELECT value FROM aud.contacts WHERE kind='email' LIMIT 1").fetchall()[0][0]
+        n = s.optout("email", email)
+        first, last, zip5 = s.con.execute("SELECT first_name, last_name, zip5 FROM aud.people LIMIT 1").fetchall()[0]
+        m = s.optout_person_by_name(first, last, zip5)
+        csv = tmp_path / "list.csv"
+        csv.write_text("kind,value\nemail,nobody@example.invalid\nphone,2165550000\n")
+        r = s.optout_import_csv(str(csv))
+        i = next(i for i, e in enumerate(s.optouts.entries) if e["kind"] == "email" and e["value"] == email)
+        s.optout_remove(i, s.optouts.entries[i]["added_at"], "wrong address")
+        log = s.optout_log()
+        assert [e["action"] for e in log] == ["removed", "imported", "added", "added"]
+        assert log[3]["kind"] == "email" and log[3]["records"] == n and "****" in log[3]["value_masked"]
+        assert log[2]["kind"] == "name" and log[2]["value_masked"] == "(name)" and log[2]["records"] == m
+        assert log[1]["rows"] == 2 and log[1]["records"] == r["matched"] and log[1]["value_masked"] == "list.csv"
+        assert s.optout_log(limit=1) == log[:1]
+        text = open(os.path.join(copy, "logs", "optouts.log")).read()
+        assert email not in text and first + " " + last not in text and "2165550000" not in text
+    finally:
+        s.close()
+
+
+def test_saved_view_note_folder_and_layout(drive, tmp_path):
+    copy = _private_copy(drive, tmp_path)
+    s = AudienceStore.open(copy, PASSPHRASE)
+    try:
+        s.saved_put("Ohio", Audience("person", "geo.state=OH"))
+        layout = {"columns": ["first_name", "city"], "pinned": ["first_name"], "widths": {"city": 180}}
+        s.saved_meta("Ohio", "  For the spring mailer ", "  Client   A ", layout)
+        e = s.saved_list()[0]
+        assert (e["note"], e["folder"], e["layout"]) == ("For the spring mailer", "Client A", layout)
+        s.saved_put("Ohio", Audience("person", "geo.state=OH AND household.is_home_owner=true"))
+        assert s.saved_list()[0]["folder"] == "Client A"  # saving again keeps them
+        for bad in ({"columns": "city"}, {"widths": {"city": 5}}, {"widths": {"city": True}},
+                    {"other": []}, [], {"pinned": [""]}):
+            with pytest.raises(ValueError):
+                s.saved_meta("Ohio", None, None, bad)
+        with pytest.raises(ValueError):
+            s.saved_meta("Ohio", "x" * 1001, None, None)
+        with pytest.raises(ValueError):
+            s.saved_meta("Nope", None, None, None)
+        s.close()
+        s = AudienceStore.open(copy, PASSPHRASE)
+        assert s.saved_list()[0]["layout"] == layout
+        s.saved_meta("Ohio", "", " ", {})
+        assert not {"note", "folder", "layout"} & set(s.saved_list()[0])
+    finally:
+        s.close()
+
+
+def test_export_presets_encrypted_and_persist(drive, tmp_path):
+    copy = _private_copy(drive, tmp_path)
+    s = AudienceStore.open(copy, PASSPHRASE)
+    try:
+        assert s.preset_list() == []
+        settings = {"layout": "meta", "columns": ["email"], "split": 0}
+        s.preset_put(" Meta   upload ", "person", settings)
+        s.preset_put("Mail house", "person", {"layout": "mailing"})
+        s.preset_put("Meta upload", "person", {"layout": "meta", "split": 50000})  # replaces
+        assert [p["name"] for p in s.preset_list()] == ["Mail house", "Meta upload"]
+        assert s.preset_list()[1]["settings"] == {"layout": "meta", "split": 50000}
+        for args in (("", "person", {}), ("x", "everyone", {}), ("x", "person", []),
+                     ("x", "person", {"big": "y" * 8000}), ("y" * 81, "person", {})):
+            with pytest.raises(ValueError):
+                s.preset_put(*args)
+        s.close()
+        raw = open(os.path.join(copy, "data", "presets.enc"), "rb").read()
+        assert b"Meta upload" not in raw and raw.startswith(b"AUDOPT1")
+        s = AudienceStore.open(copy, PASSPHRASE)
+        assert len(s.preset_list()) == 2
+        assert s.preset_delete("Mail house") and not s.preset_delete("Mail house")
+        assert [p["name"] for p in s.preset_list()] == ["Meta upload"]
+    finally:
+        s.close()
+
+
 def test_optout_remove_keeps_a_record_another_request_still_covers(drive, tmp_path):
     """Same as Rust store test: one person out by email and by phone; taking back the
     email request keeps them out, taking back the phone request too brings them back."""

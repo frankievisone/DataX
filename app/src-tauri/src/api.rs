@@ -4,7 +4,7 @@
 use audience_core::drives::{self, FoundDrive};
 use audience_core::search::Match;
 use audience_core::session::{LockReason, Session, SessionError};
-use audience_core::store::{Audience, Entity, SavedAudience, Store, StoreError};
+use audience_core::store::{Audience, Entity, ExportPreset, SavedAudience, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -638,6 +638,29 @@ pub fn saved_put(st: &AppState, name: &str, audience: &Audience) -> ApiResult<()
 
 pub fn saved_delete(st: &AppState, name: &str) -> ApiResult<bool> {
     Ok(st.session().with_store(|s| s.saved_delete(name))?)
+}
+
+/// A saved view's note, folder and column layout; None or blank clears each.
+pub fn saved_meta(st: &AppState, name: &str, note: Option<&str>, folder: Option<&str>, layout: Option<&Value>) -> ApiResult<()> {
+    Ok(st.session().with_store(|s| s.saved_meta(name, note, folder, layout))?)
+}
+
+pub fn preset_list(st: &AppState) -> ApiResult<Vec<ExportPreset>> {
+    Ok(st.session().with_store(|s| Ok(s.preset_list()))?)
+}
+
+pub fn preset_put(st: &AppState, name: &str, entity: &str, settings: &Value) -> ApiResult<()> {
+    let e = Entity::parse(entity)?;
+    Ok(st.session().with_store(|s| s.preset_put(name, e, settings))?)
+}
+
+pub fn preset_delete(st: &AppState, name: &str) -> ApiResult<bool> {
+    Ok(st.session().with_store(|s| s.preset_delete(name))?)
+}
+
+/// Opt-out activity, newest first (`logs/optouts.log`): added, imported and removed, masked.
+pub fn optout_log(st: &AppState, limit: Option<usize>) -> ApiResult<Vec<Value>> {
+    Ok(st.session().with_store(|s| s.optout_log(limit.unwrap_or(100).min(10_000)))?)
 }
 
 /// Called by the background timer; returns the reason if the session just locked.

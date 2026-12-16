@@ -1,12 +1,13 @@
 import { AppIcon, Lockup } from "./Mark";
 import { CrashGuard } from "./Crash";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type ExportLogEntry, type Info, type LockReason, type SavedAudience } from "./api";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, type Audience, type ColumnLayout, type ExportLogEntry, type Info, type LockReason, type SavedAudience } from "./api";
 import { full } from "./lib/format";
 import { quote } from "./lib/builder";
 import { Builder, BuilderHeader, CountCard, sentence } from "./screens/Builder";
-import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog, ShortcutsSheet, type ExportPreset } from "./screens/Dialogs";
+import { DataInfo, ExportDialog, ExportLog, OptOuts, SaveDialog, ShortcutsSheet, ViewDetailsDialog, type ExportPrefill } from "./screens/Dialogs";
 import { Compare } from "./screens/Compare";
+import { Guide } from "./screens/Guide";
 import { Results, ResultsSkeleton } from "./screens/Results";
 import { Settings, type Theme } from "./screens/Settings";
 import { Unlock } from "./screens/Unlock";
@@ -139,15 +140,20 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
     setBuilder(next);
   }, []);
   const history = { undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
-  const [exportPreset, setExportPreset] = useState<ExportPreset | undefined>();
+  const [exportPreset, setExportPreset] = useState<ExportPrefill | undefined>();
   const [rerun, setRerun] = useState<string | null>(null); // the audience key to export once its count is in
   const [shortcuts, setShortcuts] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [exporting, setExporting] = useState(false);
+  // Export of a Compare part: its own audience, count and label instead of the builder's.
+  const [exportPart, setExportPart] = useState<{ audience: Audience; count: number; label: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<SavedAudience[]>([]);
+  const [details, setDetails] = useState<SavedAudience | null>(null);
   const [current, setCurrent] = useState<string | undefined>();
+  // Results columns of an unsaved view: in memory only. A saved view keeps its own on the drive.
+  const [looseLayout, setLooseLayout] = useState<ColumnLayout | null>(null);
   // Native confirm() boxes don't work in every web view, so deleting takes a second click.
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [optoutVersion, setOptoutVersion] = useState(0);
@@ -179,9 +185,14 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
       : [...b.groups, { ...newGroup(), traits: [{ code, label }] }];
     return { ...b, groups };
   });
+  // First-run guide: on a drive with no saved views and no exports yet. Closing it lasts for the session.
+  const [guide, setGuide] = useState(false);
   useEffect(() => {
-    loadSaved();
-  }, []);
+    Promise.all([api.savedList(), api.exportLog(1)]).then(([s, l]) => {
+      setSaved(s);
+      if (!s.length && !l.length) setGuide(true);
+    }, () => loadSaved());
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Open a saved view, or (named: false) a past export's view as a new, unsaved one. */
   const open = async (s: SavedAudience, named = true) => {
@@ -276,12 +287,31 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
   }, []);
   const stay = () => api.keepAlive().then(() => setIdle(null), () => {});
 
+  // A renamed or copied view keeps its note, folder and column layout.
+  const keepExtras = (name: string, s: SavedAudience) =>
+    s.note || s.folder || s.layout ? api.savedMeta(name, s.note ?? null, s.folder ?? null, s.layout ?? null) : Promise.resolve();
+  const folders = [...new Set(saved.map((s) => s.folder).filter((f): f is string => !!f))].sort((x, y) => x.localeCompare(y));
+  const groups: { folder: string | null; items: SavedAudience[] }[] = [
+    { folder: null, items: saved.filter((s) => !s.folder) },
+    ...folders.map((f) => ({ folder: f, items: saved.filter((s) => s.folder === f) })),
+  ].filter((g) => g.items.length);
+  const currentSaved = current ? saved.find((s) => s.name === current) : undefined;
+  const layoutNow = currentSaved ? currentSaved.layout ?? null : looseLayout;
+  const changeLayout = (l: ColumnLayout) => {
+    const empty = !l.columns?.length && !l.pinned?.length && !Object.keys(l.widths ?? {}).length;
+    const next = empty ? null : l;
+    if (!currentSaved) { setLooseLayout(next); return; }
+    const s = currentSaved;
+    setSaved((all) => all.map((x) => (x.name === s.name ? { ...x, layout: next } : x)));
+    api.savedMeta(s.name, s.note ?? null, s.folder ?? null, next).catch((e: Error) => { setToast(e.message); loadSaved(); });
+  };
   const renameSaved = async (s: SavedAudience) => {
     const name = newName.trim();
     setRenaming(null);
     if (!name || name === s.name) return;
     if (saved.some((x) => x.name === name)) { setToast(`A saved view is already called “${name}”`); return; }
     await api.savedPut(name, { entity: s.entity, expr: s.expr, employer_expr: s.employer_expr });
+    await keepExtras(name, s);
     await api.savedDelete(s.name);
     if (current === s.name) setCurrent(name);
     await loadSaved();
@@ -291,6 +321,7 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
     let name = `${s.name} copy`;
     for (let i = 2; saved.some((x) => x.name === name); i++) name = `${s.name} copy ${i}`;
     await api.savedPut(name, { entity: s.entity, expr: s.expr, employer_expr: s.employer_expr });
+    await keepExtras(name, s);
     await loadSaved();
     setToast(`Saved a copy as “${name}”`);
   };
@@ -315,8 +346,11 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
           </button>
         </div>
         <ul className="saved" aria-labelledby="saved-views">
-          {saved.map((s) => (
-            <li key={s.name} className={current === s.name ? "on" : ""}>
+          {groups.map((g) => (
+            <Fragment key={g.folder ?? ""}>
+            {g.folder && <li className="folder" aria-hidden="true">{g.folder}</li>}
+            {g.items.map((s) => (
+            <li key={s.name} className={`${current === s.name ? "on" : ""} ${g.folder ? "in-folder" : ""}`}>
               {renaming === s.name ? (
                 <form className="rename" onSubmit={(e) => { e.preventDefault(); renameSaved(s); }}>
                   <input autoFocus aria-label={`New name for ${s.name}`} value={newName} maxLength={120}
@@ -326,12 +360,18 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
               ) : (
               <button className="saved-name" onClick={() => open(s)} aria-current={current === s.name ? "true" : undefined}
                       onDoubleClick={() => { setRenaming(s.name); setNewName(s.name); }}
-                      title={[s.expr, s.employer_expr].filter(Boolean).join(" | ") || "Everyone"}>{s.name}</button>
+                      aria-label={g.folder ? `${s.name}, in ${g.folder}` : undefined}
+                      title={[s.note, [s.expr, s.employer_expr].filter(Boolean).join(" | ") || "Everyone"].filter(Boolean).join("\n\n")}>
+                {s.name}{s.note && <span className="note-dot" aria-hidden="true" />}
+              </button>
               )}
               {renaming !== s.name && confirmDel !== s.name && (
                 <>
                   <button className="del" aria-label={`Rename ${s.name}`} title="Rename" onClick={() => { setRenaming(s.name); setNewName(s.name); }}>
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                  </button>
+                  <button className="del" aria-label={`Folder and note of ${s.name}`} title="Folder and note" onClick={() => setDetails(s)}>
+                    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
                   </button>
                   <button className="del" aria-label={`Duplicate ${s.name}`} title="Duplicate" onClick={() => duplicateSaved(s)}>
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg>
@@ -344,6 +384,8 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
                 <button className="del" aria-label={`Delete ${s.name}`} onClick={() => setConfirmDel(s.name)}>×</button>
               )}
             </li>
+            ))}
+            </Fragment>
           ))}
           {saved.length === 0 && <li className="none">No saved views yet.<span className="none-hint">Press <kbd>{modKey.replace("+", "")} S</kbd> to save the current view.</span></li>}
         </ul>
@@ -373,6 +415,14 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
             <span className="crumb-root">Workspace</span><span className="crumb-root" aria-hidden="true">/</span><span aria-current="page">{PAGE_NAME[view]}</span>
           </nav>
           <span className="spacer" />
+          <button className="icon-btn theme-btn" onClick={() => setTheme(isDark ? "light" : "dark")}
+                  aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"} title={isDark ? "Light mode" : "Dark mode"}>
+            {isDark ? (
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></svg>
+            ) : (
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+            )}
+          </button>
           {info.synthetic && <span className="pill"><span className="dot" aria-hidden="true" /><span className="pill-long">Synthetic data</span><span className="pill-short" aria-hidden="true">Synthetic</span></span>}
         </div>
         <div className="page" key={view}>
@@ -384,23 +434,27 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
         )}
         {view === "build" && (
           <>
+            {guide && <Guide onClose={() => setGuide(false)} />}
             <BuilderHeader state={builder} setState={setBuilder} employers={info.employment_links !== 0} />
             <div className="workspace">
               <Builder state={builder} setState={(b) => setBuilder(b)} history={history} />
               <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
             </div>
             {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait} labels={labels}
+                                 layout={layoutNow} onLayout={changeLayout}
                                  rules={builder.advanced ? null : builder.groups.filter((g) => g.traits.length).length} />}
             {!count.data && !count.error && <ResultsSkeleton />}
           </>
         )}
         {view === "optouts" && <OptOuts onChanged={() => { setOptoutVersion((v) => v + 1); api.info().then(setInfo); }} />}
         {view === "compare" && <Compare saved={saved} current={{ name: "Current view", audience }}
-                                       onOpen={(name, a) => open({ ...a, name, saved_at: "" }, false)} />}
+                                       onOpen={(name, a) => open({ ...a, name, saved_at: "" }, false)}
+                                       onExport={(label, a, n) => setExportPart({ audience: a, count: n, label })} />}
         {view === "log" && <ExportLog layouts={info.export_layouts} drive={info.drive} onRerun={exportAgain}
                                       onOpen={(e) => open({ name: e.audience, saved_at: e.time, entity: e.entity, expr: e.expr, employer_expr: e.employer_expr }, false)} />}
         {view === "info" && <DataInfo info={info} />}
-        {view === "settings" && <Settings info={info} theme={theme} setTheme={setTheme} onShortcuts={() => setShortcuts(true)} />}
+        {view === "settings" && <Settings info={info} theme={theme} setTheme={setTheme} onShortcuts={() => setShortcuts(true)}
+                                                  onGuide={() => { setGuide(true); setView("build"); }} />}
         </div>
       </main>
       {idle !== null && (
@@ -417,9 +471,23 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
         <ExportDialog audience={audience} count={count.data.count} defaultLabel={current ?? fileLabel(builder)} layouts={info.export_layouts} kinds={info.contact_kinds}
                       preset={exportPreset} onClose={() => { setExporting(false); setExportPreset(undefined); }} />
       )}
+      {exportPart && (
+        <ExportDialog audience={exportPart.audience} count={exportPart.count} defaultLabel={exportPart.label} layouts={info.export_layouts}
+                      kinds={info.contact_kinds} onClose={() => setExportPart(null)} />
+      )}
+      {details && (
+        <ViewDetailsDialog view={details} folders={folders} onClose={() => setDetails(null)}
+                           onSave={async (note, folder) => { await api.savedMeta(details.name, note, folder, details.layout ?? null); await loadSaved(); setToast(`Saved details of “${details.name}”`); }} />
+      )}
       {saving && (
         <SaveDialog existing={saved.map((s) => s.name)} initial={current} onClose={() => setSaving(false)}
-                    onSave={async (name) => { await api.savedPut(name, audience); setCurrent(name); await loadSaved(); setToast(`Saved “${name}”`); }} />
+                    onSave={async (name) => {
+                      await api.savedPut(name, audience);
+                      // A new view takes the columns set up while it was unsaved.
+                      const ex = saved.find((s) => s.name === name);
+                      if (!currentSaved && looseLayout && !ex?.layout) await api.savedMeta(name, ex?.note ?? null, ex?.folder ?? null, looseLayout);
+                      setCurrent(name); await loadSaved(); setToast(`Saved “${name}”`);
+                    }} />
       )}
     </div>
   );

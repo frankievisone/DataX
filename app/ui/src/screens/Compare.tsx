@@ -19,11 +19,13 @@ export function overlapExprs(a: string | null, b: string | null): { both: string
 
 const ENTITY_WORD = { person: "people", business: "businesses" } as const;
 
-export function Compare({ saved, current, onOpen }: {
+export function Compare({ saved, current, onOpen, onExport }: {
   saved: SavedAudience[];
   current: Choice;
   /** Open one part (both, only A, only B) in the builder. */
   onOpen?: (name: string, a: Audience) => void;
+  /** Export one part, with its count. */
+  onExport?: (label: string, a: Audience, count: number) => void;
 }) {
   const choices: Choice[] = useMemo(() => [current, ...saved.map((s) => ({ name: s.name, audience: { entity: s.entity, expr: s.expr, employer_expr: s.employer_expr } }))],
     [current, saved]);
@@ -107,6 +109,10 @@ export function Compare({ saved, current, onOpen }: {
                   <td className="row-actions">
                     {onOpen && p.expr !== "none" && p.n > 0 && (
                       <button className="quiet" onClick={() => onOpen(p.label, { entity, expr: p.expr as string | null, employer_expr: null })}>Open in builder</button>
+                    )}
+                    {onExport && p.expr !== "none" && p.n > 0 && (
+                      <button className="quiet" aria-label={`Export ${p.label}`}
+                              onClick={() => onExport(p.label, { entity, expr: p.expr as string | null, employer_expr: null }, p.n)}>Export</button>
                     )}
                   </td>
                 </tr>

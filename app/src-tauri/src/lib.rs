@@ -6,7 +6,7 @@ pub mod api;
 use api::{ApiResult, AppState};
 use audience_core::drives::FoundDrive;
 use audience_core::session::Session;
-use audience_core::store::{Audience, SavedAudience};
+use audience_core::store::{Audience, ExportPreset, SavedAudience};
 use std::time::Duration;
 use tauri::{Emitter, Manager, State};
 
@@ -177,6 +177,31 @@ fn saved_delete(st: State<'_, AppState>, name: String) -> ApiResult<bool> {
     api::saved_delete(&st, &name)
 }
 
+#[tauri::command(async)]
+fn saved_meta(st: State<'_, AppState>, name: String, note: Option<String>, folder: Option<String>, layout: Option<serde_json::Value>) -> ApiResult<()> {
+    api::saved_meta(&st, &name, note.as_deref(), folder.as_deref(), layout.as_ref())
+}
+
+#[tauri::command(async)]
+fn preset_list(st: State<'_, AppState>) -> ApiResult<Vec<ExportPreset>> {
+    api::preset_list(&st)
+}
+
+#[tauri::command(async)]
+fn preset_put(st: State<'_, AppState>, name: String, entity: String, settings: serde_json::Value) -> ApiResult<()> {
+    api::preset_put(&st, &name, &entity, &settings)
+}
+
+#[tauri::command(async)]
+fn preset_delete(st: State<'_, AppState>, name: String) -> ApiResult<bool> {
+    api::preset_delete(&st, &name)
+}
+
+#[tauri::command(async)]
+fn optout_log(st: State<'_, AppState>, limit: Option<usize>) -> ApiResult<Vec<serde_json::Value>> {
+    api::optout_log(&st, limit)
+}
+
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     let drive_arg = api::parse_drive_arg(&args);
@@ -240,7 +265,8 @@ pub fn run() {
             find_drives, unlock, lock, info, search_traits, trait_categories, browse_traits, list_places, count, preview, export,
             optout_add, optout_add_person, optout_import, optout_list, saved_list, saved_put, saved_delete,
             export_log, reveal_export, insight, insight_export, cancel_export, change_passphrase,
-            optout_remove, delete_exports, idle_left, keep_alive
+            optout_remove, delete_exports, idle_left, keep_alive,
+            saved_meta, preset_list, preset_put, preset_delete, optout_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running DataX");

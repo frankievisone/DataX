@@ -16,6 +16,9 @@ import {
   type InsightTrait,
   type LockReason,
   type OptOutEntry,
+  type OptOutLogEntry,
+  type ColumnLayout,
+  type ExportPreset,
   type PlaceLevel,
   type Row,
   type SavedAudience,
@@ -123,6 +126,34 @@ export function setMockIdleLimit(seconds = IDLE_LIMIT) {
   lastUse = Date.now();
 }
 const saved: SavedAudience[] = [];
+const presets: ExportPreset[] = [];
+const optoutLog: OptOutLogEntry[] = [];
+const logOptout = (e: Omit<OptOutLogEntry, "time">) => optoutLog.push({ time: new Date().toISOString().slice(0, 19) + "Z", ...e });
+const words = (v: string | null | undefined) => (v ?? "").split(/\s+/).filter(Boolean).join(" ");
+
+/** Same rules as the core's check_layout. */
+function checkLayout(layout: ColumnLayout | null): ColumnLayout | null {
+  if (layout == null) return null;
+  const bad = (m: string) => new ApiError("INVALID", m);
+  if (typeof layout !== "object" || Array.isArray(layout) || Object.keys(layout).some((k) => !["columns", "pinned", "widths"].includes(k)))
+    throw bad("A column layout has only columns, pinned and widths");
+  const nameOk = (c: unknown) => typeof c === "string" && c.length > 0 && c.length <= 64;
+  const out: ColumnLayout = {};
+  for (const k of ["columns", "pinned"] as const) {
+    const v = layout[k];
+    if (v == null) continue;
+    if (!Array.isArray(v) || v.length > 200 || !v.every(nameOk)) throw bad(`Layout ${k} must be a list of column names`);
+    out[k] = v;
+  }
+  const w = layout.widths;
+  if (w != null) {
+    if (typeof w !== "object" || Array.isArray(w) || Object.keys(w).length > 200 || !Object.keys(w).every(nameOk)
+        || !Object.values(w).every((px) => Number.isInteger(px) && px >= 40 && px <= 800))
+      throw bad("Layout widths must be column names with 40 to 800 pixels");
+    out.widths = w;
+  }
+  return Object.keys(out).length ? out : null;
+}
 const exportLog: (ExportLogEntry & { picked?: boolean })[] = [];
 let unlocked = false;
 let passphrase = "demo";
@@ -369,6 +400,7 @@ export const mockApi: Api = {
     for (const r of m) if (!optouts.some((o) => o.entity === "person" && o.key === r.key && o.kind === "name" && o.ident === ident))
       optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: true, key: r.key, ident });
     if (!m.length) optouts.push({ entity: "person", kind: "name", value_masked: "(name)", added_at: now, matched: false, key: -1, ident });
+    logOptout({ action: "added", entity: "person", kind: "name", value_masked: "(name)", records: m.length });
     return delay({ matched: m.length });
   },
   optoutImport: async (entity) => {
@@ -376,6 +408,8 @@ export const mockApi: Api = {
     // The browser preview can't read files: pretend the CSV held the first two emails.
     let matched = 0;
     for (const r of DATA[entity].slice(0, 2)) matched += (await mockApi.optoutAdd(entity, "email", String(r.row.email_1))).matched;
+    optoutLog.splice(-2, 2);  // one line for the whole import, as in the core
+    logOptout({ action: "imported", entity, kind: "csv", value_masked: "optout-requests.csv", records: matched, rows: 2 });
     return { matched, rows: 2 };
   },
   optoutAdd: async (entity, kind, value) => {
@@ -387,6 +421,7 @@ export const mockApi: Api = {
     for (const m of matches) if (!optouts.some((o) => o.entity === entity && o.key === m.key && o.kind === kind && o.ident === v))
       optouts.push({ entity, kind, value_masked: masked, added_at: now, matched: true, key: m.key, ident: v });
     if (!matches.length) optouts.push({ entity, kind, value_masked: masked, added_at: now, matched: false, key: -1, ident: v });
+    logOptout({ action: "added", entity, kind, value_masked: masked, records: matches.length });
     return delay({ matched: matches.length });
   },
   optoutList: async () => {
@@ -402,7 +437,10 @@ export const mockApi: Api = {
     const before = out(optouts);
     const keep = optouts.filter((o) => !(o.entity === e.entity && o.kind === e.kind && o.ident === e.ident));
     optouts.splice(0, optouts.length, ...keep);
-    return delay({ restored: before - out(optouts) });
+    const records = before - out(optouts);
+    logOptout({ action: "removed", entity: e.entity, kind: e.kind, value_masked: e.value_masked, added_at: e.added_at,
+                records, reason: reason.trim() });
+    return delay({ restored: records });
   },
   deleteExports: async (files) => {
     need();
@@ -433,8 +471,52 @@ export const mockApi: Api = {
   savedPut: async (name, a) => {
     need();
     const i = saved.findIndex((s) => s.name === name);
+    const old = i >= 0 ? saved[i] : undefined;
     if (i >= 0) saved.splice(i, 1);
-    saved.push({ ...a, name, saved_at: new Date().toISOString().slice(0, 19) });
+    // Saving a view again keeps its note, folder and column layout.
+    saved.push({ ...a, name, saved_at: new Date().toISOString().slice(0, 19),
+                 ...(old?.note ? { note: old.note } : {}), ...(old?.folder ? { folder: old.folder } : {}),
+                 ...(old?.layout ? { layout: old.layout } : {}) });
+  },
+  savedMeta: async (name, note, folder, layout) => {
+    need();
+    const e = saved.find((s) => s.name === name);
+    if (!e) throw new ApiError("INVALID", `No saved view named ${name}`);
+    const n = (note ?? "").trim(), f = words(folder);
+    if (n.length > 1000) throw new ApiError("INVALID", "Keep the note under 1,000 characters");
+    if (f.length > 60) throw new ApiError("INVALID", "Keep the folder name under 60 characters");
+    const l = checkLayout(layout);
+    e.note = n || undefined; e.folder = f || undefined; e.layout = l ?? undefined;
+    if (!e.note) delete e.note;
+    if (!e.folder) delete e.folder;
+    if (!e.layout) delete e.layout;
+    return delay(undefined, 30);
+  },
+  presetList: async () => {
+    need();
+    return delay([...presets].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())), 30);
+  },
+  presetPut: async (name, entity, settings) => {
+    need();
+    const n = words(name);
+    if (!n) throw new ApiError("INVALID", "A preset needs a name");
+    if (n.length > 80) throw new ApiError("INVALID", "Keep the preset name under 80 characters");
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new ApiError("INVALID", "Preset settings must be an object");
+    if (JSON.stringify(settings).length > 8000) throw new ApiError("INVALID", "Preset settings are too large");
+    const i = presets.findIndex((p) => p.name === n);
+    if (i >= 0) presets.splice(i, 1);
+    presets.push({ name: n, entity, settings, saved_at: new Date().toISOString().slice(0, 19) + "Z" });
+    return delay(undefined, 30);
+  },
+  presetDelete: async (name) => {
+    need();
+    const i = presets.findIndex((p) => p.name === name);
+    if (i >= 0) presets.splice(i, 1);
+    return delay(i >= 0, 30);
+  },
+  optoutLog: async (limit = 100) => {
+    need();
+    return delay([...optoutLog].reverse().slice(0, limit), 30);
   },
   savedDelete: async (name) => {
     need();

@@ -32,6 +32,8 @@ fn drive(name: &str) -> Option<PathBuf> {
     copy_dir(Path::new(&src), &dst);
     let _ = fs::remove_file(dst.join("data").join("optouts.enc"));
     let _ = fs::remove_file(dst.join("data").join("saved.enc"));
+    let _ = fs::remove_file(dst.join("data").join("presets.enc"));
+    let _ = fs::remove_file(dst.join("logs").join("optouts.log"));
     Some(dst)
 }
 
@@ -374,9 +376,94 @@ fn optout_remove_takes_back_one_request_and_logs_it() {
     assert!(s2.optouts.is_empty());
     let log = fs::read_to_string(d.join("logs").join("optouts.log")).unwrap();
     let lines: Vec<serde_json::Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    assert_eq!(lines.len(), 2);
-    assert_eq!(lines[0]["action"], "removed");
-    assert_eq!(lines[0]["kind"], "email");
-    assert_eq!(lines[0]["reason"], "Wrong address");
+    let actions: Vec<&str> = lines.iter().map(|l| l["action"].as_str().unwrap()).collect();
+    assert_eq!(actions, ["added", "added", "removed", "removed"]);
+    assert_eq!(lines[2]["kind"], "email");
+    assert_eq!(lines[2]["reason"], "Wrong address");
     assert!(!log.contains(&email) && !log.contains(&phone), "identifiers are masked in the log");
+    // optout_log reads it back newest first.
+    assert_eq!(s2.optout_log(10).unwrap()[0]["reason"], "Wrong number");
+    assert_eq!(s2.optout_log(1).unwrap().len(), 1);
+}
+
+#[test]
+fn optout_log_records_adds_imports_and_removals() {
+    // Same steps as the Python test of the same name.
+    let Some(d) = drive("optout-log") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    assert!(s.optout_log(100).unwrap().is_empty());
+    let rows = s.preview(&person(None), 50, 0, None, false, true).unwrap();
+    let email = rows.iter().find_map(|r| r["email_1"].as_str()).unwrap().to_string();
+    let n = s.optout("email", &email, Entity::Person).unwrap();
+    // The same request again adds nothing new, but is still logged with its own value.
+    assert_eq!(s.optout("email", &email, Entity::Person).unwrap(), n);
+    let r = &rows[0];
+    let m = s.optout_person_by_name(r["first_name"].as_str().unwrap(), r["last_name"].as_str().unwrap(), r["zip5"].as_str().unwrap()).unwrap();
+    let csv = d.join("list.csv");
+    fs::write(&csv, "kind,value\nemail,nobody@example.invalid\nphone,2165550000\n").unwrap();
+    let (matched, read) = s.optout_import_csv(&csv, Entity::Person).unwrap();
+    let log = s.optout_log(100).unwrap();
+    let actions: Vec<&str> = log.iter().map(|l| l["action"].as_str().unwrap()).collect();
+    assert_eq!(actions, ["imported", "added", "added", "added"]);
+    assert_eq!(log[3]["value_masked"], log[2]["value_masked"]);
+    assert_eq!(log[3]["records"], n as u64);
+    assert!(log[3]["value_masked"].as_str().unwrap().contains("****"));
+    assert_eq!((log[1]["value_masked"].as_str(), log[1]["records"].as_u64()), (Some("(name)"), Some(m as u64)));
+    assert_eq!((log[0]["rows"].as_u64(), log[0]["records"].as_u64()), (Some(read as u64), Some(matched as u64)));
+    assert_eq!(log[0]["value_masked"], "list.csv");
+    let text = fs::read_to_string(d.join("logs").join("optouts.log")).unwrap();
+    assert!(!text.contains(&email) && !text.contains("2165550000"));
+}
+
+#[test]
+fn saved_view_note_folder_and_layout() {
+    let Some(d) = drive("saved-meta") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    s.saved_put("Ohio", &person(Some("geo.state=OH"))).unwrap();
+    let layout = serde_json::json!({"columns": ["first_name", "city"], "pinned": ["first_name"], "widths": {"city": 180}});
+    s.saved_meta("Ohio", Some("  For the spring mailer "), Some("  Client   A "), Some(&layout)).unwrap();
+    let e = &s.saved_list()[0];
+    assert_eq!((e.note.as_deref(), e.folder.as_deref(), e.layout.as_ref()), (Some("For the spring mailer"), Some("Client A"), Some(&layout)));
+    s.saved_put("Ohio", &person(Some("geo.state=OH AND household.is_home_owner=true"))).unwrap();
+    assert_eq!(s.saved_list()[0].folder.as_deref(), Some("Client A"), "saving again keeps them");
+    for bad in [serde_json::json!({"columns": "city"}), serde_json::json!({"widths": {"city": 5}}),
+                serde_json::json!({"widths": {"city": true}}), serde_json::json!({"other": []}),
+                serde_json::json!([]), serde_json::json!({"pinned": [""]}), serde_json::json!({"widths": {"city": 180.5}})] {
+        assert!(matches!(s.saved_meta("Ohio", None, None, Some(&bad)), Err(StoreError::Invalid(_))), "{bad}");
+    }
+    assert!(matches!(s.saved_meta("Ohio", Some(&"x".repeat(1001)), None, None), Err(StoreError::Invalid(_))));
+    assert!(matches!(s.saved_meta("Nope", None, None, None), Err(StoreError::Invalid(_))));
+    drop(s);
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    assert_eq!(s.saved_list()[0].layout.as_ref(), Some(&layout));
+    s.saved_meta("Ohio", Some(""), Some(" "), Some(&serde_json::json!({}))).unwrap();
+    let e = &s.saved_list()[0];
+    assert!(e.note.is_none() && e.folder.is_none() && e.layout.is_none());
+    // Older entries without the new fields still read, and none are written when empty.
+    let blob = fs::read(d.join("data").join("saved.enc")).unwrap();
+    assert!(blob.starts_with(b"AUDOPT1"));
+}
+
+#[test]
+fn export_presets_encrypted_and_persist() {
+    let Some(d) = drive("presets") else { return };
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    assert!(s.preset_list().is_empty());
+    s.preset_put(" Meta   upload ", Entity::Person, &serde_json::json!({"layout": "meta", "columns": ["email"], "split": 0})).unwrap();
+    s.preset_put("Mail house", Entity::Person, &serde_json::json!({"layout": "mailing"})).unwrap();
+    s.preset_put("Meta upload", Entity::Person, &serde_json::json!({"layout": "meta", "split": 50000})).unwrap();
+    let names: Vec<String> = s.preset_list().into_iter().map(|p| p.name).collect();
+    assert_eq!(names, ["Mail house", "Meta upload"]);
+    assert_eq!(s.preset_list()[1].settings, serde_json::json!({"layout": "meta", "split": 50000}));
+    let big = serde_json::json!({"big": "y".repeat(8000)});
+    for (name, settings) in [("", serde_json::json!({})), ("x", serde_json::json!([])), ("x", big), (&*"y".repeat(81), serde_json::json!({}))] {
+        assert!(matches!(s.preset_put(name, Entity::Person, &settings), Err(StoreError::Invalid(_))), "{name}");
+    }
+    drop(s);
+    let raw = fs::read(d.join("data").join("presets.enc")).unwrap();
+    assert!(raw.starts_with(b"AUDOPT1") && !raw.windows(11).any(|w| w == b"Meta upload"));
+    let mut s = Store::open(&d, PASS, None).unwrap();
+    assert_eq!(s.preset_list().len(), 2);
+    assert!(s.preset_delete("Mail house").unwrap() && !s.preset_delete("Mail house").unwrap());
+    assert_eq!(s.preset_list().len(), 1);
 }

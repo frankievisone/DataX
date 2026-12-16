@@ -204,6 +204,56 @@ pub struct SavedAudience {
     pub expr: Option<String>,
     pub employer_expr: Option<String>,
     pub saved_at: String,
+    /// A short note, a folder name and the results table's column layout (see
+    /// `check_layout`). All optional and absent in older files; saving a view again keeps them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Value>,
+}
+
+/// The export dialog's choices kept under a name (`data/presets.enc`). Only the dialog's
+/// settings, never people; every export is still checked in full by the core.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ExportPreset {
+    pub name: String,
+    pub entity: Entity,
+    pub settings: Value,
+    pub saved_at: String,
+}
+
+/// A saved view's column layout: `{"columns": [names], "pinned": [names], "widths": {name:
+/// pixels}}`, every key optional. Returns None for an empty layout. Same rules as Python
+/// `check_layout`.
+pub fn check_layout(layout: Option<&Value>) -> Result<Option<Value>> {
+    let Some(layout) = layout else { return Ok(None) };
+    let bad = |m: &str| StoreError::Invalid(m.into());
+    let obj = layout.as_object().ok_or_else(|| bad("A column layout has only columns, pinned and widths"))?;
+    if obj.keys().any(|k| !matches!(k.as_str(), "columns" | "pinned" | "widths")) {
+        return Err(bad("A column layout has only columns, pinned and widths"));
+    }
+    let name_ok = |c: &str| { let n = c.chars().count(); n > 0 && n <= 64 };
+    let mut out = Map::new();
+    for k in ["columns", "pinned"] {
+        let Some(v) = obj.get(k).filter(|v| !v.is_null()) else { continue };
+        let ok = v.as_array().is_some_and(|a| a.len() <= 200 && a.iter().all(|c| c.as_str().is_some_and(name_ok)));
+        if !ok {
+            return Err(bad(&format!("Layout {k} must be a list of column names")));
+        }
+        out.insert(k.into(), v.clone());
+    }
+    if let Some(w) = obj.get("widths").filter(|v| !v.is_null()) {
+        let ok = w.as_object().is_some_and(|m| m.len() <= 200 && m.iter().all(|(c, px)| {
+            name_ok(c) && px.as_u64().is_some_and(|px| (40..=800).contains(&px))
+        }));
+        if !ok {
+            return Err(bad("Layout widths must be column names with 40 to 800 pixels"));
+        }
+        out.insert("widths".into(), w.clone());
+    }
+    Ok(if out.is_empty() { None } else { Some(Value::Object(out)) })
 }
 
 pub const PLACE_LEVELS: &[&str] = &["state", "county", "zip5", "dma", "cbsa"];
@@ -222,6 +272,7 @@ pub struct Store {
     keys: Keys,
     pub optouts: Vec<OptOutEntry>,
     pub saved: Vec<SavedAudience>,
+    pub presets: Vec<ExportPreset>,
     /// Problems found when opening (a list restored from its copy), shown once unlocked.
     pub warnings: Vec<String>,
     /// The drive's embedding model (data/models/), loaded on the first search that needs it.
@@ -461,6 +512,7 @@ impl Store {
             keys: keys.clone(),
             optouts: Vec::new(),
             saved: Vec::new(),
+            presets: Vec::new(),
             warnings: Vec::new(),
         };
         for e in [Entity::Person, Entity::Business] {
@@ -478,6 +530,12 @@ impl Store {
         if let Some(c) = from {
             store.save_list("saved.enc", &store.saved)?;
             store.warnings.push(restored_warning("saved audiences", &c));
+        }
+        let (presets, from) = store.load_list("presets.enc")?;
+        store.presets = presets;
+        if let Some(c) = from {
+            store.save_list("presets.enc", &store.presets)?;
+            store.warnings.push(restored_warning("export presets", &c));
         }
         Ok(store)
     }
@@ -1433,12 +1491,89 @@ impl Store {
             return Err(StoreError::Invalid("A saved audience needs a name".into()));
         }
         aud.describe()?;
+        // Saving a view again keeps its note, folder and column layout.
+        let old = self.saved.iter().find(|s| s.name == name).cloned();
         self.saved.retain(|s| s.name != name);
         self.saved.push(SavedAudience {
             name: name.into(), entity: aud.entity, expr: aud.expr.clone(),
             employer_expr: aud.employer_expr.clone(), saved_at: chrono_like_now(),
+            note: old.as_ref().and_then(|o| o.note.clone()),
+            folder: old.as_ref().and_then(|o| o.folder.clone()),
+            layout: old.and_then(|o| o.layout),
         });
         self.save_list("saved.enc", &self.saved)
+    }
+
+    /// Set a saved view's note, folder and column layout (None or blank clears each).
+    pub fn saved_meta(&mut self, name: &str, note: Option<&str>, folder: Option<&str>, layout: Option<&Value>) -> Result<()> {
+        let note = note.unwrap_or("").trim().to_string();
+        let folder = folder.unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+        if note.chars().count() > 1000 {
+            return Err(StoreError::Invalid("Keep the note under 1,000 characters".into()));
+        }
+        if folder.chars().count() > 60 {
+            return Err(StoreError::Invalid("Keep the folder name under 60 characters".into()));
+        }
+        let layout = check_layout(layout)?;
+        let Some(i) = self.saved.iter().position(|s| s.name == name) else {
+            return Err(StoreError::Invalid(format!("No saved view named {name}")));
+        };
+        let old = self.saved[i].clone();
+        let e = &mut self.saved[i];
+        e.note = (!note.is_empty()).then_some(note);
+        e.folder = (!folder.is_empty()).then_some(folder);
+        e.layout = layout;
+        if let Err(err) = self.save_list("saved.enc", &self.saved) {
+            self.saved[i] = old;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    pub fn preset_list(&self) -> Vec<ExportPreset> {
+        let mut v = self.presets.clone();
+        v.sort_by_key(|p| p.name.to_lowercase());
+        v
+    }
+
+    /// Keep the export dialog's choices under a name (port of Python `preset_put`).
+    pub fn preset_put(&mut self, name: &str, entity: Entity, settings: &Value) -> Result<()> {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if name.is_empty() {
+            return Err(StoreError::Invalid("A preset needs a name".into()));
+        }
+        if name.chars().count() > 80 {
+            return Err(StoreError::Invalid("Keep the preset name under 80 characters".into()));
+        }
+        if !settings.is_object() {
+            return Err(StoreError::Invalid("Preset settings must be an object".into()));
+        }
+        if serde_json::to_string(settings).unwrap_or_default().chars().count() > 8000 {
+            return Err(StoreError::Invalid("Preset settings are too large".into()));
+        }
+        self.presets.retain(|p| p.name != name);
+        self.presets.push(ExportPreset { name, entity, settings: settings.clone(), saved_at: chrono_like_now() });
+        self.save_list("presets.enc", &self.presets)
+    }
+
+    pub fn preset_delete(&mut self, name: &str) -> Result<bool> {
+        let before = self.presets.len();
+        self.presets.retain(|p| p.name != name);
+        self.save_list("presets.enc", &self.presets)?;
+        Ok(self.presets.len() < before)
+    }
+
+    /// Append one line to logs/optouts.log (identifiers masked, never in full).
+    fn optout_log_write(&self, mut rec: Value) -> Result<()> {
+        use std::io::Write;
+        if let Some(m) = rec.as_object_mut() {
+            m.insert("time".into(), Value::String(chrono_like_now()));
+        }
+        let logs = self.root.join("logs");
+        fs::create_dir_all(&logs)?;
+        let mut f = fs::OpenOptions::new().create(true).append(true).open(logs.join("optouts.log"))?;
+        writeln!(f, "{rec}")?;
+        Ok(())
     }
 
     pub fn saved_delete(&mut self, name: &str) -> Result<bool> {
@@ -1454,7 +1589,18 @@ impl Store {
         v
     }
 
+    /// Opt out every record with this email or phone; logged to logs/optouts.log, masked.
     pub fn optout(&mut self, kind: &str, value: &str, e: Entity) -> Result<usize> {
+        let (n, v) = self.optout_inner(kind, value, e)?;
+        let masked = if kind == "email" { mask_email(&v) } else { mask_phone(&v) };
+        self.optout_log_write(serde_json::json!({
+            "action": "added", "entity": e.as_str(), "kind": kind, "value_masked": masked, "records": n,
+        }))?;
+        Ok(n)
+    }
+
+    /// Returns (records matched, the identifier as stored).
+    fn optout_inner(&mut self, kind: &str, value: &str, e: Entity) -> Result<(usize, String)> {
         let v = match kind {
             "email" => value.trim().to_lowercase(),
             "phone" => {
@@ -1474,10 +1620,10 @@ impl Store {
             }
         }
         if keys.is_empty() {
-            self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: -1, kind: kind.into(), value: v, added_at: now, name_parts: None });
+            self.optouts.push(OptOutEntry { entity: e.as_str().into(), key: -1, kind: kind.into(), value: v.clone(), added_at: now, name_parts: None });
         }
         self.save_list("optouts.enc", &self.optouts)?;
-        Ok(keys.len())
+        Ok((keys.len(), v))
     }
 
     /// Opt out every person with this first name, last name and ZIP (case-insensitive).
@@ -1505,6 +1651,9 @@ impl Store {
             self.optouts.push(OptOutEntry { entity: "person".into(), key: -1, kind: "name".into(), value, added_at: now, name_parts: parts });
         }
         self.save_list("optouts.enc", &self.optouts)?;
+        self.optout_log_write(serde_json::json!({
+            "action": "added", "entity": "person", "kind": "name", "value_masked": "(name)", "records": keys.len(),
+        }))?;
         Ok(keys.len())
     }
 
@@ -1513,7 +1662,6 @@ impl Store {
     /// meanwhile is refused. Every entry of the same request goes; the removal is logged to
     /// logs/optouts.log with the identifier masked. Returns the records back in counts.
     pub fn optout_remove(&mut self, index: usize, added_at: &str, reason: &str) -> Result<usize> {
-        use std::io::Write;
         let reason = reason.trim();
         if reason.is_empty() {
             return Err(StoreError::Invalid("Say why the opt-out is being removed".into()));
@@ -1533,14 +1681,10 @@ impl Store {
             return Err(err);
         }
         let masked = match e.kind.as_str() { "email" => mask_email(&e.value), "phone" => mask_phone(&e.value), _ => "(name)".into() };
-        let rec = serde_json::json!({
-            "time": chrono_like_now(), "action": "removed", "entity": e.entity, "kind": e.kind,
+        self.optout_log_write(serde_json::json!({
+            "action": "removed", "entity": e.entity, "kind": e.kind,
             "value_masked": masked, "added_at": e.added_at, "records": records, "reason": reason,
-        });
-        let logs = self.root.join("logs");
-        fs::create_dir_all(&logs)?;
-        let mut f = fs::OpenOptions::new().create(true).append(true).open(logs.join("optouts.log"))?;
-        writeln!(f, "{rec}")?;
+        }))?;
         Ok(records)
     }
 
@@ -1576,14 +1720,28 @@ impl Store {
         }
         let mut matched = 0;
         for (k, v) in &rows {
-            matched += self.optout(k, v, e)?;
+            matched += self.optout_inner(k, v, e)?.0;
         }
+        let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        self.optout_log_write(serde_json::json!({
+            "action": "imported", "entity": e.as_str(), "kind": "csv", "value_masked": file,
+            "records": matched, "rows": rows.len(),
+        }))?;
         Ok((matched, rows.len()))
     }
 
     /// Entries of logs/exports.log, newest first.
     pub fn export_log(&self, limit: usize) -> Result<Vec<Value>> {
-        let path = self.root.join("logs").join("exports.log");
+        self.read_log("exports.log", limit)
+    }
+
+    /// Entries of logs/optouts.log (opt-outs added, imported and removed), newest first.
+    pub fn optout_log(&self, limit: usize) -> Result<Vec<Value>> {
+        self.read_log("optouts.log", limit)
+    }
+
+    fn read_log(&self, name: &str, limit: usize) -> Result<Vec<Value>> {
+        let path = self.root.join("logs").join(name);
         if !path.exists() {
             return Ok(Vec::new());
         }

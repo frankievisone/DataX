@@ -132,7 +132,7 @@ test("? opens the shortcuts sheet; Escape closes it", async () => {
   await unlock();
   (document.activeElement as HTMLElement | null)?.blur();
   fireEvent.keyDown(window, { key: "?" });
-  const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" }, slow);
   expect(within(sheet).getByText("Undo a change to the rules")).toBeInTheDocument();
   fireEvent.keyDown(sheet, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), slow);

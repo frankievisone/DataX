@@ -115,6 +115,49 @@ export interface ExportOptions {
 export interface SavedAudience extends Audience {
   name: string;
   saved_at: string;
+  /** Optional note and folder (`saved_meta`). */
+  note?: string | null;
+  folder?: string | null;
+  /** The results table's column layout for this view. */
+  layout?: ColumnLayout | null;
+}
+
+/** A saved view's results table: the columns turned off, those pinned left (in order), and widths in pixels (40-800). */
+export interface ColumnLayout {
+  /** Columns hidden in the results table. */
+  columns?: string[];
+  pinned?: string[];
+  widths?: Record<string, number>;
+}
+
+/** The export dialog's choices kept under a name (`data/presets.enc`). Never people. */
+export interface ExportPreset {
+  name: string;
+  entity: Entity;
+  settings: PresetSettings;
+  saved_at: string;
+}
+
+export interface PresetSettings {
+  layout?: string;
+  columns?: string[];
+  maxIdentifiers?: number;
+  splitRows?: number;
+  dataSheet?: boolean;
+}
+
+/** One line of logs/optouts.log; identifiers masked. */
+export interface OptOutLogEntry {
+  time: string;
+  action: "added" | "imported" | "removed";
+  entity: Entity;
+  kind: "email" | "phone" | "name" | "csv";
+  /** Masked identifier, "(name)", or the CSV file name for an import. */
+  value_masked: string;
+  records: number;
+  rows?: number;
+  reason?: string;
+  added_at?: string;
 }
 
 export interface OptOutEntry {
@@ -243,5 +286,12 @@ export interface Api {
   savedList(): Promise<SavedAudience[]>;
   savedPut(name: string, audience: Audience): Promise<void>;
   savedDelete(name: string): Promise<boolean>;
+  /** Note, folder and column layout of a saved view; null or blank clears each. */
+  savedMeta(name: string, note: string | null, folder: string | null, layout: ColumnLayout | null): Promise<void>;
+  presetList(): Promise<ExportPreset[]>;
+  presetPut(name: string, entity: Entity, settings: PresetSettings): Promise<void>;
+  presetDelete(name: string): Promise<boolean>;
+  /** Opt-out activity (added, imported, removed), newest first. */
+  optoutLog(limit?: number): Promise<OptOutLogEntry[]>;
   onLocked(handler: (reason: LockReason) => void): () => void;
 }

@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
   api, BUSINESS_COLUMNS, isTauri, PERSON_COLUMNS,
-  type ApiError, type Audience, type Entity, type ExportLayout, type ExportLogEntry, type ExportResult, STANDARD_LAYOUT, type Info, type OptOutEntry,
+  type ApiError, type Audience, type Entity, type ExportLayout, type ExportPreset, type PresetSettings, type ExportLogEntry, type ExportResult, STANDARD_LAYOUT, type Info, type OptOutEntry, type OptOutLogEntry, type SavedAudience,
 } from "../api";
 import { full } from "../lib/format";
 import { isMac } from "../state";
-import { remaining, SkelRows, TileLoader, useElapsed, clock } from "../Loading";
+import { remaining, SkelLines, SkelRows, TileLoader, useElapsed, clock } from "../Loading";
 
 const pretty = (c: string) => c.replaceAll("_", " ").replace("zip5", "ZIP").replace(/\b(dma|cbsa)\b/, (m) => m.toUpperCase());
 
@@ -63,11 +63,12 @@ export function formatsFor(layouts: ExportLayout[] | undefined, entity: string, 
 }
 
 /** Settings of an earlier export, to run it again (from Export history). */
-export type ExportPreset = { layout?: string; columns?: string[] | null; dataSheet?: boolean };
+/** What "Export again" fills in from an export history row. */
+export type ExportPrefill = { layout?: string; columns?: string[] | null; dataSheet?: boolean };
 
 export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, onClose, preset }: {
   audience: Audience; count: number; defaultLabel?: string; layouts?: ExportLayout[]; kinds?: string[] | null; onClose: () => void;
-  preset?: ExportPreset;
+  preset?: ExportPrefill;
 }) {
   const person = audience.entity === "person";
   const base = person ? PERSON_COLUMNS : BUSINESS_COLUMNS;
@@ -93,6 +94,14 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
   const [error, setError] = useState<string | null>(null);
   const ref = useDialog(onClose, running);
   const elapsed = useElapsed(running);
+  // Export presets: saved settings, kept encrypted on the drive with the saved views.
+  const [presets, setPresets] = useState<ExportPreset[]>([]);
+  const [presetName, setPresetName] = useState("");
+  const [naming, setNaming] = useState<string | null>(null);
+  const [confirmDrop, setConfirmDrop] = useState(false);
+  const [presetMsg, setPresetMsg] = useState<string | null>(null);
+  const loadPresets = () => api.presetList().then((l) => setPresets(l.filter((p) => p.entity === audience.entity))).catch(() => setPresets([]));
+  useEffect(() => { loadPresets(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const standard = layout === "standard";
   const hashed = HASHED.has(layout);
@@ -139,6 +148,48 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
     const p = await api.pickExportPath(`${fileStem}.csv`);
     if (p) setPath(p);
   };
+  const settingsNow = (): PresetSettings => ({
+    layout, columns: standard ? columns : undefined, maxIdentifiers: ids,
+    splitRows: split ? rowsPerFile : undefined, dataSheet: sheet,
+  });
+  const applyPreset = (n: string) => {
+    setPresetName(n);
+    setConfirmDrop(false);
+    setPresetMsg(null);
+    const p = presets.find((x) => x.name === n);
+    if (!p) return;
+    const st = p.settings;
+    const f = formats.find((x) => x.name === st.layout);
+    if (f) setLayout(f.name);
+    const cols = st.columns?.filter((c) => all.includes(c));
+    if (cols?.length) setChosen(new Set(cols));
+    if (typeof st.maxIdentifiers === "number" && st.maxIdentifiers >= 1) setIds(Math.min(10, Math.round(st.maxIdentifiers)));
+    setSplit(!!st.splitRows);
+    if (st.splitRows) setSplitRows(String(st.splitRows));
+    if (typeof st.dataSheet === "boolean") setSheet(st.dataSheet);
+    setPresetMsg(f || !st.layout ? `Applied "${p.name}".` : `Applied "${p.name}"; its format isn't available for this view.`);
+  };
+  const savePreset = async () => {
+    const n = (naming ?? "").replace(/\s+/g, " ").trim();
+    if (!n) return;
+    try {
+      await api.presetPut(n, audience.entity, settingsNow());
+      setNaming(null);
+      await loadPresets();
+      setPresetName(n);
+      setPresetMsg(`Saved preset "${n}".`);
+    } catch (e) { setPresetMsg((e as Error).message); }
+  };
+  const dropPreset = async () => {
+    if (!confirmDrop) { setConfirmDrop(true); return; }
+    try {
+      await api.presetDelete(presetName);
+      await loadPresets();
+      setPresetMsg(`Deleted preset "${presetName}".`);
+      setPresetName("");
+      setConfirmDrop(false);
+    } catch (e) { setPresetMsg((e as Error).message); }
+  };
   const toggle = (c: string, on: boolean) => setChosen((s) => { const n = new Set(s); if (on) n.add(c); else n.delete(c); return n; });
   const name = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
@@ -175,6 +226,33 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
               <div className="dialog-main">
                 <label>File label <input data-autofocus value={label} onChange={(e) => setLabel(e.target.value)} disabled={running}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); run(); } }} /></label>
+                <div className="presets" role="group" aria-label="Presets">
+                  {naming === null ? (
+                    <>
+                      <label className="inline">Preset
+                        <select value={presetName} onChange={(e) => applyPreset(e.target.value)} disabled={running || !presets.length}>
+                          <option value="">{presets.length ? "Choose a preset…" : "No presets yet"}</option>
+                          {presets.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                        </select>
+                      </label>
+                      <button type="button" className="quiet" onClick={() => { setNaming(presetName); setPresetMsg(null); }} disabled={running}>Save as preset…</button>
+                      {presetName && (
+                        <button type="button" className={`quiet ${confirmDrop ? "danger-text" : ""}`} onClick={dropPreset} disabled={running}
+                          onBlur={() => setConfirmDrop(false)}>{confirmDrop ? "Click again to delete" : "Delete preset"}</button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label className="inline">Preset name
+                        <input autoFocus value={naming} maxLength={80} onChange={(e) => setNaming(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); savePreset(); } if (e.key === "Escape") { e.stopPropagation(); setNaming(null); } }} />
+                      </label>
+                      <button type="button" onClick={savePreset} disabled={!naming.trim()}>Save preset</button>
+                      <button type="button" className="quiet" onClick={() => setNaming(null)}>Cancel</button>
+                    </>
+                  )}
+                  {presetMsg && <span className="preset-msg" role="status">{presetMsg}</span>}
+                </div>
                 {formats.length > 1 && (
                   <fieldset disabled={running}>
                     <legend>Format</legend>
@@ -392,6 +470,45 @@ export function SaveDialog({ existing, initial, onSave, onClose }: { existing: s
   );
 }
 
+/** Folder and note of a saved view. Both are optional and stored encrypted with the view. */
+export function ViewDetailsDialog({ view, folders, onSave, onClose }: {
+  view: SavedAudience; folders: string[]; onSave: (note: string | null, folder: string | null) => Promise<void>; onClose: () => void;
+}) {
+  const [folder, setFolder] = useState(view.folder ?? "");
+  const [note, setNote] = useState(view.note ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const ref = useDialog<HTMLFormElement>(onClose);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await onSave(note.trim() || null, folder.replace(/\s+/g, " ").trim() || null);
+      onClose();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="View details">
+      <form className="card" ref={ref} onSubmit={submit}>
+        <h2>{view.name}</h2>
+        <p className="muted small">A folder groups views in the side panel. The note is for whoever runs this view next: what it's for, who asked.
+          Leave out anyone's personal details.</p>
+        <label>Folder <input data-autofocus list="view-folders" value={folder} maxLength={60} placeholder="No folder"
+                             onChange={(e) => setFolder(e.target.value)} /></label>
+        <datalist id="view-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
+        <label>Note <textarea rows={4} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)}
+                              placeholder="Spring mailer for the Ohio solar client" /></label>
+        <p className="muted small count-hint">{note.length} / 1000</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions">
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button className="primary">Save details</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function OptOuts({ onChanged }: { onChanged: () => void }) {
   const [entity, setEntity] = useState<Entity>("person");
   const [kind, setKind] = useState<"email" | "phone" | "name">("email");
@@ -538,7 +655,48 @@ export function OptOuts({ onChanged }: { onChanged: () => void }) {
         </tbody>
       </table>
       {total > entries.length && <p className="muted small">Showing {full(entries.length)} of {full(total)}.</p>}
+      <OptOutActivity refresh={entries} />
     </section>
+  );
+}
+
+const ACTION_WORD = { added: "Added", imported: "Imported", removed: "Removed" } as const;
+
+/** The opt-out activity log (logs/optouts.log), newest first. Identifiers are masked by the core. */
+export function OptOutActivity({ refresh }: { refresh: unknown }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<OptOutLogEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    api.optoutLog(200).then((r) => { setRows(r); setError(null); }, (e: Error) => setError(e.message));
+  }, [open, refresh]);
+  const what = (r: OptOutLogEntry) => r.kind === "csv"
+    ? `CSV ${r.value_masked}${r.rows != null ? ` · ${full(r.rows)} row${r.rows === 1 ? "" : "s"}` : ""}`
+    : `${r.entity} ${r.kind} · ${r.value_masked}`;
+  return (
+    <details className="optout-activity" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>Activity log <span className="muted small">every add, import and removal, kept in <code>logs/optouts.log</code></span></summary>
+      {error && <p className="error" role="alert">{error}</p>}
+      {open && !rows && !error && <SkelLines n={3} />}
+      {rows && (
+        <div className="x-scroll"><table className="log optout-log">
+          <thead><tr><th>When</th><th>Action</th><th>Request</th><th className="num">Records</th><th>Reason</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={`${r.time}-${i}`}>
+                <td className="mono">{r.time}</td>
+                <td><span className={`act ${r.action}`}>{ACTION_WORD[r.action] ?? r.action}</span></td>
+                <td className="wrap-cell">{what(r)}</td>
+                <td className="num">{full(r.records)}</td>
+                <td className="wrap-cell">{r.reason ?? ""}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={5} className="empty"><span>Nothing logged yet.</span></td></tr>}
+          </tbody>
+        </table></div>
+      )}
+    </details>
   );
 }
 

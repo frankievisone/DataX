@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type Audience, type Row } from "../api";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { api, type Audience, type ColumnLayout, type Row } from "../api";
 import { full } from "../lib/format";
 import { InsightView } from "./Insight";
 import { SkelRows } from "../Loading";
@@ -26,13 +26,38 @@ const MATCH_CHIPS = 2;
 
 type Tab = "preview" | "insight";
 
+/** Column widths in pixels, as the core accepts them. */
+export const MIN_W = 40, MAX_W = 800, DEFAULT_W = 160;
+const clampW = (w: number) => Math.max(MIN_W, Math.min(MAX_W, Math.round(w)));
+
+/** Table order: pinned columns first (in pin order), then the rest as they come. */
+export function orderColumns(cols: string[], pinned: string[]): string[] {
+  const pins = pinned.filter((c) => cols.includes(c));
+  return [...pins, ...cols.filter((c) => !pins.includes(c))];
+}
+
+/** Left offsets of the pinned columns, from their widths. */
+export function pinOffsets(cols: string[], pinned: string[], widths: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  let x = 0;
+  for (const c of cols) {
+    if (!pinned.includes(c)) break;
+    out[c] = x;
+    x += widths[c] ?? DEFAULT_W;
+  }
+  return out;
+}
+
 /** The audience's records (Preview) or who they are compared with everyone (Insight). */
-export function Results({ audience, label, onAddTrait, rules, labels }: {
+export function Results({ audience, label, onAddTrait, rules, labels, layout, onLayout }: {
   audience: Audience; label: string; onAddTrait?: (code: string, label: string) => void;
   /** How many rules the view has (null: a hand-written expression). */
   rules?: number | null;
   /** Trait code -> its label and rule number, for the Matches column (codes show as they are without one). */
   labels?: Record<string, MatchLabel>;
+  /** Hidden, pinned and sized columns; kept with the saved view, or in memory for an unsaved one. */
+  layout?: ColumnLayout | null;
+  onLayout?: (l: ColumnLayout) => void;
 }) {
   const [tab, setTab] = useState<Tab>("preview");
   const tabs = (
@@ -59,20 +84,50 @@ export function Results({ audience, label, onAddTrait, rules, labels }: {
           <p className="sub">{tab === "preview" ? why : "Who this view is, compared with everyone on the drive."}</p>
         </div>
       </div>
-      {tab === "preview" ? <Preview audience={audience} tabs={tabs} labels={labels ?? {}} />
+      {tab === "preview" ? <Preview audience={audience} tabs={tabs} labels={labels ?? {}} layout={layout ?? null} onLayout={onLayout} />
         : <InsightView audience={audience} label={label} tabs={tabs} onAddTrait={onAddTrait} />}
     </section>
   );
 }
 
-function Preview({ audience, tabs, labels }: { audience: Audience; tabs: ReactNode; labels: Record<string, MatchLabel> }) {
+function Preview({ audience, tabs, labels, layout, onLayout }: {
+  audience: Audience; tabs: ReactNode; labels: Record<string, MatchLabel>; layout: ColumnLayout | null; onLayout?: (l: ColumnLayout) => void;
+}) {
   // Only views with rules have anything to match; "everyone" leaves the column out.
   const withMatches = !!audience.expr;
   const [sort, setSort] = useState<{ col: string; desc: boolean } | null>(null);
   const [reveal, setReveal] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
   const [columns, setColumns] = useState<string[]>([]);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // The layout lives with the view (see onLayout); a drag shows its width here until it is let go.
+  const [drag, setDrag] = useState<{ col: string; w: number } | null>(null);
+  const hidden = new Set(layout?.columns ?? []);
+  const pinned = layout?.pinned ?? [];
+  const widths: Record<string, number> = { ...(layout?.widths ?? {}), ...(drag ? { [drag.col]: drag.w } : {}) };
+  const commit = (patch: ColumnLayout) => onLayout?.({ columns: [...hidden], pinned, widths: layout?.widths ?? {}, ...patch });
+  const setHidden = (f: (h: Set<string>) => Set<string>) => commit({ columns: [...f(hidden)] });
+  const togglePin = (c: string) => commit({ pinned: pinned.includes(c) ? pinned.filter((x) => x !== c) : [...pinned, c] });
+  const setWidth = (c: string, w: number | null) => {
+    const n = { ...(layout?.widths ?? {}) };
+    if (w === null) delete n[c]; else n[c] = clampW(w);
+    commit({ widths: n });
+  };
+  const startResize = (c: string, e: React.PointerEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const th = (e.currentTarget.parentElement as HTMLElement);
+    const x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+    let w = w0;
+    const move = (ev: PointerEvent) => { w = clampW(w0 + ev.clientX - x0); setDrag({ col: c, w }); };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setDrag(null);
+      if (Math.round(w) !== Math.round(w0) || widths[c] !== undefined) setWidth(c, w);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const [pickCols, setPickCols] = useState(false);
   const [pages, setPages] = useState<Map<number, Row[]>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +213,26 @@ function Preview({ audience, tabs, labels }: { audience: Audience; tabs: ReactNo
   const hasContacts = columns.some(isContact);
   const shownCols = [...(withMatches && columns.length ? [MATCHES] : []),
     ...(reveal || !hasContacts ? columns : [...columns.filter((c) => !isContact(c)), CONTACT])];
-  const visibleCols = shownCols.filter((c) => !hidden.has(c));
+  const visibleCols = orderColumns(shownCols.filter((c) => !hidden.has(c)), pinned);
+  const lefts = pinOffsets(visibleCols, pinned, widths);
+  const lastPin = visibleCols.filter((c) => c in lefts).pop();
+  const colStyle = (c: string): React.CSSProperties | undefined => {
+    const w = widths[c] ?? (c in lefts ? DEFAULT_W : undefined);
+    const st: React.CSSProperties = w ? { width: w, minWidth: w, maxWidth: w } : {};
+    if (c in lefts) st.left = lefts[c];
+    return w || c in lefts ? st : undefined;
+  };
+  // Drawn widths, so each resize handle can say how wide its column is.
+  const headRow = useRef<HTMLTableRowElement>(null);
+  const [drawn, setDrawn] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const ths = headRow.current?.querySelectorAll("th");
+    if (!ths) return;
+    const next: Record<string, number> = {};
+    visibleCols.forEach((c, i) => { const w = (ths[i] as HTMLElement | undefined)?.offsetWidth; if (w) next[c] = w; });
+    if (Object.keys(next).some((k) => next[k] !== drawn[k]) || Object.keys(next).length !== Object.keys(drawn).length) setDrawn(next);
+  });
+  const colClass = (c: string) => [c in lefts ? "pinned" : "", c === lastPin ? "pin-edge" : "", widths[c] ? "sized" : ""].filter(Boolean).join(" ");
   const cell = (r: Row, c: string) => {
     if (c === MATCHES) {
       // In rule order, as the rows above number them; hand-written expressions have no numbers.
@@ -220,12 +294,23 @@ function Preview({ audience, tabs, labels }: { audience: Audience; tabs: ReactNo
           {pickCols && (
             <div className="menu" role="group" aria-label="Columns to show">
               {shownCols.map((c) => (
-                <label key={c}>
-                  <input type="checkbox" checked={!hidden.has(c)}
-                         onChange={(e) => setHidden((h) => { const n = new Set(h); if (e.target.checked) n.delete(c); else n.add(c); return n; })} />
-                  {pretty(c)}
-                </label>
+                <div className="col-row" key={c}>
+                  <label>
+                    <input type="checkbox" checked={!hidden.has(c)}
+                           onChange={(e) => setHidden((h) => { const n = new Set(h); if (e.target.checked) n.delete(c); else n.add(c); return n; })} />
+                    {pretty(c)}
+                  </label>
+                  <button type="button" className={`pin ${pinned.includes(c) ? "on" : ""}`} aria-pressed={pinned.includes(c)}
+                          aria-label={`Pin ${pretty(c)} to the left`} title={pinned.includes(c) ? "Unpin" : "Pin to the left"}
+                          onClick={() => togglePin(c)} disabled={hidden.has(c)}>
+                    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v7" /></svg>
+                  </button>
+                </div>
               ))}
+              {(hidden.size > 0 || pinned.length > 0 || Object.keys(layout?.widths ?? {}).length > 0) && (
+                <button type="button" className="quiet reset-cols" onClick={() => onLayout?.({ columns: [], pinned: [], widths: {} })}>Reset columns</button>
+              )}
+              <p className="muted small col-note">Drag a column's right edge to resize it; double-click the edge to reset.</p>
             </div>
           )}
         </div>
@@ -242,12 +327,26 @@ function Preview({ audience, tabs, labels }: { audience: Audience; tabs: ReactNo
            style={rowCount < 14 ? { height: 42 + Math.max(rowCount, 1) * 37 } : undefined}>
         <table>
           <thead>
-            <tr>
+            <tr ref={headRow}>
               {visibleCols.map((c) => (
-                <th key={c} className={`${sortable(c) ? "sortable" : ""}${c === MATCHES ? " mcol" : ""}`} onClick={() => clickSort(c)}
+                <th key={c} className={`${sortable(c) ? "sortable" : ""}${c === MATCHES ? " mcol" : ""} ${colClass(c)}`} onClick={() => clickSort(c)}
+                    style={colStyle(c)} aria-label={pretty(c)}
                     title={c === MATCHES ? "The view's rules this record meets" : undefined}
                     aria-sort={sort?.col === c ? (sort.desc ? "descending" : "ascending") : undefined}>
-                  {pretty(c)}{sort?.col === c ? (sort.desc ? " ▼" : " ▲") : ""}
+                  <span className="th-text">{pretty(c)}{sort?.col === c ? (sort.desc ? " ▼" : " ▲") : ""}</span>
+                  {onLayout && (
+                    <span className="col-resize" role="separator" aria-orientation="vertical" tabIndex={0}
+                          aria-label={`Resize ${pretty(c)}`} aria-valuemin={MIN_W} aria-valuemax={MAX_W} aria-valuenow={widths[c] ?? (c in lefts ? DEFAULT_W : clampW(drawn[c] || DEFAULT_W))}
+                          onPointerDown={(e) => startResize(c, e)} onClick={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => { e.stopPropagation(); setWidth(c, null); }}
+                          onKeyDown={(e) => {
+                            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const now = widths[c] ?? (c in lefts ? DEFAULT_W : drawn[c] || DEFAULT_W);
+                            setWidth(c, now + (e.key === "ArrowRight" ? 16 : -16));
+                          }} />
+                  )}
                 </th>
               ))}
             </tr>
@@ -259,7 +358,7 @@ function Preview({ audience, tabs, labels }: { audience: Audience; tabs: ReactNo
               return (
                 <tr key={it.index} style={{ height: ROW_H, ["--r" as string]: Math.min(it.index - firstIdx, 16) }} className={r ? "" : "placeholder"}>
                   {visibleCols.map((c, ci) => (
-                    <td key={c} className={c === MATCHES ? "mcell" : undefined}>{r ? cell(r, c) : <span className="sk" style={{ width: `${40 + ((it.index * 7 + ci * 13) % 40)}%`, ["--d" as string]: `${(it.index % 12 + ci) * 50}ms` }} />}</td>
+                    <td key={c} className={`${c === MATCHES ? "mcell" : ""} ${colClass(c)}`.trim() || undefined} style={colStyle(c)}>{r ? cell(r, c) : <span className="sk" style={{ width: `${40 + ((it.index * 7 + ci * 13) % 40)}%`, ["--d" as string]: `${(it.index % 12 + ci) * 50}ms` }} />}</td>
                   ))}
                 </tr>
               );

@@ -46,6 +46,8 @@ def setup(raw_dir, tmp_path_factory):
     s.optout_person_by_name(stay[1][1], stay[1][2], stay[1][3])
     s.saved_put("Ohio homeowners", Audience("person", "geo.state=OH AND household.is_home_owner=true"))
     s.saved_put("Solar", Audience("person", '"intent.Home>Solar Energy" AND geo.state=TX'))
+    s.saved_meta("Solar", "Spring campaign", "Client A", {"pinned": ["first_name"]})
+    s.preset_put("Meta upload", "person", {"layout": "meta"})
     s.export(Audience("person", "geo.state=OH"), label="ohio")
     old_optouts = list(s.optouts.entries)
     s.close()
@@ -86,6 +88,7 @@ def test_change_report(setup):
     assert r["person_traits"]["places"]["removed"] > 0  # ZIPs where everyone left
     assert not any(c["trait"].startswith("geo.") for c in r["person_traits"]["largest_changes"])
     assert r["saved_audiences"] == {"carried": 2, "with_missing_traits": {"Solar": ["intent.Home>Solar Energy"]}}
+    assert r["export_presets"] == {"carried": 1}
     assert json.load(open(setup["base"] / "report.json"))["people"] == r["people"]
 
 
@@ -123,6 +126,10 @@ def test_saved_and_log_carried(setup):
         assert s.count(Audience("person", "geo.state=OH AND household.is_home_owner=true")) > 0
         log = s.export_log()
         assert len(log) == 1 and log[0]["rows"] > 0
+        solar = s.saved_list()[1]
+        assert (solar["note"], solar["folder"], solar["layout"]) == ("Spring campaign", "Client A", {"pinned": ["first_name"]})
+        assert [p["name"] for p in s.preset_list()] == ["Meta upload"]
+        assert [e["action"] for e in s.optout_log()] == ["added", "added", "added"]
     finally:
         s.close()
 

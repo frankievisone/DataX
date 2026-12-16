@@ -134,6 +134,12 @@ traits already in the audience show "Added".
   pages far from view are dropped from memory.
 - Column picker and click-to-sort: ascending, descending, then off (sorting calls
   `preview` with `sort`).
+- **Pin and resize columns:** in Columns, a pin beside each column keeps it at the left while
+  the table scrolls sideways (pinned columns come first, in pin order, with a soft edge
+  shadow). Drag a header's right edge to resize (40-800 px), double-click it to reset, or focus
+  it and use ←/→ (16 px a step). "Reset columns" clears hidden, pinned and sized columns. A
+  saved view keeps its layout (`saved_meta`, encrypted on the drive) and brings it back when
+  reopened; an unsaved view keeps it in memory, and saving it stores it with the view.
 - **Matches** column first, when the view has rules: which of the view's rules each record
   meets, as chips numbered like the rule rows (01, 02...), two at most then "+N" (the rest
   read out to screen readers). Comes from the core (`preview` with `matched`); not sortable.
@@ -162,6 +168,11 @@ traits already in the audience show "Added".
   Choose… for a save dialog. The file name comes from the saved audience's name if any.
 - Note under the columns: don't use exports to choose or exclude people for housing,
   credit, job or insurance offers by protected traits.
+- **Presets:** "Preset" lists the saved presets for this kind of record; choosing one sets
+  the format, columns, contacts per record, split files and data sheet ("Applied …"; a format
+  this drive doesn't offer is skipped and said so). "Save as preset…" stores the current
+  choices under a name (`preset_put`, `data/presets.enc`); "Delete preset" takes two clicks.
+  Presets hold choices only, never people.
 - Shows the row count before confirming, then a progress bar (`export_progress`). While it
   runs, Cancel becomes **Stop export** (`cancel_export`): "Stopping…", then "Export stopped.
   No file was kept.", and the dialog can export again.
@@ -183,6 +194,9 @@ traits already in the audience show "Added".
   (required, kept in `logs/optouts.log` with the masked value; "leave out the person's
   details"). "Remove opt-out" is disabled until a reason is typed. Done: "Opt-out removed: N
   record(s) are back in counts and exports."
+- **Activity log** (folded under the table): every add, CSV import (one line, with its rows)
+  and removal from `logs/optouts.log`, newest first: when, action, the masked request (or the
+  CSV file name), records and the removal reason (`optout_log`).
 - Note: "Opted-out people are removed from every count, preview and export immediately."
 
 ## 6. Settings (⌘/Ctrl ,)
@@ -199,7 +213,8 @@ traits already in the audience show "Added".
 - **Appearance:** Match computer · Light · Dark. Kept in memory only (nothing is written to
   the computer), so each start follows the computer again. Dark uses the same ramps stepped
   for a dark surface and the light DataX wordmark.
-- **All keyboard shortcuts (?)** opens the shortcuts sheet.
+- **All keyboard shortcuts (?)** opens the shortcuts sheet; **Show the getting-started guide**
+  brings the first-run guide back to the builder.
 - **About:** app name and version, drive folder, build date, records, memory mode, and
   "Online features: None".
 
@@ -208,6 +223,9 @@ traits already in the audience show "Added".
 - The count card shows how far the last change moved the count ("▾ −1,539"), only when it
   moved and the kind of record stayed the same.
 - With no saved views the sidebar says how to save one (⌘/Ctrl S).
+- **Getting started:** on a drive with no saved views and no exports, the builder opens with
+  a four-step guide (find traits, combine them, check who matches, save and export) and the
+  main shortcuts. "Got it" or × closes it for the session; nothing is stored on the computer.
 - Pages rise in gently when you switch (off with reduced motion).
 
 ## Also
@@ -231,10 +249,16 @@ traits already in the audience show "Added".
 - **Compare views** (sidebar): pick View A and View B (the current view or any saved view of
   the same kind; people-at-business views can't be compared yet). A bar and a table show Only
   in A, In both, Only in B and In either, with each part as a share of A and of B; **Open in
-  builder** opens a part as an unsaved view. The parts are the expressions `(A) AND NOT (B)`,
+  builder** opens a part as an unsaved view, and **Export** opens the export dialog for that part
+alone (its count, labelled "In both", "Only in …"). The parts are the expressions `(A) AND NOT (B)`,
   `(A) AND (B)`, `(B) AND NOT (A)`, so the counts are the core's own.
 - **Saved views:** each has Rename (pencil, or double-click the name; Enter or leaving the box
-  saves, Esc cancels; a name already used is refused) and Duplicate ("<name> copy", "copy 2"…).
+  saves, Esc cancels; a name already used is refused) and Duplicate ("<name> copy", "copy 2"…),
+  both keeping the view's note, folder and column layout.
+- **Folders and notes:** the folder button on a saved view opens "Folder and note" (folder up
+  to 60 characters, suggested from existing ones; note up to 1,000). The sidebar lists views
+  without a folder first, then each folder A-Z under its own small heading; a view with a note
+  has an accent dot and shows the note in its tooltip. Stored with the view (`saved_meta`).
 - **Undo / Redo** in the Match rules header, and ⌘/Ctrl Z, ⇧⌘Z or Ctrl Y while not typing:
   up to 100 steps; quick edits within 0.6 s count as one; filling in labels is not a step.
 - **Search suggestions:** in All, traits first then places, each under a small heading; the

@@ -149,8 +149,8 @@ const SHORTCUTS: [string, string][] = [
 export type Theme = "system" | "light" | "dark";
 const THEMES: { id: Theme; label: string }[] = [{ id: "system", label: "Match computer" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }];
 
-export function Settings({ info, theme = "system", setTheme, onShortcuts }: {
-  info: Info; theme?: Theme; setTheme?: (t: Theme) => void; onShortcuts?: () => void;
+export function Settings({ info, theme = "system", setTheme, onShortcuts, onGuide }: {
+  info: Info; theme?: Theme; setTheme?: (t: Theme) => void; onShortcuts?: () => void; onGuide?: () => void;
 }) {
   const ids = useId();
   const about: [string, ReactNode][] = [
@@ -182,6 +182,7 @@ export function Settings({ info, theme = "system", setTheme, onShortcuts }: {
               ))}
             </div>
             {onShortcuts && <button className="link all-shortcuts" onClick={onShortcuts}>All keyboard shortcuts (?)</button>}
+            {onGuide && <button className="link all-shortcuts" onClick={onGuide}>Show the getting-started guide</button>}
             <button className="lock-now" onClick={() => api.lock()}>
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
               Lock now

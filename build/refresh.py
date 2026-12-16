@@ -172,12 +172,13 @@ def refresh(old, raw, out, passphrase, pipeline_args=(), report_path=None, log=p
     try:
         old_optouts = list(s.optouts.entries)
         old_saved = list(s.saved.entries)
+        old_presets = list(s.presets.entries)
         warnings = s.warnings()
     finally:
         s.close()
     if warnings:
         raise RefreshError("The current drive has problems to sort out first:\n  " + "\n  ".join(warnings))
-    old_log = os.path.join(old, "logs", "exports.log")
+    old_logs = [os.path.join(old, "logs", n) for n in ("exports.log", "optouts.log")]
     leftover_exports = [f for f in os.listdir(os.path.join(old, "exports"))] if os.path.isdir(
         os.path.join(old, "exports")) else []
 
@@ -185,7 +186,7 @@ def refresh(old, raw, out, passphrase, pipeline_args=(), report_path=None, log=p
     os.environ["AUD_PASSPHRASE"] = passphrase
     pipeline.main(["--raw", raw, "--out", out, *pipeline_args])
 
-    log("Carrying over opt-outs, saved audiences and the export history...")
+    log("Carrying over opt-outs, saved views, export presets and the logs...")
     s = AudienceStore.open(out, passphrase)
     try:
         entries, optout_stats = reapply_optouts(s, old_optouts)
@@ -194,17 +195,22 @@ def refresh(old, raw, out, passphrase, pipeline_args=(), report_path=None, log=p
         s.saved.entries = old_saved
         if old_saved:
             s.saved.save()
+        s.presets.entries = old_presets
+        if old_presets:
+            s.presets.save()
         saved_problems = check_saved(s, old_saved)
-        if os.path.exists(old_log):
-            os.makedirs(os.path.join(out, "logs"), exist_ok=True)
-            with open(old_log, "rb") as f, open(os.path.join(out, "logs", "exports.log"), "ab") as g:
-                g.write(f.read())
+        for old_log in old_logs:
+            if os.path.exists(old_log):
+                os.makedirs(os.path.join(out, "logs"), exist_ok=True)
+                with open(old_log, "rb") as f, open(os.path.join(out, "logs", os.path.basename(old_log)), "ab") as g:
+                    g.write(f.read())
         report = {
             "refreshed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "seconds": round(time.time() - t0, 1),
             **change_report(s, old, passphrase),
             "opt_outs": optout_stats,
             "saved_audiences": {"carried": len(old_saved), "with_missing_traits": saved_problems},
+            "export_presets": {"carried": len(old_presets)},
             "exports_left_on_old_drive": len(leftover_exports),
         }
     finally:
@@ -235,6 +241,8 @@ def print_report(r):
           f"opted out in the new data; {o['requests_matching_nobody_now']:,} match nobody (kept on file)")
     sa = r["saved_audiences"]
     print(f"Saved audiences: {sa['carried']} carried over")
+    if r.get("export_presets", {}).get("carried"):
+        print(f"Export presets: {r['export_presets']['carried']} carried over")
     for name, codes in sa["with_missing_traits"].items():
         print(f"    '{name}' uses traits that are gone: {', '.join(codes)}")
     if r["exports_left_on_old_drive"]:

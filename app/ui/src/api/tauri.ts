@@ -57,6 +57,11 @@ export const tauriApi: Api = {
   savedList: () => call("saved_list"),
   savedPut: (name, audience) => call("saved_put", { name, audience }),
   savedDelete: (name) => call("saved_delete", { name }),
+  savedMeta: (name, note, folder, layout) => call("saved_meta", { name, note, folder, layout }),
+  presetList: () => call("preset_list"),
+  presetPut: (name, entity, settings) => call("preset_put", { name, entity, settings }),
+  presetDelete: (name) => call("preset_delete", { name }),
+  optoutLog: (limit = 100) => call("optout_log", { limit }),
   onLocked: (handler) => {
     let un: (() => void) | undefined;
     listen<{ reason: LockReason }>("locked", (e) => handler(e.payload.reason)).then((f) => (un = f));

@@ -394,3 +394,47 @@ fn optout_remove_delete_exports_and_idle_warning() {
     assert_eq!(api::export_log(&st, Some(1)).unwrap()[0]["on_drive"], false);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn saved_meta_presets_and_optout_log() {
+    let Some(d) = drive("meta") else { return };
+    let _ = std::fs::remove_file(d.join("logs").join("optouts.log"));
+    let pass = answers()["passphrase"].as_str().unwrap().to_string();
+    let st = state(&d);
+    let layout = serde_json::json!({"columns": ["first_name", "city"], "pinned": ["first_name"], "widths": {"city": 160}});
+    // Locked: every new command says so.
+    assert_eq!(api::saved_meta(&st, "x", None, None, None).unwrap_err().code, "LOCKED");
+    assert_eq!(api::preset_list(&st).unwrap_err().code, "LOCKED");
+    assert_eq!(api::preset_put(&st, "x", "person", &serde_json::json!({})).unwrap_err().code, "LOCKED");
+    assert_eq!(api::preset_delete(&st, "x").unwrap_err().code, "LOCKED");
+    assert_eq!(api::optout_log(&st, None).unwrap_err().code, "LOCKED");
+    api::unlock(&st, d.to_str().unwrap(), &pass).unwrap();
+
+    let everyone = Audience { entity: Entity::Person, expr: None, employer_expr: None };
+    api::saved_put(&st, "Everyone", &everyone).unwrap();
+    api::saved_meta(&st, "Everyone", Some("All people"), Some("Client A"), Some(&layout)).unwrap();
+    assert_eq!(api::saved_meta(&st, "Nobody", None, None, None).unwrap_err().code, "INVALID");
+    assert_eq!(api::saved_meta(&st, "Everyone", None, None, Some(&serde_json::json!({"widths": {"x": 1}}))).unwrap_err().code, "INVALID");
+    api::preset_put(&st, "Meta upload", "person", &serde_json::json!({"layout": "meta"})).unwrap();
+    assert_eq!(api::preset_put(&st, "Bad", "everyone", &serde_json::json!({})).unwrap_err().code, "INVALID");
+    let p = api::preview(&st, &everyone, &PreviewOpts { limit: Some(1), reveal: Some(true), ..Default::default() }).unwrap();
+    let email = p.rows[0]["email_1"].as_str().unwrap().to_string();
+    api::optout_add(&st, "person", "email", &email).unwrap();
+
+    // Everything survives a lock.
+    api::lock(&st);
+    api::unlock(&st, d.to_str().unwrap(), &pass).unwrap();
+    let saved = api::saved_list(&st).unwrap();
+    let e = saved.iter().find(|s| s.name == "Everyone").unwrap();
+    assert_eq!((e.note.as_deref(), e.folder.as_deref(), e.layout.as_ref()), (Some("All people"), Some("Client A"), Some(&layout)));
+    let presets = api::preset_list(&st).unwrap();
+    assert_eq!(presets.len(), 1);
+    assert_eq!(presets[0].settings, serde_json::json!({"layout": "meta"}));
+    let log = api::optout_log(&st, Some(5)).unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["action"], "added");
+    assert!(!log[0]["value_masked"].as_str().unwrap().contains(&email));
+    assert!(api::preset_delete(&st, "Meta upload").unwrap());
+    assert!(api::preset_list(&st).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&d);
+}

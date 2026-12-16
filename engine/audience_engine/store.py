@@ -259,6 +259,34 @@ def update_manifest_line(root: str, rel: str) -> bool:
     return found
 
 
+def check_layout(layout) -> Optional[dict]:
+    """A saved view's column layout: {"columns": [names], "pinned": [names], "widths":
+    {name: pixels}}, every key optional. Returns None for an empty layout. Same rules as
+    core/src/store.rs check_layout."""
+    if layout is None:
+        return None
+    if not isinstance(layout, dict) or set(layout) - {"columns", "pinned", "widths"}:
+        raise ValueError("A column layout has only columns, pinned and widths")
+    out = {}
+    for k in ("columns", "pinned"):
+        v = layout.get(k)
+        if v is None:
+            continue
+        if (not isinstance(v, list) or len(v) > 200
+                or not all(isinstance(c, str) and 0 < len(c) <= 64 for c in v)):
+            raise ValueError(f"Layout {k} must be a list of column names")
+        out[k] = v
+    w = layout.get("widths")
+    if w is not None:
+        if (not isinstance(w, dict) or len(w) > 200
+                or not all(isinstance(c, str) and 0 < len(c) <= 64 for c in w)
+                or not all(isinstance(px, int) and not isinstance(px, bool) and 40 <= px <= 800
+                           for px in w.values())):
+            raise ValueError("Layout widths must be column names with 40 to 800 pixels")
+        out["widths"] = w
+    return out or None
+
+
 class AudienceStore:
     def __init__(self, con, root, keys, low_memory: bool):
         self.con, self.root, self.low_memory = con, root, low_memory
@@ -270,6 +298,7 @@ class AudienceStore:
         self.cache = BitmapCache(int(ram * (0.05 if low_memory else 0.25)))
         self.optouts = OptOuts(os.path.join(root, "data", "optouts.enc"), keys.optout_key)
         self.saved = EncryptedList(os.path.join(root, "data", "saved.enc"), keys.optout_key)
+        self.presets = EncryptedList(os.path.join(root, "data", "presets.enc"), keys.optout_key)
         self._universe = {}
 
     # ------------------------------------------------------------ opening
@@ -683,8 +712,16 @@ class AudienceStore:
         return "\n".join(lines)
 
     # ------------------------------------------------------------ opt-outs
-    def optout(self, kind: str, value: str, entity: str = "person") -> int:
-        """Opt out every record of `entity` with this email or phone. Returns records matched."""
+    def _optout_log(self, rec: dict) -> None:
+        """Append one line to logs/optouts.log (identifiers masked, never in full)."""
+        logs = os.path.join(self.root, "logs")
+        os.makedirs(logs, exist_ok=True)
+        with open(os.path.join(logs, "optouts.log"), "a") as f:
+            f.write(json.dumps({"time": _now(), **rec}) + "\n")
+
+    def optout(self, kind: str, value: str, entity: str = "person", _log: bool = True) -> int:
+        """Opt out every record of `entity` with this email or phone. Returns records matched.
+        The request is written to logs/optouts.log with the identifier masked."""
         if kind not in ("email", "phone"):
             raise ValueError("kind must be 'email' or 'phone'")
         v = normalize(kind, value)
@@ -701,6 +738,10 @@ class AudienceStore:
         if not keys:
             self.optouts.entries.append({"entity": entity, "key": -1, "kind": kind, "value": v, "added_at": now})
         self.optouts.save()
+        if _log:
+            self._optout_log({"action": "added", "entity": entity, "kind": kind,
+                              "value_masked": mask_email(v) if kind == "email" else mask_phone(v),
+                              "records": len(keys)})
         return len(keys)
 
     def optout_person_by_name(self, first_name: str, last_name: str, zip5: str) -> int:
@@ -724,6 +765,8 @@ class AudienceStore:
             self.optouts.entries.append({"entity": "person", "key": -1, "kind": "name",
                                          "value": value, "added_at": now, "name_parts": parts})
         self.optouts.save()
+        self._optout_log({"action": "added", "entity": "person", "kind": "name",
+                          "value_masked": "(name)", "records": len(keys)})
         return len(keys)
 
     def optout_remove(self, index: int, added_at: str, reason: str) -> int:
@@ -747,12 +790,9 @@ class AudienceStore:
         self.optouts.entries = [x for x in entries if not same(x)]
         self.optouts.save()
         masked = mask_email(e["value"]) if e["kind"] == "email" else mask_phone(e["value"]) if e["kind"] == "phone" else "(name)"
-        logs = os.path.join(self.root, "logs")
-        os.makedirs(logs, exist_ok=True)
-        rec = {"time": _now(), "action": "removed", "entity": e["entity"], "kind": e["kind"],
-               "value_masked": masked, "added_at": e["added_at"], "records": records, "reason": reason}
-        with open(os.path.join(logs, "optouts.log"), "a") as f:
-            f.write(json.dumps(rec) + "\n")
+        self._optout_log({"action": "removed", "entity": e["entity"], "kind": e["kind"],
+                          "value_masked": masked, "added_at": e["added_at"], "records": records,
+                          "reason": reason})
         return records
 
     def optout_import_csv(self, path: str, entity: str = "person") -> dict:
@@ -770,13 +810,22 @@ class AudienceStore:
         bad = [i + 2 for i, (k, v) in enumerate(rows) if k not in ("email", "phone") or not v.strip()]
         if bad:
             raise ValueError(f"Rows with a kind other than email or phone, or no value: line(s) {bad[:10]}")
-        matched = sum(self.optout(k, v, entity) for k, v in rows)
+        matched = sum(self.optout(k, v, entity, _log=False) for k, v in rows)
+        self._optout_log({"action": "imported", "entity": entity, "kind": "csv",
+                          "value_masked": os.path.basename(path), "records": matched, "rows": len(rows)})
         return {"matched": matched, "rows": len(rows)}
 
     # ------------------------------------------------------------ export log
     def export_log(self, limit: int = 100) -> list[dict]:
         """Entries of logs/exports.log, newest first."""
-        path = os.path.join(self.root, "logs", "exports.log")
+        return self._read_log("exports.log", limit)
+
+    def optout_log(self, limit: int = 100) -> list[dict]:
+        """Entries of logs/optouts.log (opt-outs added, imported and removed), newest first."""
+        return self._read_log("optouts.log", limit)
+
+    def _read_log(self, name: str, limit: int) -> list[dict]:
+        path = os.path.join(self.root, "logs", name)
         if not os.path.exists(path):
             return []
         out = []
@@ -927,11 +976,62 @@ class AudienceStore:
         if not name.strip():
             raise ValueError("A saved audience needs a name")
         aud.describe()  # validates the expressions
+        old = next((e for e in self.saved.entries if e["name"] == name), {})
         self.saved.entries = [e for e in self.saved.entries if e["name"] != name]
-        self.saved.entries.append({"name": name, "entity": aud.entity, "expr": aud.expr,
-                                   "employer_expr": aud.employer_expr,
-                                   "saved_at": _now()})
+        entry = {"name": name, "entity": aud.entity, "expr": aud.expr,
+                 "employer_expr": aud.employer_expr, "saved_at": _now()}
+        # Saving a view again keeps its note, folder and column layout.
+        entry.update({k: old[k] for k in ("note", "folder", "layout") if old.get(k) is not None})
+        self.saved.entries.append(entry)
         self.saved.save()
+
+    def saved_meta(self, name: str, note: Optional[str], folder: Optional[str],
+                   layout: Optional[dict]) -> None:
+        """Set a saved view's note, folder and column layout (None or blank clears each)."""
+        entry = next((e for e in self.saved.entries if e["name"] == name), None)
+        if entry is None:
+            raise ValueError(f"No saved view named {name}")
+        note, folder = (note or "").strip(), " ".join((folder or "").split())
+        if len(note) > 1000:
+            raise ValueError("Keep the note under 1,000 characters")
+        if len(folder) > 60:
+            raise ValueError("Keep the folder name under 60 characters")
+        layout = check_layout(layout)
+        for k, v in (("note", note or None), ("folder", folder or None), ("layout", layout)):
+            if v is None:
+                entry.pop(k, None)
+            else:
+                entry[k] = v
+        self.saved.save()
+
+    # ------------------------------------------------------------ export presets
+    def preset_list(self) -> list[dict]:
+        return sorted(self.presets.entries, key=lambda e: e["name"].lower())
+
+    def preset_put(self, name: str, entity: str, settings: dict) -> None:
+        """Keep the export dialog's choices under a name. Only the dialog's own settings are
+        kept (format, columns, options), never people; every export is still checked in full."""
+        name = " ".join((name or "").split())
+        if not name:
+            raise ValueError("A preset needs a name")
+        if len(name) > 80:
+            raise ValueError("Keep the preset name under 80 characters")
+        if entity not in ("person", "business"):
+            raise ValueError("entity must be person or business")
+        if not isinstance(settings, dict):
+            raise ValueError("Preset settings must be an object")
+        if len(json.dumps(settings, separators=(",", ":"), ensure_ascii=False)) > 8000:
+            raise ValueError("Preset settings are too large")
+        self.presets.entries = [e for e in self.presets.entries if e["name"] != name]
+        self.presets.entries.append({"name": name, "entity": entity, "settings": settings,
+                                     "saved_at": _now()})
+        self.presets.save()
+
+    def preset_delete(self, name: str) -> bool:
+        before = len(self.presets.entries)
+        self.presets.entries = [e for e in self.presets.entries if e["name"] != name]
+        self.presets.save()
+        return len(self.presets.entries) < before
 
     def saved_delete(self, name: str) -> bool:
         before = len(self.saved.entries)
@@ -949,7 +1049,8 @@ class AudienceStore:
     def warnings(self) -> list[str]:
         """Problems found when opening the drive, for the app to show once unlocked."""
         out = []
-        for lst, what in ((self.optouts, "opt-out list"), (self.saved, "saved audiences")):
+        for lst, what in ((self.optouts, "opt-out list"), (self.saved, "saved audiences"),
+                          (self.presets, "export presets")):
             if lst.restored_from:
                 out.append(f"The {what} file was damaged and has been restored from its "
                            f"copy ({lst.restored_from}). Check that the most recent changes "
