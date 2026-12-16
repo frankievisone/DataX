@@ -130,9 +130,13 @@ test("undo and redo in the builder, with buttons and keys", async () => {
 
 test("? opens the shortcuts sheet; Escape closes it", async () => {
   await unlock();
-  (document.activeElement as HTMLElement | null)?.blur();
-  fireEvent.keyDown(window, { key: "?" });
-  const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" }, slow);
+  // On a slow machine the search box can take focus after unlock, so "?" would be typing:
+  // blur and press again until the sheet opens.
+  const sheet = await waitFor(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (!screen.queryByRole("dialog", { name: "Keyboard shortcuts" })) fireEvent.keyDown(window, { key: "?" });
+    return screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+  }, slow);
   expect(within(sheet).getByText("Undo a change to the rules")).toBeInTheDocument();
   fireEvent.keyDown(sheet, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), slow);
