@@ -121,7 +121,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; font-weight: 500; color: var(
 .unlock .card > label[for] { margin-bottom: 0; }
 .unlock .card select, .unlock .card input { height: 50px; font-size: 15px; font-weight: 500; }
 .unlock .pass { position: relative; display: flex; margin-top: 6px; }
-.unlock .pass input { flex: 1; padding-right: 72px; }
+.unlock .pass input { flex: 1; min-width: 0; width: 100%; padding-right: 72px; }
 .unlock .pass button.link { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--ember-ink);
   text-decoration-color: currentColor; }
 .unlock .unlock-go { margin-top: 18px; height: 50px; justify-content: space-between; padding: 0 18px; font-size: 15px; border-radius: var(--r); }
@@ -136,7 +136,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; font-weight: 500; color: var(
   .unlock > .card { padding: 28px; }
 }
 @media (max-width: 760px) {
-  .unlock { grid-template-columns: 1fr; height: auto; }
+  .unlock { grid-template-columns: minmax(0, 1fr); height: auto; }
   .unlock .poster { padding: 28px 24px; }
   .unlock .art, .unlock .poster .foot { display: none; }
   .unlock > .card { margin: 32px 0; }
@@ -147,6 +147,8 @@ kbd { font-family: var(--mono); font-size: 10.5px; font-weight: 500; color: var(
 .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 aside { position: sticky; top: 0; height: 100vh; overflow: auto; display: flex; flex-direction: column;
   padding: 24px 16px 16px; background: var(--rail); border-right: 1px solid #dedbd3; }
+/* The rail scrolls when the window is shorter than its content; nothing in it may shrink. */
+aside > * { flex-shrink: 0; }
 .brand { padding: 2px 8px 26px; }
 .brand img { display: block; width: auto; height: 26px; }
 .side-head { margin: 0 8px 8px; }
@@ -285,7 +287,7 @@ main { min-width: 0; display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .row.wrap { flex-wrap: wrap; }
 .grow { flex: 1; min-width: 160px; }
-.places { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 16px; }
+.places { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 0 16px; }
 .places li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
 .places .place { flex: 1; justify-content: space-between; min-height: 34px; padding: 0 4px; border: 0; box-shadow: none; background: none; text-align: left; font-weight: 500; }
 .places .place:hover:not(:disabled) { background: var(--surface); }
@@ -506,7 +508,7 @@ ul.files li { margin: 2px 0; }
 .insight .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .insight .swatch { width: 14px; height: 10px; border-radius: 0 3px 3px 0; background: var(--series); }
 .insight .tick-key { width: 2px; height: 14px; background: var(--ref); }
-.breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 32px; }
+.breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0 32px; }
 .breakdown { border-top: 1px solid var(--line); padding: 12px 0 10px; min-width: 0; }
 .bars { list-style: none; margin: 0; padding: 0; }
 .bars li { display: grid; grid-template-columns: minmax(64px, 34%) 1fr 48px; align-items: center; gap: 10px; height: 28px; padding: 0 6px; margin: 0 -6px;
@@ -529,7 +531,7 @@ ul.files li { margin: 2px 0; }
 .in-def { margin-left: 8px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3);
   border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
 .profile { margin-top: 20px; }
-.profile-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 32px; }
+.profile-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 32px; }
 .profile-cols p.small { margin: -4px 0 8px; }
 
 /* ---------------------------------------------------------------- Categories */
@@ -780,7 +782,15 @@ tbody.fresh tr { animation: row-in .34s cubic-bezier(.2, .7, .2, 1) both; animat
 /* Short windows (landscape phones, small laptops): nothing pinned that eats the height. */
 @media (max-height: 560px) {
   .hero { position: relative; top: auto; }
-  .topbar { position: static; }
+  /* Short windows (a phone on its side): a slimmer bar that stays, so the menu is always in reach. */
+  .topbar { height: 46px; }
+  /* Dialogs scroll as one piece, with the buttons kept at the bottom. */
+  .modal .card.export { overflow: auto; display: block; }
+  .modal .card.export .dialog-body { overflow: visible; }
+  .dialog-head { padding-top: 14px; padding-bottom: 12px; }
+  .dialog-head .eyebrow { margin-bottom: 4px; }
+  .modal .card .dialog-head h2 { font-size: 22px; }
+  .dialog-foot { position: sticky; bottom: 0; z-index: 1; padding-top: 10px; padding-bottom: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -890,7 +900,18 @@ table.log .row-actions { width: 1%; text-align: left; }
 table.log .row-actions .acts { display: grid; grid-template-columns: repeat(2, max-content); gap: 0 2px; }
 table.log .row-actions .acts button { justify-content: flex-start; white-space: nowrap; }
 .block { display: block; }
-table.log .date-cell, table.log .file-name { white-space: nowrap; }
+table.log .date-cell { white-space: nowrap; }
+table.log .file-name { overflow-wrap: anywhere; }
+table.log .file-cell { min-width: 160px; }
+table.log .wrap-cell { overflow-wrap: anywhere; min-width: 180px; }
+@media (max-width: 1280px) {
+  /* Tablets and small desktops: actions in one column, so the row fits beside the side panel. */
+  table.log .row-actions .acts { grid-template-columns: max-content; }
+}
+@media (max-width: 1100px) {
+  table.log .date-cell { white-space: normal; min-width: 96px; }
+  table.log .file-cell { min-width: 120px; }
+}
 
 .error.block { display: block; margin-top: 4px; }
 .rules-foot .clear-all { margin-left: auto; color: var(--muted); font-weight: 500; }
@@ -947,8 +968,8 @@ button.quiet.danger-text { color: var(--err); font-weight: 600; }
 
 /* Compare views. */
 .compare .cmp-picks { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 18px 0 8px; }
-.compare .cmp-pick { display: grid; gap: 6px; flex: 1 1 220px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.compare .cmp-pick select { font-family: inherit; font-family: var(--sans, inherit); letter-spacing: 0; text-transform: none; font-size: 14px; color: var(--ink); height: 40px; }
+.compare .cmp-pick { min-width: 0; display: grid; gap: 6px; flex: 1 1 220px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.compare .cmp-pick select { width: 100%; min-width: 0; text-overflow: ellipsis; font-family: inherit; font-family: var(--sans, inherit); letter-spacing: 0; text-transform: none; font-size: 14px; color: var(--ink); height: 40px; }
 .compare .cmp-vs { padding-bottom: 10px; color: var(--muted); font-family: var(--mono); font-size: 12px; }
 .compare .cmp-bar { display: flex; gap: 2px; height: 28px; margin: 22px 0 12px; }
 .compare .seg { min-width: 4px; border-radius: 4px; }
@@ -1010,7 +1031,7 @@ button.quiet.danger-text { color: var(--err); font-weight: 600; }
 :root[data-theme="dark"] .compare .seg.onlyB, :root[data-theme="dark"] .compare .swatch.onlyB { background: #6d6a64; }
 :root[data-theme="dark"] .compare .seg.onlyA, :root[data-theme="dark"] .compare .swatch.onlyA { background: #d9d6cf; }
 :root[data-theme="dark"] .topbar { background: rgba(20, 21, 24, .94); }
-.compare .cmp-pick select { font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 500; }
+.compare .cmp-pick select { width: 100%; min-width: 0; text-overflow: ellipsis; font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 500; }
 .compare .cmp-table th[scope="row"] { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ink); }
 .all-shortcuts { align-self: flex-start; margin: 2px 0 12px; }
 :root[data-theme="dark"] .remove-optout { border-color: #5c2d25; }
@@ -1027,4 +1048,41 @@ button.quiet.danger-text { color: var(--err); font-weight: 600; }
   table.optout-list td:nth-child(4)::before { content: "Matched: "; color: var(--muted); }
   table.optout-list .row-actions { margin: 4px 0 0 -8px; text-align: left; }
   table.optout-list td.empty { padding: 16px 0; }
+}
+
+/* Location picker: the row wraps, so all five place types show on narrow screens. */
+.picker > .row { flex-wrap: wrap; }
+.picker > .row > select { flex: 1 1 160px; }
+@media (max-width: 600px) {
+  .picker > .row > .tabs { width: 100%; overflow: visible; }
+  .picker > .row > .tabs button { flex: 1 1 0; padding-left: 4px; padding-right: 4px; }
+  /* Export history cards: a long file name wraps at its hyphens instead of running off. */
+  table.log .file-name { white-space: normal; overflow-wrap: anywhere; }
+  table.log .date-cell { white-space: normal; }
+}
+@media (max-width: 600px) {
+  /* Compare: each part is a small card: name, then count and shares, then Open in builder. */
+  .compare .cmp-table thead { display: none; }
+  .compare .cmp-table, .compare .cmp-table tbody, .compare .cmp-table tr { display: block; }
+  .compare .cmp-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 12px 0; border-bottom: 1px solid var(--line-2); }
+  .compare .cmp-table th[scope="row"] { flex: 1 0 100%; padding: 0; border: 0; min-width: 0; }
+  .compare .cmp-table td { padding: 0; border: 0; text-align: left; }
+  .compare .cmp-table td.na { display: none; }
+  .compare .cmp-table td[data-label]::after { content: " " attr(data-label); color: var(--muted); font-size: 12.5px; }
+  .compare .cmp-table .row-actions { flex: 1 0 100%; margin-left: -8px; text-align: left; }
+  .compare .cmp-table .row-actions:empty { display: none; }
+  .compare .x-scroll { overflow: visible; }
+}
+@media (max-width: 600px) { .compare .cmp-vs { display: none; } .compare .cmp-picks { gap: 12px; } }
+@media (max-width: 600px) {
+  /* The Columns menu opens under the toolbar's right edge, so it never runs off the left. */
+  .toolbar { position: relative; }
+  .colpick { position: static; }
+  .colpick .menu { right: 16px; top: auto; margin-top: 6px; max-width: calc(100% - 32px); }
+}
+@media (max-width: 380px) {
+  /* Smallest phones: record-type tabs share the width instead of scrolling. */
+  .page-head .tabs { width: 100%; }
+  .page-head .tabs button { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; }
+  .bars li { grid-template-columns: minmax(56px, 30%) minmax(0, 1fr) 42px; gap: 8px; }
 }

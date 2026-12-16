@@ -101,9 +101,9 @@ export function Compare({ saved, current, onOpen }: {
               {parts.map((p) => (
                 <tr key={p.key}>
                   <th scope="row"><span className={`swatch ${p.key}`} aria-hidden="true" />{p.label}</th>
-                  <td className="num">{full(p.n)}</td>
-                  <td className="num">{p.key === "onlyB" ? "—" : pct(p.n, res.a)}</td>
-                  <td className="num">{p.key === "onlyA" ? "—" : pct(p.n, res.b)}</td>
+                  <td className="num" data-label={ENTITY_WORD[entity]}>{full(p.n)}</td>
+                  <td className={`num ${p.key === "onlyB" ? "na" : ""}`} data-label={`of ${A.name}`}>{p.key === "onlyB" ? "—" : pct(p.n, res.a)}</td>
+                  <td className={`num ${p.key === "onlyA" ? "na" : ""}`} data-label={`of ${B.name}`}>{p.key === "onlyA" ? "—" : pct(p.n, res.b)}</td>
                   <td className="row-actions">
                     {onOpen && p.expr !== "none" && p.n > 0 && (
                       <button className="quiet" onClick={() => onOpen(p.label, { entity, expr: p.expr as string | null, employer_expr: null })}>Open in builder</button>
@@ -111,7 +111,7 @@ export function Compare({ saved, current, onOpen }: {
                   </td>
                 </tr>
               ))}
-              <tr className="total"><th scope="row">In either</th><td className="num">{full(union)}</td><td /><td /><td /></tr>
+              <tr className="total"><th scope="row">In either</th><td className="num" data-label={ENTITY_WORD[entity]}>{full(union)}</td><td className="na" /><td className="na" /><td className="na" /></tr>
             </tbody>
           </table></div>
         </>

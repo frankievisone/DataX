@@ -44,6 +44,7 @@ Tests (all passing on 2026-12-15, session eleven: opt-out removal, export delete
 | App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 10 (optout_remove, delete_exports, idle_left/keep_alive; cancel_export, change_passphrase and matched rows; window never leaves the app; every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
 | Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
 | Windows + macOS compile | `sh scripts/cross-check.sh` | `cargo check` of core and app for x86_64-pc-windows-msvc, aarch64/x86_64-apple-darwin (needs those rustup targets and clang) |
+| UI layout at every size | `cd app/ui && npx vite --port 1420 --strictPort`, then `node app/ui/scripts/layout-sweep.cjs` | 28 screens and dialogs x 13 sizes (320 px phone to 1920 px desktop) x light/dark: overlapping text, text past the window edge or cut off, sideways page scroll |
 | Whole-session audit (Linux) | `sh scripts/linux-session-audit.sh <app binary> <AUDIENCE> <passphrase>` | unlock, search, add trait, export, search places, Compare views, export history, Settings, lock under Xvfb + strace with an empty HOME: fails on any network connection or file left on the host |
 
 Build the desktop app: `cd app/ui && npm run build`, then
@@ -316,6 +317,7 @@ app/linux/DataX.AppImage + audience-core   and  start-linux.sh at the top
 - **Compare views** only composes expressions (`(A) AND (B)`, `(A) AND NOT (B)`, `(B) AND NOT (A)`)
   and asks the core to count them, so query semantics and precedence are unchanged.
 - **Undo/redo and recent picks** live in memory only (100 steps; last 5 picks per record type).
+- **Every screen formats from 320 px phones to 1920 px desktops**, light and dark, checked by `app/ui/scripts/layout-sweep.cjs`. Side panel items never shrink (they overlapped in the phone drawer); the export summary is a `section`, not an `aside` (the drawer rules hid it on tablets).
 
 ## Next steps, in order
 

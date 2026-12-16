@@ -276,7 +276,7 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
                   Don't use exports to choose or exclude people for housing, credit, job or insurance offers by protected traits.
                 </p>
               </div>
-              <aside className="out-summary" aria-label="Output summary">
+              <section className="out-summary" aria-label="Output summary">
                 <p className="eyebrow">Output summary</p>
                 <dl>
                   <div><dt>Selected {what}</dt><dd>{full(count)}</dd></div>
@@ -293,7 +293,7 @@ export function ExportDialog({ audience, count, defaultLabel, layouts, kinds, on
                   <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
                   Saved as a file only. Nothing is uploaded.
                 </p>
-              </aside>
+              </section>
             </div>
             <footer className="dialog-foot">
               {progress && running ? (() => {
