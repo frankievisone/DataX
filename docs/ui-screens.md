@@ -125,7 +125,9 @@ box, and "within ›" to drill from a state into its places (`list_places`). Lis
 (A-Z, with how many traits each has), the open category's traits on the right with a group
 row (for example Job level / Job function), a filter box, "Most people first" or "A to Z", and
 "Show 100 more". "+ Add" adds the trait as its own rule, like picking it from the search;
-traits already in the audience show "Added".
+traits already in the audience show "Added". Each trait also has a tick box: tick several and a
+bar offers "Add as one rule (any of)" (needs two or more; a record needs any one of them) or
+"Add as separate rules (all of)" (a rule each), and "Clear".
 
 ## 3. Results
 
@@ -273,7 +275,12 @@ alone (its count, labelled "In both", "Only in …"). The parts are the expressi
   movers…; for businesses, software companies…). A starter only fills the search box and
   opens its matches; it adds nothing by itself. Starters disappear once a rule exists.
 - **Trait search** is an ARIA combobox (arrow keys, Enter, Escape; the active option is
-  announced). When nothing matches it says so and points to Browse categories.
+  announced). When nothing matches it says so, with a "Browse categories" button that opens the
+  catalog browser. Shift+Enter or Shift+click adds the active trait and keeps the list open for
+  the next pick; traits already in the audience are marked "Added" and can't be added twice.
+  Search forgives typos (one wrong letter, two in long words, same first letter: "homeownr",
+  "salesforse") and knows everyday words for catalog terms ("anglers", "vice presidents",
+  "teachers") from the shared thesaurus.
 - **Live count:** the number rolls to its new value in about a quarter second and dims while
   counting; with the system's reduced-motion setting it changes at once. Screen readers hear
   the final number only.

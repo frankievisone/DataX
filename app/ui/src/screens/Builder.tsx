@@ -344,6 +344,13 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
     if (empty) return addTo(empty, t);
     onChange([...groups, { ...newGroup(), traits: [chip(t)] }]);
   };
+  /** Several traits from the categories: one row where any may match, or a row each (all must match). */
+  const addMany = (ts: TraitHit[], any: boolean) => {
+    const fresh = ts.filter((t) => !used.has(t.code));
+    if (!fresh.length) return;
+    const rows = any ? [{ ...newGroup(), traits: fresh.map(chip) }] : fresh.map((t) => ({ ...newGroup(), traits: [chip(t)] }));
+    onChange(tidy([...groups, ...rows]));
+  };
   const addPlace = (t: TraitHit) => {
     const loc = groups.find((g) => g.location && !g.exclude);
     if (loc) return addTo(loc, t);
@@ -367,7 +374,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
     <div className="rules">
       <div className="search-row">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <TraitSearch entity={entity} id={searchId} onPick={addRule} placeholder={SCOPES.find((x) => x.id === scope)!.placeholder ?? placeholder}
+        <TraitSearch entity={entity} id={searchId} onPick={addRule} chosen={used} onBrowse={() => setBrowsing(true)} placeholder={SCOPES.find((x) => x.id === scope)!.placeholder ?? placeholder}
                      big prefill={prefill} scope={scope} go={go}
                      hint={searchId ? `${modKey.replace("+", "")} K` : undefined} />
         <button className="primary search-go" onClick={() => setGo((g) => ({ n: g.n + 1, focus: true }))}>Search</button>
@@ -395,7 +402,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
           {browsing ? "Close categories" : "Browse categories"}
         </button>
       </div>
-      {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} />}
+      {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} onPickMany={addMany} />}
       {used.size === 0 && !browsing && (
         <div className="starters">
           <span className="starters-label">Try</span>
@@ -462,7 +469,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   );
 }
 
-function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill, scope = "all", go }: {
+function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill, scope = "all", go, chosen, onBrowse }: {
   entity: Entity;
   /** Which suggestions to list (the big search's Search type). */
   scope?: Scope;
@@ -477,6 +484,10 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   hint?: string;
   autoFocus?: boolean;
   onDone?: () => void;
+  /** Codes already in the view: marked "Added" in the list. */
+  chosen?: Set<string>;
+  /** Opens Browse categories (offered when nothing matches). */
+  onBrowse?: () => void;
 }) {
   const [q, setQ] = useState("");
   const dq = useDebounced(q, 200);
@@ -538,11 +549,17 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   // With the box empty, the big search lists this session's recent picks (kept in memory only).
   const [recents, setRecents] = useState<TraitHit[]>(() => RECENT[entity] ?? []);
   useEffect(() => setRecents(RECENT[entity] ?? []), [entity]);
-  const pick = (t: TraitHit) => {
+  /** Adds the trait. With `more` (Shift+click, Shift+Enter) the list stays open to add others. */
+  const pick = (t: TraitHit, more = false) => {
+    if (chosen?.has(t.code)) return;
     onPick(t);
     if (big) {
       RECENT[entity] = [t, ...(RECENT[entity] ?? []).filter((r) => r.code !== t.code)].slice(0, 5);
       setRecents(RECENT[entity]);
+    }
+    if (more) {
+      setActive((a) => Math.min(a + 1, list.length - 1));
+      return;
     }
     setOpen(false); // recent picks show on the next focus or arrow key, not over the rule just added
     setQ("");
@@ -573,17 +590,20 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
                if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, list.length - 1)); }
                if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
                if (e.key === "Enter") {
-                 if (showing && list[active]) pick(list[active]);
+                 if (showing && list[active]) { e.preventDefault(); pick(list[active], e.shiftKey); }
                  else { setNow(q); setOpen(true); }
                }
                if (e.key === "Escape") { setOpen(false); onDone?.(); }
              }} />
       {hint && !q && <kbd className="kbd-hint" aria-hidden="true">{hint}</kbd>}
       {open && none && q.trim().length >= 2 && sq === q && (
-        <p className="dropdown no-match" role="status">
+        <div className="dropdown no-match" role="status">
           {scope === "places" ? `No places match “${q.trim()}”. Try a state, county, ZIP or DMA name, or + Add location.`
-            : `No ${scope === "traits" ? "traits" : "traits or places"} match “${q.trim()}”. Try other words, or open Categories.`}
-        </p>
+            : `No ${scope === "traits" ? "traits" : "traits or places"} match “${q.trim()}”. Try fewer or other words, or browse the categories.`}
+          {onBrowse && scope !== "places" && (
+            <button type="button" className="link strong" onMouseDown={(e) => { e.preventDefault(); setOpen(false); onBrowse(); }}>Browse categories</button>
+          )}
+        </div>
       )}
       {showing && (
         <ul className="dropdown" role="listbox" id={listId} aria-label={recent ? "Recent picks" : "Matching traits"}>
@@ -593,15 +613,21 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
               {grouped && (i === 0 || isPlace(h) !== isPlace(list[i - 1])) && (
                 <li role="presentation" className="group">{isPlace(h) ? "Places" : "Traits"}</li>
               )}
-              <li id={`${listId}-${i}`} role="option" aria-selected={i === active} className={i === active ? "active" : ""}
-                  onMouseDown={() => pick(h)}>
+              <li id={`${listId}-${i}`} role="option" aria-selected={i === active}
+                  aria-disabled={chosen?.has(h.code) || undefined}
+                  className={`${i === active ? "active" : ""} ${chosen?.has(h.code) ? "added" : ""}`}
+                  onMouseDown={(e) => { e.preventDefault(); pick(h, e.shiftKey); }}>
                 <span className="label">{marked(h.label, words)}</span>
+                {chosen?.has(h.code) && <span className="added-tag">Added</span>}
                 <span className="tag">{isPlace(h) ? "place" : h.domain}</span>
                 <span className="size">{compact(h.size)}</span>
                 {h.availability_note && <span className="note">{h.availability_note}</span>}
               </li>
             </Fragment>
           ))}
+          {big && !recent && list.length > 1 && (
+            <li role="presentation" className="dropdown-foot"><kbd>⇧</kbd> Shift+click or Shift+Enter adds and keeps this list open</li>
+          )}
         </ul>
       )}
     </div>

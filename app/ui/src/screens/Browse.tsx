@@ -15,9 +15,17 @@ export function prettyName(s: string): string {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-export function CategoryBrowser({ entity, chosen, onPick }: {
+const hit = (t: BrowseItem): TraitHit => ({ code: t.code, label: t.label, domain: t.domain, size: t.size, availability_note: t.availability_note, score: 0 });
+
+export function CategoryBrowser({ entity, chosen, onPick, onPickMany }: {
   entity: Entity; chosen: Set<string>; onPick: (t: TraitHit) => void;
+  /** Ticked traits: `any` = one rule where any of them may match; else a rule each. */
+  onPickMany?: (ts: TraitHit[], any: boolean) => void;
 }) {
+  // Ticked traits, kept across categories and pages until added or cleared.
+  const [ticked, setTicked] = useState<Map<string, TraitHit>>(new Map());
+  const tick = (t: BrowseItem, on: boolean) => setTicked((m) => { const n = new Map(m); if (on) n.set(t.code, hit(t)); else n.delete(t.code); return n; });
+  const addTicked = (any: boolean) => { onPickMany?.([...ticked.values()], any); setTicked(new Map()); };
   const [cats, setCats] = useState<TraitCategory[] | null>(null);
   const [domain, setDomain] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
@@ -95,9 +103,13 @@ export function CategoryBrowser({ entity, chosen, onPick }: {
         {items === null && !error && cats !== null && <SkelLines n={6} />}
         {items !== null && (
           <>
-            <ul className="cat-traits">
+            <ul className={`cat-traits ${onPickMany ? "with-ticks" : ""}`}>
               {items.map((t) => (
-                <li key={t.code}>
+                <li key={t.code} className={ticked.has(t.code) ? "ticked" : ""}>
+                  {onPickMany && (
+                    <input type="checkbox" className="t-tick" aria-label={`Select ${t.label}`} disabled={chosen.has(t.code)}
+                           checked={chosen.has(t.code) || ticked.has(t.code)} onChange={(e) => tick(t, e.target.checked)} />
+                  )}
                   <span className="t-label" title={t.code}>
                     {t.label}
                     {t.availability_note && <span className="t-note">{t.availability_note}</span>}
@@ -105,7 +117,7 @@ export function CategoryBrowser({ entity, chosen, onPick }: {
                   <span className="size">{compact(t.size)}</span>
                   {chosen.has(t.code) ? <span className="added">Added</span> : (
                     <button className="add" aria-label={`Add ${t.label}`}
-                            onClick={() => onPick({ code: t.code, label: t.label, domain: t.domain, size: t.size, availability_note: t.availability_note, score: 0 })}>
+                            onClick={() => { onPick(hit(t)); tick(t, false); }}>
                       + Add
                     </button>
                   )}
@@ -113,6 +125,15 @@ export function CategoryBrowser({ entity, chosen, onPick }: {
               ))}
               {items.length === 0 && <li className="muted">No traits match “{filter}”.</li>}
             </ul>
+            {ticked.size > 0 && (
+              <div className="tick-bar" role="group" aria-label="Selected traits">
+                <span><b>{full(ticked.size)}</b> selected</span>
+                <button className="primary" onClick={() => addTicked(true)} disabled={ticked.size < 2}
+                        title="One rule: a record needs any one of them">Add as one rule (any of)</button>
+                <button onClick={() => addTicked(false)} title="A rule each: a record needs all of them">Add as separate rules (all of)</button>
+                <button className="quiet" onClick={() => setTicked(new Map())}>Clear</button>
+              </div>
+            )}
             <p className="cat-foot muted small">
               Showing {full(items.length)} of {full(total)}
               {items.length < total && <> · <button className="link" onClick={more}>Show {full(Math.min(PAGE, total - items.length))} more</button></>}

@@ -61,6 +61,13 @@ SEARCHES = [
     ("business", "salesforce", True),
     ("business", "companies hiring engineers in california", True),
     ("business", "software", False),
+    # Session thirteen: typo tolerance and the shared thesaurus (thesaurus.json).
+    ("person", "homeownr fishng", True),
+    ("person", "electrik cars in texas", True),
+    ("person", "anglers and golfers", False),
+    ("person", "vice presidents", True),
+    ("business", "restuarants using salesforse", True),
+    ("business", "trucking companies and law firms", False),
 ]
 
 

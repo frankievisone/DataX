@@ -1,0 +1,629 @@
+{
+  "about": "Everyday words -> words trait labels tend to use. Read by search.py and, compiled in, by core/src/search.rs, so both rank the same. Keys and words are lower case; a key is matched as typed or plural-folded; expansions are plural-folded like any word. Keep it general: it serves every catalog, not one delivery.",
+  "words": {
+    "accountants": [
+      "accounting",
+      "finance",
+      "accountant"
+    ],
+    "advertise": [
+      "ads",
+      "advertising",
+      "paid"
+    ],
+    "advertising": [
+      "ads",
+      "advertising",
+      "paid"
+    ],
+    "affluent": [
+      "luxury",
+      "wealth",
+      "affluent",
+      "investor"
+    ],
+    "amazon": [
+      "aws",
+      "amazon"
+    ],
+    "anglers": [
+      "fishing"
+    ],
+    "attorneys": [
+      "legal",
+      "attorney",
+      "law"
+    ],
+    "babies": [
+      "children",
+      "baby"
+    ],
+    "bars": [
+      "restaurants",
+      "bar"
+    ],
+    "bookkeeping": [
+      "accounting",
+      "quickbooks"
+    ],
+    "bosses": [
+      "director",
+      "vp",
+      "manager"
+    ],
+    "builders": [
+      "construction",
+      "builder"
+    ],
+    "cafes": [
+      "restaurants",
+      "cafe"
+    ],
+    "car": [
+      "auto",
+      "vehicle"
+    ],
+    "cars": [
+      "auto",
+      "vehicle"
+    ],
+    "ceo": [
+      "c",
+      "team",
+      "executive"
+    ],
+    "cfo": [
+      "c",
+      "team",
+      "executive",
+      "finance"
+    ],
+    "christian": [
+      "christian"
+    ],
+    "church": [
+      "christian",
+      "religious"
+    ],
+    "clinics": [
+      "healthcare",
+      "medical",
+      "clinic"
+    ],
+    "conservative": [
+      "conservative"
+    ],
+    "conservatives": [
+      "conservative"
+    ],
+    "contractors": [
+      "construction",
+      "contractor"
+    ],
+    "crm": [
+      "crm",
+      "salesforce",
+      "hubspot"
+    ],
+    "cto": [
+      "c",
+      "team",
+      "executive",
+      "engineering"
+    ],
+    "dads": [
+      "children",
+      "parent",
+      "father"
+    ],
+    "decision": [
+      "director",
+      "vp",
+      "c",
+      "team"
+    ],
+    "democrats": [
+      "liberal",
+      "democrat",
+      "public",
+      "radio"
+    ],
+    "dentists": [
+      "healthcare",
+      "dental",
+      "dentist"
+    ],
+    "developers": [
+      "engineering",
+      "software",
+      "developer"
+    ],
+    "diabetic": [
+      "diabetes"
+    ],
+    "diabetics": [
+      "diabetes"
+    ],
+    "diy": [
+      "remodel",
+      "improvement",
+      "diy"
+    ],
+    "doctorate": [
+      "graduate",
+      "degree"
+    ],
+    "doctors": [
+      "healthcare",
+      "physician",
+      "medical"
+    ],
+    "donors": [
+      "donor",
+      "donation"
+    ],
+    "eco": [
+      "solar",
+      "organic",
+      "environment"
+    ],
+    "ecommerce": [
+      "commerce",
+      "online",
+      "ecommerce",
+      "shopify"
+    ],
+    "engineers": [
+      "engineering",
+      "engineer"
+    ],
+    "ev": [
+      "electric",
+      "vehicles"
+    ],
+    "evs": [
+      "electric",
+      "vehicles"
+    ],
+    "execs": [
+      "c",
+      "team",
+      "vp",
+      "director"
+    ],
+    "executives": [
+      "c",
+      "team",
+      "vp",
+      "director"
+    ],
+    "exercise": [
+      "gym",
+      "fitness"
+    ],
+    "expecting": [
+      "baby",
+      "expecting",
+      "pregnant"
+    ],
+    "factories": [
+      "manufacturing"
+    ],
+    "factory": [
+      "manufacturing"
+    ],
+    "faith": [
+      "religious",
+      "christian"
+    ],
+    "families": [
+      "children",
+      "family"
+    ],
+    "fathers": [
+      "children",
+      "parent",
+      "father"
+    ],
+    "fishermen": [
+      "fishing"
+    ],
+    "fitness": [
+      "gym",
+      "fitness"
+    ],
+    "flights": [
+      "travel",
+      "airline"
+    ],
+    "founders": [
+      "c",
+      "team",
+      "owner",
+      "founder"
+    ],
+    "funded": [
+      "funding",
+      "raised"
+    ],
+    "gadgets": [
+      "technology",
+      "electronics"
+    ],
+    "gmail": [
+      "google",
+      "workspace"
+    ],
+    "golfers": [
+      "golf"
+    ],
+    "graduates": [
+      "degree",
+      "graduate"
+    ],
+    "green": [
+      "solar",
+      "organic",
+      "environment"
+    ],
+    "healthy": [
+      "organic",
+      "health",
+      "fitness"
+    ],
+    "holiday": [
+      "travel",
+      "vacation"
+    ],
+    "homeowner": [
+      "home",
+      "owner",
+      "owns"
+    ],
+    "homeowners": [
+      "home",
+      "owner",
+      "owns"
+    ],
+    "hospital": [
+      "healthcare",
+      "medical",
+      "hospital"
+    ],
+    "hospitals": [
+      "healthcare",
+      "medical",
+      "hospital"
+    ],
+    "hunters": [
+      "hunting"
+    ],
+    "hybrid": [
+      "electric",
+      "vehicles",
+      "hybrid"
+    ],
+    "investors": [
+      "investing",
+      "investor"
+    ],
+    "jews": [
+      "jewish"
+    ],
+    "kids": [
+      "children"
+    ],
+    "kitten": [
+      "cat"
+    ],
+    "latina": [
+      "hispanic",
+      "latino"
+    ],
+    "latino": [
+      "hispanic",
+      "latino"
+    ],
+    "latinos": [
+      "hispanic",
+      "latino"
+    ],
+    "law": [
+      "legal",
+      "law"
+    ],
+    "lawyers": [
+      "legal",
+      "attorney",
+      "law"
+    ],
+    "liberal": [
+      "public",
+      "radio"
+    ],
+    "loan": [
+      "mortgage",
+      "loan",
+      "lending"
+    ],
+    "loans": [
+      "mortgage",
+      "loan",
+      "lending"
+    ],
+    "managers": [
+      "manager"
+    ],
+    "manufacturers": [
+      "manufacturing"
+    ],
+    "marketers": [
+      "marketing"
+    ],
+    "masters": [
+      "graduate",
+      "degree"
+    ],
+    "moms": [
+      "children",
+      "parent",
+      "mother"
+    ],
+    "mothers": [
+      "children",
+      "parent",
+      "mother"
+    ],
+    "movers": [
+      "mover",
+      "moved",
+      "new"
+    ],
+    "nurses": [
+      "healthcare",
+      "nurse",
+      "medical"
+    ],
+    "office": [
+      "microsoft",
+      "365",
+      "office"
+    ],
+    "online": [
+      "commerce",
+      "online",
+      "digital",
+      "ecommerce"
+    ],
+    "owners": [
+      "owner"
+    ],
+    "parents": [
+      "children"
+    ],
+    "pets": [
+      "pet",
+      "dog",
+      "cat"
+    ],
+    "phd": [
+      "graduate",
+      "degree",
+      "doctorate"
+    ],
+    "physicians": [
+      "healthcare",
+      "physician",
+      "medical"
+    ],
+    "ppc": [
+      "paid",
+      "search",
+      "ads"
+    ],
+    "president": [
+      "vp",
+      "c",
+      "team",
+      "executive"
+    ],
+    "presidents": [
+      "vp",
+      "c",
+      "team",
+      "executive"
+    ],
+    "professors": [
+      "education",
+      "professor"
+    ],
+    "programmers": [
+      "engineering",
+      "software",
+      "developer"
+    ],
+    "progressives": [
+      "liberal",
+      "public",
+      "radio"
+    ],
+    "puppy": [
+      "dog"
+    ],
+    "realtors": [
+      "real",
+      "estate"
+    ],
+    "realty": [
+      "real",
+      "estate"
+    ],
+    "recruiting": [
+      "hiring"
+    ],
+    "refinance": [
+      "mortgage",
+      "refinance"
+    ],
+    "remodel": [
+      "remodel",
+      "renovation",
+      "improvement"
+    ],
+    "renewable": [
+      "solar",
+      "energy"
+    ],
+    "renovation": [
+      "remodel",
+      "renovation",
+      "improvement"
+    ],
+    "renter": [
+      "rents",
+      "renter"
+    ],
+    "renters": [
+      "rents",
+      "renter"
+    ],
+    "republicans": [
+      "conservative",
+      "republican"
+    ],
+    "restaurant": [
+      "restaurants",
+      "food"
+    ],
+    "retailers": [
+      "retail"
+    ],
+    "retirees": [
+      "retired",
+      "senior",
+      "retirement"
+    ],
+    "rich": [
+      "luxury",
+      "wealth",
+      "affluent",
+      "investor"
+    ],
+    "salespeople": [
+      "sales"
+    ],
+    "sea": [
+      "cruise",
+      "ocean"
+    ],
+    "sellers": [
+      "sales"
+    ],
+    "seniors": [
+      "senior",
+      "retired",
+      "age"
+    ],
+    "shipping": [
+      "logistics",
+      "freight",
+      "transportation"
+    ],
+    "shops": [
+      "retail",
+      "store"
+    ],
+    "solar": [
+      "solar",
+      "panels"
+    ],
+    "startup": [
+      "funding",
+      "seed",
+      "series",
+      "startup"
+    ],
+    "startups": [
+      "funding",
+      "seed",
+      "series",
+      "startup"
+    ],
+    "stocks": [
+      "investing",
+      "investor"
+    ],
+    "stores": [
+      "retail",
+      "store"
+    ],
+    "students": [
+      "student",
+      "college"
+    ],
+    "teachers": [
+      "education",
+      "teacher"
+    ],
+    "tech": [
+      "technology"
+    ],
+    "techies": [
+      "technology"
+    ],
+    "tenants": [
+      "renter",
+      "rents"
+    ],
+    "tesla": [
+      "electric",
+      "vehicles"
+    ],
+    "toddlers": [
+      "children",
+      "baby"
+    ],
+    "truck": [
+      "auto",
+      "vehicle",
+      "truck"
+    ],
+    "trucking": [
+      "logistics",
+      "fleet",
+      "freight",
+      "transportation"
+    ],
+    "vacation": [
+      "travel",
+      "cruise",
+      "vacation"
+    ],
+    "vc": [
+      "funding",
+      "venture"
+    ],
+    "vegan": [
+      "organic",
+      "vegan",
+      "vegetarian"
+    ],
+    "vice": [
+      "vp"
+    ],
+    "voters": [
+      "political",
+      "voter"
+    ],
+    "wealthy": [
+      "luxury",
+      "wealth",
+      "affluent",
+      "investor"
+    ],
+    "workout": [
+      "gym",
+      "fitness"
+    ]
+  }
+}

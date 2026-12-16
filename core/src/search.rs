@@ -30,22 +30,45 @@ const STOP: &[&str] = &[
     "the", "a", "an", "of", "in", "and", "or", "for", "to", "who", "with", "people", "that", "are", "is", "on", "at", "by",
 ];
 
-fn synonyms(w: &str) -> Option<&'static [&'static str]> {
-    Some(match w {
-        "homeowner" | "homeowners" => &["home", "owner", "owns"],
-        "renter" | "renters" => &["rents", "renter"],
-        "kids" => &["children"],
-        "parents" => &["children"],
-        "ev" | "evs" => &["electric", "vehicles"],
-        "solar" => &["solar", "panels"],
-        "conservative" => &["conservative"],
-        "liberal" => &["public", "radio"],
-        "christian" => &["christian"],
-        "execs" | "executives" => &["c", "team", "vp", "director"],
-        "decision" => &["director", "vp", "c", "team"],
-        "owners" => &["owner"],
-        _ => return None,
-    })
+/// Everyday words -> words trait labels use: the same file Python reads (thesaurus.json).
+static THESAURUS: std::sync::OnceLock<HashMap<String, Vec<String>>> = std::sync::OnceLock::new();
+
+fn synonyms(w: &str) -> Option<&'static Vec<String>> {
+    THESAURUS
+        .get_or_init(|| {
+            let doc: serde_json::Value = serde_json::from_str(include_str!("../../engine/audience_engine/thesaurus.json"))
+                .expect("thesaurus.json is valid JSON");
+            doc["words"].as_object().expect("thesaurus.json has words").iter()
+                .map(|(k, v)| (k.clone(), v.as_array().expect("a list").iter().map(|x| x.as_str().expect("a word").to_string()).collect()))
+                .collect()
+        })
+        .get(w)
+}
+
+/// Weight of a catalog word matched by typo tolerance (Python `TYPO_WEIGHT`).
+pub const TYPO_WEIGHT: f64 = 0.6;
+
+/// Levenshtein distance between a and b (by characters), or limit + 1 once it is known to be
+/// larger. Port of Python `edit_distance`.
+pub fn edit_distance(a: &str, b: &str, limit: usize) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    if a.len().abs_diff(b.len()) > limit {
+        return limit + 1;
+    }
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut cur = vec![0usize; b.len() + 1];
+        cur[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + usize::from(ca != cb));
+        }
+        if cur.iter().min().copied().unwrap_or(0) > limit {
+            return limit + 1;
+        }
+        prev = cur;
+    }
+    prev[b.len()]
 }
 
 const STATE_NAMES: &[(&str, &str)] = &[
@@ -141,6 +164,8 @@ pub struct TraitIndex {
     by_code: HashMap<String, usize>,
     tokens: Vec<HashSet<String>>,
     idf: HashMap<String, f64>,
+    /// Every catalog word, sorted (Python `vocab`), for typo tolerance.
+    vocab: Vec<String>,
     /// One row of `dim` values per trait (zeros for traits without a vector), f64 like the
     /// Python reference, so blended scores agree far below the 0.001 rounding.
     embeddings: Option<(usize, Vec<f64>)>,
@@ -157,9 +182,11 @@ impl TraitIndex {
             }
         }
         let n = traits.len().max(1) as f64;
+        let mut vocab: Vec<String> = df.keys().cloned().collect();
+        vocab.sort();
         let idf = df.into_iter().map(|(w, c)| (w, (1.0 + n / c as f64).ln())).collect();
         let by_code = traits.iter().enumerate().map(|(i, t)| (t.code.clone(), i)).collect();
-        TraitIndex { traits, by_code, tokens, idf, embeddings: None }
+        TraitIndex { traits, by_code, tokens, idf, vocab, embeddings: None }
     }
 
     /// Attach trait vectors (by trait_id; a missing or empty vector counts as zeros).
@@ -187,7 +214,20 @@ impl TraitIndex {
         self.by_code.get(code).map(|&i| &self.traits[i])
     }
 
-    fn expand(&self, query: &str) -> (Vec<String>, Vec<String>, String) {
+    /// Catalog words a mistyped query word probably meant (Python `near`): none when the word
+    /// is known or begins a known word; else those within 1 edit (4-7 letters) or 2 (8 or
+    /// more) with the same first letter, A-Z.
+    pub fn near(&self, w: &str) -> Vec<String> {
+        let len = w.chars().count();
+        if len < 4 || self.idf.contains_key(w) || self.vocab.iter().any(|v| v.starts_with(w)) {
+            return Vec::new();
+        }
+        let limit = if len <= 7 { 1 } else { 2 };
+        let first = w.chars().next();
+        self.vocab.iter().filter(|v| v.chars().next() == first && edit_distance(w, v, limit) <= limit).cloned().collect()
+    }
+
+    fn expand(&self, query: &str) -> (Vec<(String, f64)>, Vec<String>, String) {
         let mut q = query.to_lowercase();
         let mut geo = Vec::new();
         let mut names: Vec<&(&str, &str)> = STATE_NAMES.iter().collect();
@@ -205,9 +245,10 @@ impl TraitIndex {
             }
             let st = stem(&raw);
             let syn = synonyms(&raw).or_else(|| synonyms(&st));
-            toks.push(st);
-            if let Some(list) = syn {
-                toks.extend(list.iter().map(|x| stem(x)));
+            toks.push((st.clone(), 1.0));
+            match syn {
+                Some(list) => toks.extend(list.iter().map(|x| (stem(x), 1.0))),
+                None => toks.extend(self.near(&st).into_iter().map(|v| (v, TYPO_WEIGHT))),
             }
         }
         (toks, geo, q.trim().to_string())
@@ -229,12 +270,12 @@ impl TraitIndex {
                 continue;
             }
             let mut s = 0.0;
-            for w in &toks {
+            for (w, wt) in &toks {
                 let idf = self.idf.get(w).copied().unwrap_or(1.0);
                 if ttoks.contains(w) {
-                    s += idf;
+                    s += wt * idf;
                 } else if w.chars().count() >= 3 && ttoks.iter().any(|x| x.starts_with(w.as_str())) {
-                    s += 0.5 * idf;
+                    s += 0.5 * wt * idf;
                 }
             }
             if !phrase.is_empty() && phrase.chars().count() > 3 && t.search_text.contains(&phrase) {
@@ -345,5 +386,29 @@ mod tests {
         assert_eq!(rest, "people in   and");
         let (_, geo, _) = idx.expand("arkansas");
         assert_eq!(geo, vec!["geo.state=AR"]);
+    }
+
+    fn t(i: i32, code: &str, label: &str) -> Trait {
+        let (d, rest) = code.split_once('.').unwrap();
+        Trait { trait_id: i, code: code.into(), domain: d.into(), name: rest.into(), value: String::new(),
+                label: label.into(), description: String::new(), availability_note: None, size: 100,
+                search_text: format!("{label} {code}") }
+    }
+
+    #[test]
+    fn typos_and_thesaurus() {
+        assert_eq!(edit_distance("fishng", "fishing", 1), 1);
+        assert_eq!(edit_distance("abc", "abcdef", 1), 2);
+        let idx = TraitIndex::new(vec![
+            t(1, "affinity.Outdoors>Fishing", "Fishing enthusiast"),
+            t(2, "techstack.Salesforce", "Uses Salesforce"),
+        ]);
+        assert_eq!(idx.near("fishng"), vec!["fishing"]);
+        assert!(idx.near("fishing").is_empty() && idx.near("fish").is_empty() && idx.near("gishing").is_empty());
+        assert_eq!(idx.search("salesforse", 3, false)[0].trait_.code, "techstack.Salesforce");
+        assert_eq!(idx.search("anglers", 3, false)[0].trait_.code, "affinity.Outdoors>Fishing");
+        let exact = idx.search("fishing", 3, false)[0].score;
+        let typo = idx.search("fishng", 3, false)[0].score;
+        assert!((typo - TYPO_WEIGHT * exact).abs() < 1e-9);
     }
 }

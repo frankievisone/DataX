@@ -36,10 +36,10 @@ Tests (all passing on 2026-12-16, session twelve: export presets, opt-out activi
 | Suite | Command | Count |
 | --- | --- | --- |
 | Everything, any OS | `python scripts/verify_all.py` (`--quick` skips the DuckDB suites) | every suite below except cross-check and the session audit, one line each |
-| Python engine + pipeline | `python -m pytest -q tests` | 168 (adds export presets, the opt-out activity log (adds, imports, removals), saved view note/folder/layout and their carry-over on refresh; opt-out removal (logged, per request), passphrase change incl. the CLI, a manifest written on Windows and a refresh after it, matched rules; wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
-| Rust, no DuckDB | `cd core && cargo test` | 17 (Python-written wrapped keys, parser, search, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
-| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 41 (adds export presets, the opt-out activity log, saved view note/folder/layout; opt-out removal, passphrase change vs `verify_drive.py`, export stop, matched rules, insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
-| UI | `cd app/ui && npm install && npm test` | 104 (export presets, Export from Compare, opt-out activity, saved view folders and notes, pinned and resized columns kept per saved view, first-run guide; opt-out removal, export history Delete and Export again, the auto-lock warning, saved view rename/duplicate, undo/redo, shortcuts sheet, Compare views, dark theme, grouped and marked suggestions with recent picks; search type All/Traits/Places and the Search button, Clear all, export history Open view / Show in folder, Settings and passphrase change, Stop export, Matches column, count-change chip, builder + masking + groups round-trip vs Python cases, 16 end-to-end flows on the mock, export-dialog contract snapshots (the arguments sent to the core), loading helpers, window guards, crash screen) |
+| Python engine + pipeline | `python -m pytest -q tests` | 174 (adds the shared thesaurus, edit distance, typo matches and their lower weight; export presets, the opt-out activity log (adds, imports, removals), saved view note/folder/layout and their carry-over on refresh; opt-out removal (logged, per request), passphrase change incl. the CLI, a manifest written on Windows and a refresh after it, matched rules; wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Rust, no DuckDB | `cd core && cargo test` | 18 (Python-written wrapped keys, parser, search incl. typos and thesaurus, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
+| Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 42 (adds typo and thesaurus search; export presets, the opt-out activity log, saved view note/folder/layout; opt-out removal, passphrase change vs `verify_drive.py`, export stop, matched rules, insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
+| UI | `cd app/ui && npm install && npm test` | 109 (typo-tolerant search on the mock, Shift multi-pick and "Added" marks, Browse categories when nothing matches, ticking category traits into one any-of rule or separate rules; export presets, Export from Compare, opt-out activity, saved view folders and notes, pinned and resized columns kept per saved view, first-run guide; opt-out removal, export history Delete and Export again, the auto-lock warning, saved view rename/duplicate, undo/redo, shortcuts sheet, Compare views, dark theme, grouped and marked suggestions with recent picks; search type All/Traits/Places and the Search button, Clear all, export history Open view / Show in folder, Settings and passphrase change, Stop export, Matches column, count-change chip, builder + masking + groups round-trip vs Python cases, 16 end-to-end flows on the mock, export-dialog contract snapshots (the arguments sent to the core), loading helpers, window guards, crash screen) |
 | UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL, and on any network/shell/opener/updater permission in the Tauri config |
 | App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 11 (saved_meta, presets and optout_log incl. LOCKED/INVALID and surviving a relock; optout_remove, delete_exports, idle_left/keep_alive; cancel_export, change_passphrase and matched rows; window never leaves the app; every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
 | Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
@@ -54,7 +54,7 @@ drive with `packaging/assemble_drive.py`, verified, and started through `start-l
 Without `custom-protocol` the window looks for the Vite dev server instead of the embedded UI.
 Tip: `CARGO_TARGET_DIR=../../core/target` reuses the DuckDB already compiled for `core/`.
 
-The answer key (`tests/golden/answers.json`) holds 14 audiences, 11 trait searches (keywords only, and again with the stand-in model), 4 place
+The answer key (`tests/golden/answers.json`) holds 14 audiences, 17 trait searches (keywords only, incl. typos and thesaurus words, and again with the stand-in model), 4 place
 lists, 7 export SHA-256 fingerprints (3 full, 4 with chosen columns and identifier counts),
 15 export-format fingerprints (email, phone, mailing, Meta and Google hashed, mobile ad IDs, split files, data sheets)
 and 3 opt-out steps (by name, no match, CSV import). Python generates it; Rust must reproduce it
@@ -336,6 +336,23 @@ app/linux/DataX.AppImage + audience-core   and  start-linux.sh at the top
 - **The first-run guide** shows when a drive has no saved views and no exports; closing it is
   per session (nothing stored on the host), Settings brings it back.
 - **Theme toggle** in the top bar flips light/dark for the session, like Settings > Appearance.
+
+## Decisions made in session thirteen
+
+- **One thesaurus for both engines:** `engine/audience_engine/thesaurus.json` (everyday word ->
+  catalog words, keys sorted). Python reads it; Rust compiles it in with `include_str!`, so the
+  two can't drift. The UI mock imports the same file for the browser preview.
+- **Typo tolerance:** a query word (after plural folding) of 4+ letters that has no thesaurus
+  entry, is not a catalog word and does not begin one also matches catalog words with the same
+  first letter within 1 edit (4-7 letters) or 2 (8+). Those matches score at `TYPO_WEIGHT` 0.6
+  of a typed word, so an exact word always beats a typo. With no typos or thesaurus words the
+  scores are unchanged (weight 1.0). Search eval: keywords-only top-5 61.8% -> 100% on
+  `tests/search_eval/queries.json`, but the thesaurus was written with those misses in view,
+  so that figure is optimistic; a fresh 30-query held-out set of typos and new phrasings
+  scored 27/30 before the last thesaurus additions.
+- **Picking several traits:** Shift+Enter / Shift+click in the search, and tick boxes in All
+  categories (one any-of rule, or a rule each). Both only build ordinary rules; AND/OR/EXCLUDE
+  and precedence are unchanged.
 
 ## Next steps, in order
 

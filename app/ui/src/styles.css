@@ -235,7 +235,7 @@ main { min-width: 0; display: flex; flex-direction: column; }
 .browse-btn.on:hover:not(:disabled) { background: #000; border-color: #000; }
 .dropdown { position: absolute; z-index: 9; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; max-height: 380px; overflow: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-3); }
-.dropdown li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 9px 12px; border-radius: var(--r-sm); cursor: pointer; color: var(--ink); }
+.dropdown li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 12px; padding: 9px 12px; border-radius: var(--r-sm); cursor: pointer; color: var(--ink); }
 .dropdown li.active, .dropdown li:hover { background: var(--sunk); box-shadow: inset 3px 0 0 var(--ember); }
 .dropdown .label { font-weight: 600; }
 .dropdown .tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); align-self: center; }
@@ -1152,3 +1152,25 @@ button.quiet.danger-text { color: var(--err); font-weight: 600; }
 @media (max-width: 600px) { .guide { padding: 18px 16px; } .guide-steps { grid-template-columns: minmax(0, 1fr); } }
 :root[data-theme="dark"] .guide-steps .n { color: var(--ember); }
 :root[data-theme="dark"] .results .pin-edge { box-shadow: 6px 0 10px -6px rgba(0, 0, 0, .7); }
+
+/* Search: several picks at once, "Added" marks, footer hint, no-match action */
+.dropdown li.added { cursor: default; opacity: .62; }
+.dropdown li.added:hover, .dropdown li.added.active { box-shadow: inset 3px 0 0 var(--line); }
+.dropdown .added-tag { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ember-ink);
+  align-self: center; padding: 1px 7px; border-radius: 999px; background: var(--ember-wash); }
+.dropdown li.dropdown-foot { display: block; cursor: default; margin-top: 4px; padding: 8px 12px 4px; border-top: 1px solid var(--line-2);
+  font-size: 12px; color: var(--muted); }
+.dropdown li.dropdown-foot:hover { background: none; box-shadow: none; }
+.dropdown li.dropdown-foot kbd { margin-right: 4px; }
+.dropdown.no-match { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+/* Categories: tick several, add them together */
+.cat-traits.with-ticks li { grid-template-columns: auto minmax(0, 1fr) auto 72px; }
+.cat-traits .t-tick { margin: 0 2px 0 4px; width: 16px; height: 16px; accent-color: var(--ink); }
+.cat-traits li.ticked { background: var(--ember-wash); }
+.tick-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; padding: 10px 12px;
+  border: 1px solid var(--ember-edge); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-2); }
+.tick-bar > span { margin-right: auto; font-size: 13.5px; }
+.tick-bar button { min-height: 34px; font-size: 13px; }
+:root[data-theme="dark"] .dropdown .added-tag { color: var(--ember); background: rgba(232, 136, 53, .14); }
+:root[data-theme="dark"] .cat-traits li.ticked { background: rgba(232, 136, 53, .1); }
+:root[data-theme="dark"] .cat-traits .t-tick { accent-color: var(--ember); }

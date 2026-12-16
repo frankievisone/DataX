@@ -212,6 +212,22 @@ export const MOCK_LAYOUTS = [
   { name: "maids_google", label: "Google Ads upload (mobile ad IDs)", summary: "Google Customer Match mobile device ID list: up to {k} per person, each ID once.", entities: ["person"], needs: "maid" },
 ];
 
+import thesaurusDoc from "../../../../engine/audience_engine/thesaurus.json";
+const THESAURUS: Record<string, string[]> = thesaurusDoc.words;
+const MOCK_STOP = new Set(["the", "of", "in", "and", "or", "for", "to", "who", "with", "people", "that", "are", "is", "on", "at", "by"]);
+/** Levenshtein distance, or limit + 1 once it is larger (as in the core). */
+export function editDistance(a: string, b: string, limit: number): number {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...cur) > limit) return limit + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
 export const mockApi: Api = {
   findDrives: () => delay([{ path: "/Volumes/T7/AUDIENCE", label: "T7 (mock data)" }]),
   unlock: async (_drive, given) => {
@@ -238,12 +254,26 @@ export const mockApi: Api = {
   },
   searchTraits: async (entity, query, limit = 15, includeGeo = true) => {
     need();
-    const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+    // A light copy of the core's search for the browser preview: the same thesaurus file,
+    // plural folding, and typo tolerance (1 edit, 2 for long words, same first letter).
+    const raw = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !MOCK_STOP.has(w));
+    const texts = CATALOG[entity].map((t) => `${t.label} ${t.code}`.toLowerCase());
+    const vocab = [...new Set(texts.flatMap((x) => x.split(/[^a-z0-9]+/)).filter((w) => w.length > 2))].sort();
+    const fold = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+    const terms: [string, number][] = raw.flatMap((w) => {
+      const syn = THESAURUS[w] ?? THESAURUS[fold(w)];
+      const own: [string, number] = [fold(w), 1];
+      if (syn) return [own, ...syn.map((x): [string, number] => [fold(x), 1])];
+      const f = fold(w);
+      if (f.length < 4 || vocab.some((v) => v.startsWith(f))) return [own];
+      const lim = f.length <= 7 ? 1 : 2;
+      return [own, ...vocab.filter((v) => v[0] === f[0] && editDistance(f, v, lim) <= lim).map((v): [string, number] => [v, 0.6])];
+    });
     const hits = CATALOG[entity]
-      .filter((t) => includeGeo || t.domain !== "geo")
-      .map((t) => {
-        const text = `${t.label} ${t.code}`.toLowerCase();
-        const score = words.reduce((s, w) => s + (text.includes(w.replace(/s$/, "")) ? 1 : 0), 0) * (t.domain === "geo" ? 0.3 : 1);
+      .map((t, i) => ({ t, text: texts[i] }))
+      .filter(({ t }) => includeGeo || t.domain !== "geo")
+      .map(({ t, text }) => {
+        const score = terms.reduce((s, [w, wt]) => s + (text.includes(w) ? wt : 0), 0) * (t.domain === "geo" ? 0.3 : 1);
         return { ...t, score };
       })
       .filter((t) => t.score > 0)

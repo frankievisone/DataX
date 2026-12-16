@@ -1242,7 +1242,7 @@
       ],
       "scores": [
         50.0,
-        12.945339762,
+        19.966423726,
         5.924255797,
         5.924255797
       ]
@@ -1258,6 +1258,90 @@
       "scores": [
         9.328829243,
         9.328829243
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "homeownr fishng",
+      "include_geo": true,
+      "codes": [
+        "household.is_home_owner=true",
+        "affinity.Outdoors>Fishing"
+      ],
+      "scores": [
+        4.665921017,
+        4.665921017
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "electrik cars in texas",
+      "include_geo": true,
+      "codes": [
+        "geo.state=TX",
+        "intent.Auto>Electric Vehicles",
+        "intent.Insurance>Auto Insurance",
+        "health.Diabetes Interest"
+      ],
+      "scores": [
+        50.0,
+        19.526263268,
+        7.083807223,
+        0.5
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "anglers and golfers",
+      "include_geo": false,
+      "codes": [
+        "affinity.Outdoors>Fishing",
+        "affinity.Sports>Golf"
+      ],
+      "scores": [
+        7.776535028,
+        7.776535028
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "vice presidents",
+      "include_geo": true,
+      "codes": [
+        "employment.job_level=VP",
+        "employment.job_level=C-Team"
+      ],
+      "scores": [
+        15.553070056,
+        15.553070056
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "restuarants using salesforse",
+      "include_geo": true,
+      "codes": [
+        "industry.Restaurants",
+        "techstack.Salesforce"
+      ],
+      "scores": [
+        4.212650379,
+        4.212650379
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "trucking companies and law firms",
+      "include_geo": false,
+      "codes": [
+        "industry.Logistics",
+        "industry.Legal Services",
+        "intent.Researching Fleet Management"
+      ],
+      "scores": [
+        7.021083964,
+        7.021083964,
+        7.021083964
       ]
     }
   ],
@@ -1523,7 +1607,7 @@
       ],
       "scores": [
         50.0,
-        16.398601293,
+        23.419685257,
         9.009808061,
         8.115840708,
         2.781234318,
@@ -1561,6 +1645,180 @@
         2.804147689,
         2.670789726,
         2.646795662
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "homeownr fishng",
+      "include_geo": true,
+      "codes": [
+        "affinity.Outdoors>Fishing",
+        "household.is_home_owner=true",
+        "employment.job_function=Operations",
+        "education.education=High School",
+        "religion.Christian",
+        "intent.Filler>Topic 0019",
+        "intent.Filler>Topic 0021",
+        "intent.Filler>Topic 0012",
+        "employment.job_level=Unknown",
+        "intent.Filler>Topic 0011"
+      ],
+      "scores": [
+        7.154232208,
+        6.783059396,
+        3.153699986,
+        3.146266374,
+        3.13952839,
+        3.109208698,
+        3.092110147,
+        3.092110147,
+        3.066860517,
+        3.067253026
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "electrik cars in texas",
+      "include_geo": true,
+      "codes": [
+        "geo.state=TX",
+        "intent.Auto>Electric Vehicles",
+        "intent.Insurance>Auto Insurance",
+        "employment.job_function=Marketing",
+        "employment.job_function=Healthcare",
+        "intent.Business>CRM Software",
+        "affinity.News>Conservative Talk Radio",
+        "affinity.News>Public Radio",
+        "health.Diabetes Interest",
+        "employment.job_function=Sales"
+      ],
+      "scores": [
+        50.0,
+        20.783015533,
+        9.391162435,
+        3.510699652,
+        3.379712329,
+        3.093246198,
+        2.945577235,
+        2.707013335,
+        2.66651211,
+        2.652177279
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "anglers and golfers",
+      "include_geo": false,
+      "codes": [
+        "affinity.Sports>Golf",
+        "affinity.Outdoors>Fishing",
+        "affinity.Pets>Cat Owners",
+        "employment.job_function=Operations",
+        "purchase.Home>Pool Supplies",
+        "employment.job_level=VP",
+        "affinity.Outdoors>Hunting",
+        "employment.job_level=Director",
+        "ethnicity.Hispanic",
+        "affinity.Pets>Dog Owners"
+      ],
+      "scores": [
+        10.4959224,
+        9.764710359,
+        2.762313637,
+        2.739549622,
+        2.707013379,
+        2.639175715,
+        2.624676584,
+        2.601504457,
+        2.424527277,
+        2.390787471
+      ]
+    },
+    {
+      "entity": "person",
+      "query": "vice presidents",
+      "include_geo": true,
+      "codes": [
+        "employment.job_level=C-Team",
+        "employment.job_level=VP",
+        "intent.Filler>Topic 0036",
+        "political.donated_political_cause_recently=true",
+        "intent.Filler>Topic 0023",
+        "intent.Filler>Topic 0032",
+        "intent.Filler>Topic 0030",
+        "intent.Filler>Topic 0003",
+        "intent.Filler>Topic 0033",
+        "intent.Filler>Topic 0031"
+      ],
+      "scores": [
+        17.649572572,
+        17.196937558,
+        3.357898285,
+        3.352858945,
+        3.352037861,
+        3.352037861,
+        3.341227126,
+        3.341227126,
+        3.315310186,
+        3.304408374
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "restuarants using salesforse",
+      "include_geo": true,
+      "codes": [
+        "industry.Restaurants",
+        "techstack.Salesforce",
+        "industry.Software",
+        "industry.Healthcare",
+        "industry.Real Estate",
+        "intent.Researching Payroll Software",
+        "techstack.Google Workspace",
+        "industry.Insurance",
+        "hiring.Hiring Sales",
+        "techstack.AWS"
+      ],
+      "scores": [
+        7.341951844,
+        6.480993961,
+        3.333283421,
+        3.224923408,
+        3.151715609,
+        3.126750523,
+        3.045611714,
+        2.955184771,
+        2.853855189,
+        2.785767932
+      ]
+    },
+    {
+      "entity": "business",
+      "query": "trucking companies and law firms",
+      "include_geo": false,
+      "codes": [
+        "industry.Legal Services",
+        "intent.Researching Fleet Management",
+        "industry.Logistics",
+        "industry.Software",
+        "industry.Healthcare",
+        "industry.Manufacturing",
+        "funding.Series A",
+        "intent.Researching Payroll Software",
+        "hiring.Hiring Sales",
+        "funding.Seed"
+      ],
+      "scores": [
+        9.632134999,
+        9.008718728,
+        8.610006163,
+        2.830113751,
+        2.778109776,
+        2.755067022,
+        2.749393556,
+        2.68762564,
+        2.624883474,
+        2.601244719
       ]
     }
   ],

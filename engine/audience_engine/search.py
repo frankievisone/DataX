@@ -8,7 +8,9 @@ audience automatically; these are suggestions the user picks from.
 """
 from __future__ import annotations
 
+import json
 import math
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -19,16 +21,13 @@ import numpy as np
 WORD = re.compile(r"[a-z0-9]+")
 STOP = {"the", "a", "an", "of", "in", "and", "or", "for", "to", "who", "with", "people", "that",
         "are", "is", "on", "at", "by"}
-SYNONYMS = {
-    "homeowner": ["home", "owner", "owns"], "homeowners": ["home", "owner", "owns"],
-    "renter": ["rents", "renter"], "renters": ["rents", "renter"],
-    "kids": ["children"], "parents": ["children"],
-    "ev": ["electric", "vehicles"], "evs": ["electric", "vehicles"],
-    "solar": ["solar", "panels"], "conservative": ["conservative"],
-    "liberal": ["public", "radio"], "christian": ["christian"],
-    "execs": ["c", "team", "vp", "director"], "executives": ["c", "team", "vp", "director"],
-    "decision": ["director", "vp", "c", "team"], "owners": ["owner"],
-}
+# Everyday words -> words trait labels use. Shared with the Rust core (compiled in there).
+THESAURUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "thesaurus.json")
+with open(THESAURUS_FILE, encoding="utf-8") as _f:
+    SYNONYMS: dict[str, list[str]] = json.load(_f)["words"]
+# A query word that matches nothing is compared with the catalog's words: within 1 edit
+# (words of 4-7 letters) or 2 (8 or more), same first letter. Such matches count at this weight.
+TYPO_WEIGHT = 0.6
 STATE_NAMES = {
     "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
     "colorado": "CO", "connecticut": "CT", "delaware": "DE", "florida": "FL", "georgia": "GA",
@@ -73,6 +72,21 @@ def stem(w: str) -> str:
     return w
 
 
+def edit_distance(a: str, b: str, limit: int) -> int:
+    """Levenshtein distance between a and b, or limit + 1 once it is known to be larger."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+        if min(cur) > limit:
+            return limit + 1
+        prev = cur
+    return prev[-1]
+
+
 def words(text: str):
     return [stem(w) for w in WORD.findall(text.lower()) if w not in STOP]
 
@@ -99,13 +113,26 @@ class TraitIndex:
             if re.search(rf"\b{name}\b", q):
                 geo.append(f"geo.state={code}")
                 q = re.sub(rf"\b{name}\b", " ", q)
-        toks = []
+        toks: list[tuple[str, float]] = []
         for raw in WORD.findall(q):
             if raw in STOP:
                 continue
-            toks.append(stem(raw))
-            toks.extend(stem(x) for x in SYNONYMS.get(raw, SYNONYMS.get(stem(raw), [])))
+            st = stem(raw)
+            syn = SYNONYMS.get(raw, SYNONYMS.get(st))
+            toks.append((st, 1.0))
+            toks.extend((stem(x), 1.0) for x in syn or [])
+            if syn is None:
+                toks.extend((v, TYPO_WEIGHT) for v in self.near(st))
         return toks, geo, q.strip()
+
+    def near(self, w: str) -> list[str]:
+        """Catalog words a mistyped query word probably meant: none when the word is known
+        (or begins a known word); else those within 1 edit (4-7 letters) or 2 (8 or more)
+        with the same first letter, A-Z."""
+        if len(w) < 4 or w in self.idf or any(v.startswith(w) for v in self.vocab):
+            return []
+        limit = 1 if len(w) <= 7 else 2
+        return [v for v in self.vocab if v[0] == w[0] and edit_distance(w, v, limit) <= limit]
 
     def search(self, query: str, limit: int = 15, include_geo: bool = True,
                embed: Optional[Callable[[str], np.ndarray]] = None) -> list[Match]:
@@ -117,11 +144,11 @@ class TraitIndex:
             if t.domain == "geo" and not include_geo:
                 continue
             s = 0.0
-            for w in toks:
+            for w, wt in toks:
                 if w in ttoks:
-                    s += self.idf.get(w, 1.0)
+                    s += wt * self.idf.get(w, 1.0)
                 elif len(w) >= 3 and any(x.startswith(w) for x in ttoks):
-                    s += 0.5 * self.idf.get(w, 1.0)
+                    s += 0.5 * wt * self.idf.get(w, 1.0)
             if phrase and len(phrase) > 3 and phrase in t.search_text:
                 s += 3.0
             if t.domain == "geo":
