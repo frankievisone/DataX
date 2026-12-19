@@ -10,7 +10,8 @@ Model: sentence-transformers/all-MiniLM-L6-v2 (Apache-2.0), as the ONNX export p
 by Xenova, pinned to one revision. Every file is checked against the SHA-256 below and the
 script stops on any difference. These hashes were taken from a copy tested in session six
 (the cloud session could not reach huggingface.co): a match here proves that copy is the
-official file. Tested result: 98.2% top-5 on tests/search_eval (keywords alone: 61.8%),
+official file. Tested result: 98.2% top-5 on tests/search_eval (keywords alone then: 61.8%,
+before the shared thesaurus and typo matching),
 4 ms per search in Rust, identical rankings in Python and Rust.
 """
 import argparse

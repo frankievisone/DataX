@@ -29,7 +29,7 @@ def test_assemble_drive_adds_apps_to_manifest(drive, tmp_path):
     assert text.startswith(data_lines)  # data lines kept as the pipeline wrote them
     for rel in ["app/linux/DataX.AppImage", "app/linux/audience-core", "app/linux/start-linux.sh",
                 "app/windows/webview2/msedgewebview2.exe", "app/mac/DataX.app/Contents/MacOS/datax",
-                "START HERE.txt"]:
+                "START HERE.txt", "USER GUIDE.txt"]:
         assert f"  {rel}\n" in text
     assert verify_drive.verify(d)
     # Running it again (e.g. to add Windows later) doesn't duplicate lines.

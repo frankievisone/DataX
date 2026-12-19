@@ -116,8 +116,11 @@ const DETECT = () => {
       await box().fill('dog'); await p.waitForSelector('li[role=option]:has-text("Dog")'); await p.click('li[role=option]:has-text("Dog")');
       await p.mouse.click(2, h - 2); await p.waitForTimeout(700);
     });
-    await step('06-location-picker', async () => { await p.getByRole('button', { name: '+ Add location' }).click(); await p.waitForSelector('.picker'); await p.click('button.place >> nth=0'); });
+    await step('05b-added-marks', async () => { await box().fill('homeowner fishing'); await p.locator('button.search-go').dispatchEvent('click'); await p.waitForSelector('li[role=option]'); });
+    await step('05c-no-match', async () => { await box().fill('zzqqxx'); await p.locator('button.search-go').dispatchEvent('click'); await p.waitForSelector('.no-match'); });
+    await step('06-location-picker', async () => { await box().fill(''); await box().press('Escape'); await p.getByRole('button', { name: '+ Add location' }).click(); await p.waitForSelector('.picker'); await p.click('button.place >> nth=0'); });
     await step('07-browse', async () => { await p.getByRole('button', { name: /Close the location picker/ }).click().catch(() => {}); await p.getByRole('button', { name: /Browse categories/ }).click(); await p.waitForTimeout(600); });
+    await step('07b-browse-ticks', async () => { const t = p.locator('.t-tick:not([disabled])'); await t.nth(0).check(); await t.nth(1).check(); await p.waitForSelector('.tick-bar'); });
     await step('08-results', async () => { await p.getByRole('button', { name: /Browse categories/ }).click().catch(() => {}); await p.locator('.results').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); });
     await step('09-columns', async () => { await p.getByRole('button', { name: 'Columns', exact: true }).click(); });
     await step('10-insight', async () => { await p.getByRole('button', { name: 'Columns', exact: true }).click(); await p.getByRole('tab', { name: 'Insight' }).click(); await p.waitForTimeout(800); });

@@ -265,7 +265,7 @@ export const mockApi: Api = {
       const own: [string, number] = [fold(w), 1];
       if (syn) return [own, ...syn.map((x): [string, number] => [fold(x), 1])];
       const f = fold(w);
-      if (f.length < 4 || vocab.some((v) => v.startsWith(f))) return [own];
+      if (f.length < 4 || !/^[a-z]+$/.test(f) || vocab.some((v) => v.startsWith(f))) return [own];
       const lim = f.length <= 7 ? 1 : 2;
       return [own, ...vocab.filter((v) => v[0] === f[0] && editDistance(f, v, lim) <= lim).map((v): [string, number] => [v, 0.6])];
     });

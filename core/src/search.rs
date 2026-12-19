@@ -219,12 +219,21 @@ impl TraitIndex {
     /// more) with the same first letter, A-Z.
     pub fn near(&self, w: &str) -> Vec<String> {
         let len = w.chars().count();
-        if len < 4 || self.idf.contains_key(w) || self.vocab.iter().any(|v| v.starts_with(w)) {
+        // Letters only: a number one digit off (a ZIP, a code) is another place, not a typo.
+        if len < 4 || !w.chars().all(|c| c.is_ascii_alphabetic()) || self.idf.contains_key(w) {
+            return Vec::new();
+        }
+        // vocab is sorted (byte order = code point order, as in Python), so the words that
+        // begin with w, and those with w's first letter, are each one contiguous run.
+        let i = self.vocab.partition_point(|v| v.as_str() < w);
+        if self.vocab.get(i).is_some_and(|v| v.starts_with(w)) {
             return Vec::new();
         }
         let limit = if len <= 7 { 1 } else { 2 };
-        let first = w.chars().next();
-        self.vocab.iter().filter(|v| v.chars().next() == first && edit_distance(w, v, limit) <= limit).cloned().collect()
+        let first = &w[..w.chars().next().map_or(0, char::len_utf8)];
+        let lo = self.vocab.partition_point(|v| v.as_str() < first);
+        self.vocab[lo..].iter().take_while(|v| v.starts_with(first))
+            .filter(|v| edit_distance(w, v, limit) <= limit).cloned().collect()
     }
 
     fn expand(&self, query: &str) -> (Vec<(String, f64)>, Vec<String>, String) {
@@ -410,5 +419,7 @@ mod tests {
         let exact = idx.search("fishing", 3, false)[0].score;
         let typo = idx.search("fishng", 3, false)[0].score;
         assert!((typo - TYPO_WEIGHT * exact).abs() < 1e-9);
+        let zips = TraitIndex::new(vec![t(3, "geo.zip5=44109", "ZIP: 44109"), t(4, "geo.zip5=44119", "ZIP: 44119")]);
+        assert!(zips.near("44199").is_empty() && zips.search("44199", 5, true).is_empty());
     }
 }

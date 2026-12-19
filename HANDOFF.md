@@ -4,7 +4,7 @@ This file is for the next person, or the next Claude account, picking up this pr
 Read it first, then `CLAUDE.md` (rules, status, decisions), then `SPEC.md` (the full
 spec). `docs/phase-plans.md` has the checklist and done-check for each phase.
 
-Updated 2026-12-15, after session ten (Settings with passphrase change, Stop export, Matches column, dashboard polish).
+Updated 2026-12-19, after session thirteen (typo-tolerant search with a shared thesaurus, adding several traits at once, a plain-words USER GUIDE.txt for the team on the drive; full verification, release builds and the session audit re-run).
 **On your own computer, start with `docs/LOCAL-HANDOFF-PROMPT.md`**: one prompt that takes a fresh clone to a drive ready for the real data. Last commit: see `git log -1`.
 
 ---
@@ -84,11 +84,11 @@ data day on synthetic data. The full developer suites:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-python -m pytest -q tests                                        # 174 passed
+python -m pytest -q tests                                        # 175 passed
 python tests/golden/make_golden.py --check --keep /tmp/golden-drive  # "Answer key matches."
 cd core && cargo test                                            # 18 passed, no DuckDB
 AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db   # 42 passed
-cd ../app/ui && npm ci && npm test                               # 109 passed
+cd ../app/ui && npm ci && npm test                               # 110 passed
 npx tsc -b --noEmit && npm run build && npm run check:offline
 cd ../src-tauri && CARGO_TARGET_DIR=../../core/target AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release   # 11 passed
 cd ../.. && sh scripts/cross-check.sh                            # 6 x ok (Windows + 2 Macs; Linux only)

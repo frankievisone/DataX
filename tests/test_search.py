@@ -79,3 +79,9 @@ def test_plain_words_score_as_before():
     assert {x.trait.code for x in m} == {"affinity.Outdoors>Fishing", "affinity.Outdoors>Golf"}
     idf = INDEX.idf["enthusiast"]
     assert all(abs(x.score - (idf + 3.0)) < 1e-9 or abs(x.score - idf) < 1e-9 for x in m)
+
+
+def test_numbers_are_never_typos():
+    idx = TraitIndex([T(1, "geo.zip5=44109", "ZIP: 44109"), T(2, "geo.zip5=44119", "ZIP: 44119")])
+    assert idx.near("44199") == []
+    assert idx.search("44199") == []

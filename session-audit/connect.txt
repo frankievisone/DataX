@@ -1,14 +1,23 @@
-13806 connect(4, {sa_family=AF_UNIX, sun_path="/home/user/audience-search/session-audit/run/wayland-0"}, 57) = -1 ENOENT (No such file or directory)
-13806 connect(4, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X97"}, 21) = 0
-13806 connect(6, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X97"}, 21) = 0
-13806 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13808, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
-13806 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13811, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
-13812 connect(8, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X97"}, 21) = 0
-13812 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13813, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
-13809 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13814, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
-13818 connect(8, {sa_family=AF_UNIX, sun_path="/run/dbus/system_bus_socket"}, 110) = -1 ENOENT (No such file or directory)
-13842 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13843, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
-13842 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13845, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
-13854 connect(15, {sa_family=AF_UNIX, sun_path="/run/dbus/system_bus_socket"}, 110) = -1 ENOENT (No such file or directory)
-13865 connect(19, {sa_family=AF_UNIX, sun_path="/run/dbus/system_bus_socket"}, 110) = -1 ENOENT (No such file or directory)
-13846 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13886, si_uid=0, si_status=0, si_utime=3 /* 0.03 s */, si_stime=6 /* 0.06 s */} ---
+13522 connect(4, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
+13522 connect(4, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
+13523 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13524, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+13522 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13523, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+13526 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13530, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13525 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13526, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13522 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13525, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+13531 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13532, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+13522 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13531, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+13522 connect(5, {sa_family=AF_UNIX, sun_path="/home/user/audience-search/session-audit/run/wayland-0"}, 57) = -1 ENOENT (No such file or directory)
+13522 connect(5, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X91"}, 21) = 0
+13522 connect(7, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X91"}, 21) = 0
+13522 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13538, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13522 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13541, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13542 connect(9, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X91"}, 21) = 0
+13542 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13543, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13539 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13544, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13548 connect(9, {sa_family=AF_UNIX, sun_path="/run/dbus/system_bus_socket"}, 110) = -1 ENOENT (No such file or directory)
+13572 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13573, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13572 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13575, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+13584 connect(17, {sa_family=AF_UNIX, sun_path="/run/dbus/system_bus_socket"}, 110) = -1 ENOENT (No such file or directory)
+13595 connect(20, {sa_family=AF_UNIX, sun_path="/run/dbus/system_bus_socket"}, 110) = -1 ENOENT (No such file or directory)
+13521 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=13522, si_uid=0, si_status=1, si_utime=92 /* 0.92 s */, si_stime=105 /* 1.05 s */} ---

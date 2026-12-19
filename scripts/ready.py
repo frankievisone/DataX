@@ -100,7 +100,8 @@ def check_machine(work):
 def check_model(model):
     section("Search model")
     if not model:
-        say("WARN", "no --model given: search will use keywords only (61.8% vs 98.2% top-5). "
+        say("WARN", "no --model given: search will use keywords, the thesaurus and typo matching only; "
+            "the model also finds traits by meaning (98.2% top-5 in testing). "
             "Get it with: python packaging/fetch_model.py --out models/all-MiniLM-L6-v2")
         return None
     import fetch_model

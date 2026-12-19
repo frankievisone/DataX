@@ -52,8 +52,12 @@ def copy(src: str, dst: str) -> None:
     print(f"  {dst}")  # not relpath: on Windows the drive and the current folder can be on different letters
 
 
+# Plain-text files at the top of the drive, for whoever plugs it in.
+TOP_FILES = ("START HERE.txt", "USER GUIDE.txt")
+
+
 def app_files(drive: str) -> list[str]:
-    """Every regular file under app/ plus START HERE.txt, as drive-relative POSIX paths."""
+    """Every regular file under app/ plus START HERE.txt and USER GUIDE.txt, as drive-relative POSIX paths."""
     out = []
     for root, dirs, files in os.walk(os.path.join(drive, "app")):
         dirs.sort()
@@ -64,8 +68,9 @@ def app_files(drive: str) -> list[str]:
             if os.path.islink(p):
                 continue
             out.append(os.path.relpath(p, drive).replace(os.sep, "/"))
-    if os.path.exists(os.path.join(drive, "START HERE.txt")):
-        out.append("START HERE.txt")
+    for name in TOP_FILES:
+        if os.path.exists(os.path.join(drive, name)):
+            out.append(name)
     return out
 
 
@@ -114,7 +119,8 @@ def main(argv=None) -> int:
         print("WARNING: no msedgewebview2.exe in the WebView2 folder; the app falls back to the host's WebView2.")
     if a.linux_appimage or os.path.exists(os.path.join(d, "app", "linux")):
         copy(os.path.join(HERE, "linux", "start-linux.sh"), os.path.join(d, "app", "linux", "start-linux.sh"))
-    copy(os.path.join(HERE, "START HERE.txt"), os.path.join(d, "START HERE.txt"))
+    for name in TOP_FILES:
+        copy(os.path.join(HERE, name), os.path.join(d, name))
     n = rewrite_manifest(d)
     print(f"MANIFEST.sha256 now lists {n} app file(s) besides the data.")
     print("Next: python build/verify_drive.py on this folder, then on every clone.")

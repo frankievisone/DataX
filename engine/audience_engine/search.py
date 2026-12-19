@@ -8,6 +8,7 @@ audience automatically; these are suggestions the user picks from.
 """
 from __future__ import annotations
 
+import bisect
 import json
 import math
 import os
@@ -128,11 +129,19 @@ class TraitIndex:
     def near(self, w: str) -> list[str]:
         """Catalog words a mistyped query word probably meant: none when the word is known
         (or begins a known word); else those within 1 edit (4-7 letters) or 2 (8 or more)
-        with the same first letter, A-Z."""
-        if len(w) < 4 or w in self.idf or any(v.startswith(w) for v in self.vocab):
+        with the same first letter, A-Z. Words with digits never match this way."""
+        # Letters only: a number one digit off (a ZIP, a code) is another place, not a typo.
+        if len(w) < 4 or not w.isalpha() or w in self.idf:
+            return []
+        vocab = self.vocab  # sorted, so a prefix and a first letter are each one contiguous run
+        i = bisect.bisect_left(vocab, w)
+        if i < len(vocab) and vocab[i].startswith(w):
             return []
         limit = 1 if len(w) <= 7 else 2
-        return [v for v in self.vocab if v[0] == w[0] and edit_distance(w, v, limit) <= limit]
+        lo = bisect.bisect_left(vocab, w[0])
+        hi = bisect.bisect_left(vocab, chr(ord(w[0]) + 1))
+        return [v for v in vocab[lo:hi]
+                if abs(len(v) - len(w)) <= limit and edit_distance(w, v, limit) <= limit]
 
     def search(self, query: str, limit: int = 15, include_geo: bool = True,
                embed: Optional[Callable[[str], np.ndarray]] = None) -> list[Match]:

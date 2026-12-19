@@ -83,7 +83,7 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
        --linux-appimage $A/linux/DataX.AppImage --linux-cli $A/linux/audience-core
    ```
    (Leave out `--windows-webview2` if that run's summary says the runtime was not included.)
-   It adds `START HERE.txt`, `start-linux.sh` and the apps to `MANIFEST.sha256`. Then copy
+   It adds `START HERE.txt`, `USER GUIDE.txt`, `start-linux.sh` and the apps to `MANIFEST.sha256`. Then copy
    the whole `AUDIENCE` folder to the T7 (docs/cross-platform.md has the drive layout).
 7. **Verify the copy:** `python build/verify_drive.py /Volumes/T7/AUDIENCE` must print
    "All files match."

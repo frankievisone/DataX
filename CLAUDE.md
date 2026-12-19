@@ -31,20 +31,20 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 | 5. Portable packaging | **Release workflow and drive assembly written:** `.github/workflows/package.yml` (AppImage, universal Mac app, portable Windows exe, CLI for each; signs/notarizes when secrets exist), `packaging/assemble_drive.py` (apps onto the drive + `MANIFEST.sha256`), launcher, START HERE. `packaging/make_source.py` builds `source/` (project + vendored crates + npm cache for 4 platforms + Python 3.12 wheels); offline rebuild proven. The workflow downloads the WebView2 Fixed Version runtime and puts it next to the Windows exe (pin `WEBVIEW2_CAB_URL`/`WEBVIEW2_CAB_SHA256` repo variables). Not yet: run on real machines, certificates | docs/cross-platform.md, docs/evergreen.md |
 | 6. Real data | Waiting on inputs from the data engineers | see SPEC.md last section |
 
-Tests (all passing on 2026-12-16, session twelve: export presets, opt-out activity log, saved view notes/folders/layouts, guide; CI runs them on all three OSes):
+Tests (all passing on 2026-12-19, session thirteen: shared thesaurus, typo tolerance, multi-pick, category ticks, team user guide; CI runs them on all three OSes):
 
 | Suite | Command | Count |
 | --- | --- | --- |
 | Everything, any OS | `python scripts/verify_all.py` (`--quick` skips the DuckDB suites) | every suite below except cross-check and the session audit, one line each |
-| Python engine + pipeline | `python -m pytest -q tests` | 174 (adds the shared thesaurus, edit distance, typo matches and their lower weight; export presets, the opt-out activity log (adds, imports, removals), saved view note/folder/layout and their carry-over on refresh; opt-out removal (logged, per request), passphrase change incl. the CLI, a manifest written on Windows and a refresh after it, matched rules; wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Python engine + pipeline | `python -m pytest -q tests` | 175 (adds the shared thesaurus, edit distance, typo matches and their lower weight, numbers never typo-matched; export presets, the opt-out activity log (adds, imports, removals), saved view note/folder/layout and their carry-over on refresh; opt-out removal (logged, per request), passphrase change incl. the CLI, a manifest written on Windows and a refresh after it, matched rules; wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
 | Rust, no DuckDB | `cd core && cargo test` | 18 (Python-written wrapped keys, parser, search incl. typos and thesaurus, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
 | Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 42 (adds typo and thesaurus search; export presets, the opt-out activity log, saved view note/folder/layout; opt-out removal, passphrase change vs `verify_drive.py`, export stop, matched rules, insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
-| UI | `cd app/ui && npm install && npm test` | 109 (typo-tolerant search on the mock, Shift multi-pick and "Added" marks, Browse categories when nothing matches, ticking category traits into one any-of rule or separate rules; export presets, Export from Compare, opt-out activity, saved view folders and notes, pinned and resized columns kept per saved view, first-run guide; opt-out removal, export history Delete and Export again, the auto-lock warning, saved view rename/duplicate, undo/redo, shortcuts sheet, Compare views, dark theme, grouped and marked suggestions with recent picks; search type All/Traits/Places and the Search button, Clear all, export history Open view / Show in folder, Settings and passphrase change, Stop export, Matches column, count-change chip, builder + masking + groups round-trip vs Python cases, 16 end-to-end flows on the mock, export-dialog contract snapshots (the arguments sent to the core), loading helpers, window guards, crash screen) |
+| UI | `cd app/ui && npm install && npm test` | 110 (typo-tolerant search on the mock, Shift multi-pick and "Added" marks, Browse categories when nothing matches, ticking category traits into one any-of rule or separate rules, ticks cleared on a record-type change; export presets, Export from Compare, opt-out activity, saved view folders and notes, pinned and resized columns kept per saved view, first-run guide; opt-out removal, export history Delete and Export again, the auto-lock warning, saved view rename/duplicate, undo/redo, shortcuts sheet, Compare views, dark theme, grouped and marked suggestions with recent picks; search type All/Traits/Places and the Search button, Clear all, export history Open view / Show in folder, Settings and passphrase change, Stop export, Matches column, count-change chip, builder + masking + groups round-trip vs Python cases, 16 end-to-end flows on the mock, export-dialog contract snapshots (the arguments sent to the core), loading helpers, window guards, crash screen) |
 | UI offline check | `cd app/ui && npm run build && npm run check:offline` | fails on any network URL, and on any network/shell/opener/updater permission in the Tauri config |
 | App commands (Tauri shell, no window) | `cd app/src-tauri && AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release` | 11 (saved_meta, presets and optout_log incl. LOCKED/INVALID and surviving a relock; optout_remove, delete_exports, idle_left/keep_alive; cancel_export, change_passphrase and matched rows; window never leaves the app; every command vs the answer key incl. model search, LOCKED/error codes, opt-outs + saved survive relock, name/CSV opt-outs, export log, reveal checks, web view folder on the drive) |
 | Linux launcher | `sh -n packaging/linux/start-linux.sh` | syntax; tested by hand on a `noexec` mount |
 | Windows + macOS compile | `sh scripts/cross-check.sh` | `cargo check` of core and app for x86_64-pc-windows-msvc, aarch64/x86_64-apple-darwin (needs those rustup targets and clang) |
-| UI layout at every size | `cd app/ui && npx vite --port 1420 --strictPort`, then `node app/ui/scripts/layout-sweep.cjs` | 28 screens and dialogs x 13 sizes (320 px phone to 1920 px desktop) x light/dark: overlapping text, text past the window edge or cut off, sideways page scroll |
+| UI layout at every size | `cd app/ui && npx vite --port 1420 --strictPort`, then `node app/ui/scripts/layout-sweep.cjs` | 31 screens and dialogs x 13 sizes (320 px phone to 1920 px desktop) x light/dark: overlapping text, text past the window edge or cut off, sideways page scroll |
 | Whole-session audit (Linux) | `sh scripts/linux-session-audit.sh <app binary> <AUDIENCE> <passphrase>` | unlock, search, add trait, export, search places, Compare views, export history, Settings, lock under Xvfb + strace with an empty HOME: fails on any network connection or file left on the host |
 
 Build the desktop app: `cd app/ui && npm run build`, then
@@ -160,7 +160,7 @@ app/src-tauri/             Tauri 2 desktop shell (one codebase for Windows, macO
   tests/api.rs             commands vs the answer key [needs AUD_GOLDEN_DRIVE]
   tauri.conf.json          window, strict CSP, bundle targets (app, appimage, nsis)
 core/src/drives.rs         find the AUDIENCE folder on any OS (mount points, drive letters)
-packaging/                 START HERE.txt and linux/start-linux.sh for the drive
+packaging/                 START HERE.txt, USER GUIDE.txt (team guide) and linux/start-linux.sh for the drive
 .github/workflows/ci.yml   test matrix on Linux, macOS and Windows (pinned versions)
 .cargo/config.toml         Windows: static C runtime (no Visual C++ install needed)
 app/ui/                    React + TypeScript UI (Vite). `npm run dev` = browser + mock data
@@ -200,7 +200,7 @@ data/audience.duckdb   encrypted (AES-GCM), opened read-only by the app
 data/keyinfo.json      Argon2id salt and settings (not secret)
 data/optouts.enc       created on first opt-out; AES-256-GCM, written by the app
 data/models/<name>/     offline embedding model (model.onnx, vocab.txt, embedder.json)
-exports/  logs/  tmp/  README.txt  MANIFEST.sha256  START HERE.txt
+exports/  logs/  tmp/  README.txt  MANIFEST.sha256  START HERE.txt  USER GUIDE.txt
 app/windows/DataX.exe  + webview2/ (frozen runtime)  + audience-core.exe
 app/mac/DataX.app               (universal, notarized, stapled) + audience-core
 app/linux/DataX.AppImage + audience-core   and  start-linux.sh at the top
@@ -350,6 +350,13 @@ app/linux/DataX.AppImage + audience-core   and  start-linux.sh at the top
   `tests/search_eval/queries.json`, but the thesaurus was written with those misses in view,
   so that figure is optimistic; a fresh 30-query held-out set of typos and new phrasings
   scored 27/30 before the last thesaurus additions.
+- **Numbers are never typo-matched** (a ZIP one digit off is another place): only words of
+  letters get typo matches, in Python, Rust and the mock.
+- **Typo lookup uses the sorted vocabulary** (binary search for the prefix check and the
+  first-letter range): on a synthetic 100 K-trait catalog a misspelled search takes 20-25 ms
+  in Rust, a few ms more than an exact one.
+- **USER GUIDE.txt** (`packaging/`) is the team's plain-words guide; `assemble_drive.py` puts it
+  at the top of the drive next to START HERE.txt and lists both in `MANIFEST.sha256`.
 - **Picking several traits:** Shift+Enter / Shift+click in the search, and tick boxes in All
   categories (one any-of rule, or a rule each). Both only build ordinary rules; AND/OR/EXCLUDE
   and precedence are unchanged.

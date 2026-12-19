@@ -839,6 +839,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
     ["Search box", [
       [["↑", "↓"], "Move through the suggestions"],
       [["Enter"], "Add the highlighted one (or search now)"],
+      [["⇧", "Enter"], "Add it and keep the list open (or ⇧ click)"],
       [["Esc"], "Close the suggestions"],
       [["←", "→"], "Change the search type (on All · Traits · Places)"],
     ]],

@@ -36,6 +36,7 @@ work. Use three machines or CI runners (see CI below).
   app/linux/DataX.AppImage
   app/linux/start-linux.sh             launcher (see Linux below)
   START HERE.txt                       which file to open on each system
+  USER GUIDE.txt                       how to use DataX, in plain words, for the team
   data/  exports/  logs/  tmp/  MANIFEST.sha256  README.txt
 ```
 

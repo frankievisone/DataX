@@ -26,6 +26,8 @@ export function CategoryBrowser({ entity, chosen, onPick, onPickMany }: {
   const [ticked, setTicked] = useState<Map<string, TraitHit>>(new Map());
   const tick = (t: BrowseItem, on: boolean) => setTicked((m) => { const n = new Map(m); if (on) n.set(t.code, hit(t)); else n.delete(t.code); return n; });
   const addTicked = (any: boolean) => { onPickMany?.([...ticked.values()], any); setTicked(new Map()); };
+  // Ticks belong to one record type's catalog: a new type starts with none.
+  useEffect(() => setTicked(new Map()), [entity]);
   const [cats, setCats] = useState<TraitCategory[] | null>(null);
   const [domain, setDomain] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);

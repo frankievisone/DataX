@@ -1,0 +1,143 @@
+DATAX USER GUIDE
+
+DataX finds people and businesses in the directory on this drive, shows how many match,
+and exports them as files for mail, email, phone or ad platforms. It runs only from this
+drive: nothing is installed on the computer and nothing goes over the internet.
+
+How to start it is in START HERE.txt, next to this file.
+
+
+1. UNLOCK
+
+  - Choose the drive (it is found by itself) and type the passphrase.
+  - Without the passphrase the data cannot be opened, and there is no way to recover it.
+  - DataX locks itself after 15 minutes without use (it warns you a minute and a half
+    before) and when the drive is unplugged. Lock it yourself with Lock (Ctrl L, or ⌘ L on
+    a Mac) when you step away.
+
+
+2. BUILD A VIEW
+
+  Pick what you are looking for at the top right: People, Businesses, or People at
+  businesses (people, filtered by the business they work at).
+
+  Search
+  - Type what you want in plain words: "homeowners in ohio", "dog owners",
+    "software companies using salesforce". Suggestions appear as you type; nothing is
+    added until you pick one.
+  - Spelling slips are fine: "homeownr", "salesforse" still find the right trait.
+    Everyday words work too: "anglers" finds fishing, "vice presidents" finds VP.
+    (Numbers such as ZIP codes must be typed exactly.)
+  - Enter or a click adds the highlighted suggestion. Shift+Enter or Shift+click adds it
+    and keeps the list open, so you can add several in a row.
+  - Suggestions already in your view say "Added" and can't be added twice.
+  - Search in: All, Traits (no places) or Places (states, counties, ZIPs, DMAs, CBSAs).
+
+  Browse categories
+  - "Browse categories" lists every trait by category, largest first or A to Z, with a
+    filter box. "+ Add" adds one trait.
+  - Tick several traits, then choose:
+      "Add as one rule (any of)"       a record needs at least one of them
+      "Add as separate rules (all of)" a record needs every one of them
+  - If a search finds nothing, its message has a "Browse categories" button.
+
+  Rules: how they combine
+  - Every rule must match (AND).
+  - "+ Or" adds an alternative inside a rule: the record needs any one of its traits.
+  - "Exclude" (or "+ Exclude") makes a rule that removes anyone who matches it.
+  - "+ Add location" picks states, counties, ZIPs, DMAs or CBSAs from a list.
+  - Undo and Redo sit next to the rules (Ctrl Z / Ctrl Y; ⌘ Z / ⌘ ⇧ Z on a Mac).
+    "Clear all" starts again.
+  - Advanced expression shows the exact rule the app runs.
+
+  The count
+  - The big number on the right updates as you change the rules, with how many of the
+    matches have an email and a phone. A small chip shows how much the last change moved it.
+
+
+3. LOOK AT THE RESULTS
+
+  Preview
+  - A sample of the matching records. Emails and phones are hidden until you tick
+    "Reveal contacts"; turn it off before sharing your screen.
+  - The Matches column shows which of your rules each record meets.
+  - Columns: show or hide columns, pin them to the left, and drag a column edge to resize.
+    "Reset columns" puts them back. A saved view remembers its columns.
+
+  Insight
+  - How this view breaks down (people: state, age, gender; businesses: state, industry,
+    size) compared with everyone,
+    and the traits that stand out (Index: 200 means twice as common as in everyone).
+    "Add ... to the view" adds a standing-out trait as a rule.
+  - "Export insight (CSV)" saves these figures (counts only, no people).
+
+
+4. SAVE AND REUSE VIEWS
+
+  - Save (Ctrl S) keeps the view on the drive, encrypted. Saved views are in the left
+    panel; click one to open it.
+  - Each saved view can have a folder and a note (point at it, then the details button),
+    and can be renamed, duplicated or deleted.
+  - Compare views: pick two saved views to see how many are in both, only in the first,
+    and only in the second. Each part can be opened in the builder or exported.
+
+
+5. EXPORT
+
+  Export (Ctrl E) opens the export dialog:
+  - Format: Full records, Email list, Phone list, Mailing list (one per household), Meta
+    or Google Ads upload (hashed), and mobile ad ID lists where the data has them.
+  - Columns, contacts per record, splitting into files of a set number of rows (for
+    upload limits or Excel), and a data sheet: a text file next to the export that
+    describes the audience, the counts and the data's known limits, with no records in it.
+  - The Output summary shows what you will get before you export.
+  - Presets save the dialog's choices (never any people) to reuse later.
+  - Stop export cancels a long export; no partial file is kept.
+  - Opted-out records are never exported.
+
+  Exports are NOT encrypted. They are written to the drive's exports folder unless you
+  choose another place. Keep them on encrypted storage, share them only as agreed, and
+  delete them when the job is done. Upload hashed files only under the agreement with the
+  platform, and never audiences built on sensitive traits.
+
+  Export history lists every export from this drive: open its view again, export it again,
+  show the file in its folder, or delete the files (the history line stays).
+
+
+6. OPT-OUTS
+
+  When someone asks to be removed:
+  - Opt-outs > add them by email, phone, or name and ZIP. Their records leave every count,
+    preview and export at once. A request that matches nobody today is kept, so it still
+    applies after the data is refreshed.
+  - "Import a CSV…" adds many at once; every row is checked before any is added.
+  - "Remove…" takes an opt-out back. It needs a reason.
+  - The activity log records every add, import and removal (with contacts hidden).
+
+
+7. SETTINGS
+
+  - Change the passphrase (12 characters or more). Afterwards copy data/keyinfo.json and
+    MANIFEST.sha256 to every backup drive, or the backups keep the old passphrase.
+  - Appearance: Match computer, Light or Dark (also the sun/moon button at the top).
+  - Keyboard shortcuts (press ? anywhere) and the getting-started guide.
+  - About: the app version, the drive, when the data was built and how many records.
+
+
+8. KEYBOARD SHORTCUTS
+
+  (Ctrl on Windows and Linux, ⌘ on a Mac)
+  Ctrl K   search traits          Ctrl S   save the view
+  Ctrl E   export the view        Ctrl ,   settings
+  Ctrl L   lock now               ?        list of shortcuts
+  Ctrl Z   undo                   Ctrl Y   redo (⌘ ⇧ Z on a Mac)
+  In the search box: ↑ ↓ move, Enter adds, Shift+Enter adds and keeps the list open,
+  Esc closes, ← → change the search type.
+
+
+9. WHEN YOU ARE DONE
+
+  - Lock or close DataX, then eject the drive before unplugging it (Windows: Safely
+    Remove; Mac: Eject; Linux: Eject or Unmount).
+  - Delete exports you no longer need.
+  - Keep the passphrase somewhere safe and off this computer.

@@ -14,6 +14,8 @@ nothing is sent over the internet.
             (If your system allows running programs from the drive, double-clicking
             DataX.AppImage also works.)
 
+How to use DataX: USER GUIDE.txt, next to this file.
+
 Then enter the passphrase. Without it the data cannot be opened. There is no recovery.
 
 Before unplugging: close the app and eject the drive (Windows: "Safely Remove";

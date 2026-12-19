@@ -1174,3 +1174,9 @@ button.quiet.danger-text { color: var(--err); font-weight: 600; }
 :root[data-theme="dark"] .dropdown .added-tag { color: var(--ember); background: rgba(232, 136, 53, .14); }
 :root[data-theme="dark"] .cat-traits li.ticked { background: rgba(232, 136, 53, .1); }
 :root[data-theme="dark"] .cat-traits .t-tick { accent-color: var(--ember); }
+/* Narrow screens: long words wrap instead of running into the counts; "Added" drops under the name */
+.cat-traits .t-label, .dropdown .label { overflow-wrap: break-word; min-width: 0; }
+@media (max-width: 480px) {
+  .dropdown li { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .dropdown .added-tag { grid-row: 2; grid-column: 1; justify-self: start; }
+}

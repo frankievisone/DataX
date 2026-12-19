@@ -81,3 +81,17 @@ test("tick several category traits and add them as one any-of rule or separate r
   fireEvent.click(within(region).getByRole("button", { name: "Add as separate rules (all of)" }));
   await waitFor(() => expect(rules()).toHaveLength(1 + left.length), slow);
 });
+
+test("ticks are cleared when the record type changes", async () => {
+  await unlock();
+  fireEvent.click(screen.getByRole("button", { name: "Browse categories" }));
+  let region = await screen.findByRole("region", { name: "All categories" }, slow);
+  const ticks = await within(region).findAllByRole("checkbox", { name: /^Select / }, slow);
+  fireEvent.click(ticks[0]); fireEvent.click(ticks[1]);
+  expect(within(region).getByRole("group", { name: "Selected traits" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Businesses" }));
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Selected traits" })).toBeNull(), slow);
+  region = screen.getByRole("region", { name: "All categories" });
+  await within(region).findAllByRole("checkbox", { name: /^Select / }, slow);
+  expect(within(region).queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+});
