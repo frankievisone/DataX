@@ -28,3 +28,6 @@ app/src-tauri/target/
 app/src-tauri/gen/
 *.tsbuildinfo
 layout-sweep/
+
+# Session audit scratch (empty HOME runtime files)
+session-audit/run/
