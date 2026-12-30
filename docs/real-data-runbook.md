@@ -3,14 +3,21 @@
 Do this yourself, on the build machine, without Claude Code or any other AI tool open on
 the data. Allow a full day the first time.
 
+**The short way:** `scripts/data_day.py` runs every step below in order, with extra checks, on
+Windows, Mac and Linux (`docs/DATA-DAY.md`). This file has the reasons and the by-hand commands.
+
+**The drive the data arrives on is never formatted and never becomes the DataX drive** until
+the finished drive and both backups are checked: it holds readable data, maybe the only copy.
+
 ## Before the day
 
 Run `python scripts/ready.py --model ~/build/models/all-MiniLM-L6-v2 --work ~/build` once the
 model is fetched: it checks the machine and rehearses this whole day on synthetic data, and
-must end with **READY for data day.** One-page version of this runbook: `docs/DATA-DAY.md`.
+must say the computer is **READY for data day** (it lists any decision still open). One-page version of this runbook: `docs/DATA-DAY.md`.
 
 - [ ] Written confirmation that the data licences allow a full offline copy
 - [ ] `compliance.yaml` reviewed by the data engineers and set to `confirmed_by_data_team: true`
+- [ ] `residents_left_out` in `compliance.yaml` decided: a list of states, or `[]` for none
 - [ ] Delivery matches `docs/raw-format.md`, with `manifest.json` (and no `"synthetic"` key)
 - [ ] Wide delivery (a column per trait)? `layout.yaml` drafted with `build/suggest_layout.py`
       and checked line by line, `TO REVIEW` resolved, and the vendor's state lists for
@@ -19,7 +26,7 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
 - [ ] Every `sensitive_category` in the person trait catalog appears in `compliance.yaml`
       (in a rule, or in `sensitive_categories_without_state_rules`)
 - [ ] Build machine: 64 GB+ RAM, 2 TB+ free internal SSD, full-disk encryption on
-- [ ] SanDisk Extreme (SDSSDE31-1T00-G25): firmware updated with SanDisk's own tool, SanDisk's password lock left off, formatted exFAT, labelled `DATAX` (the commands below use `/Volumes/DATAX`; on Windows use its drive letter)
+- [ ] SanDisk Extreme (SDSSDE31-1T00-G25): firmware updated with SanDisk's own tool, holding no data, SanDisk's password lock left off, formatted exFAT, labelled `DATAX` (the commands below use `/Volumes/DATAX`; on Windows use its drive letter)
 - [ ] Two backup drives formatted exFAT, labelled (not `DATAX`, so they are never mistaken for the main drive)
 - [ ] A passphrase chosen: at least 5 random words. Write it down twice and store the copies
       in two separate secure places. **There is no recovery without it.**

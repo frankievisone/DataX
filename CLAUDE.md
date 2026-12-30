@@ -24,19 +24,19 @@ phase with its acceptance check from SPEC.md, "Build phases for Claude Code".
 | --- | --- | --- |
 | 0. Setup | Done: layout, git, requirements | repo root |
 | 1. Synthetic data | Done | `synth/generate.py` |
-| 2. Build pipeline | Done, all 10 steps, 8 verification checks | `build/pipeline.py`, `build/verify_drive.py` |
+| 2. Build pipeline | Done, all 10 steps, 8 verification checks (plus residents left out by state) | `build/pipeline.py`, `build/verify_drive.py` |
 | 3. Query core | **Done (Phase 3b complete except Mac/Windows verification).** Python reference + Rust core: parser, crypto, trait search (identical rankings), places, resolve/count, preview (masked), sorting, batched export with progress (byte-identical to Python), opt-outs, saved audiences, LRU cache, low-memory mode, session with auto-lock, CLI and benchmark | `engine/audience_engine/`, `core/` |
 | 3c. Offline embedding model | **Done; one download left.** Model: all-MiniLM-L6-v2 (Apache-2.0): 98.2% top-5 vs 61.8% keywords, 4 ms per search in Rust, identical Python/Rust rankings. Tokenizer and ONNX inference in Python (onnxruntime) and Rust (pure `tract-onnx`); pipeline `--model`; blended search; answer key with a stand-in model. Left: `python packaging/fetch_model.py --out models/all-MiniLM-L6-v2` on a machine that can reach huggingface.co (checks pinned SHA-256s) | `engine/audience_engine/{tokenizer,embedder}.py`, `core/src/{tokenizer,embed}.rs`, `bench/search_eval.py` |
 | 4. Desktop app (Tauri) | **Shell done and running on Linux:** the commands in docs/app-api.md over `core::session::Session`, `locked` + `export_progress` events, 30 s auto-lock timer, `--drive` argument, `{code, message}` errors, strict CSP and capabilities; command tests against the answer key; launched under Xvfb and unlocked the test drive. **UI finished (session four):** virtualized results with column picker, location picker, opt-outs by name/ZIP and CSV import, export dialog (columns, destination, show in folder), export log, data info, save dialog, saved audiences reopen as groups, ⌘/Ctrl shortcuts; all 33 commands (24 then; sessions eleven and twelve added 9). **Session five:** window created in code so all web view files go to the drive's `tmp/webview` (nothing on the host, proven by `scripts/linux-session-audit.sh`); Windows and macOS type-check cleanly (`scripts/cross-check.sh`). **Session six:** restyled to the chosen Light design. **Session nine:** the approved **DataX** design (docs/ui-screens.md): DataX brand and app name (DataX.exe / DataX.app / DataX.AppImage), new icons, view builder with graphite match summary, contact flags until revealed, export output summary, and a loading system built from the logo (tile loader, timers, skeleton lines). **CI on GitHub (session six):** quick and full suites pass on Ubuntu 22.04, macOS 15 and Windows 2022, including the answer key and app command tests. **Session ten:** Settings screen (change the passphrase, session, About), Stop export, a Matches column (which rules each record meets), count-change chip. **Session twelve:** export presets, Export from Compare views, opt-out activity log, saved view folders and notes, pinned/resized columns kept per saved view, first-run guide, light/dark button in the top bar. **Not yet:** running by hand on a Mac or Windows PC | `app/src-tauri/`, `app/ui/` |
 | 5. Portable packaging | **Release workflow and drive assembly written:** `.github/workflows/package.yml` (AppImage, universal Mac app, portable Windows exe, CLI for each; signs/notarizes when secrets exist), `packaging/assemble_drive.py` (apps onto the drive + `MANIFEST.sha256`), launcher, START HERE. `packaging/make_source.py` builds `source/` (project + vendored crates + npm cache for 4 platforms + Python 3.12 wheels); offline rebuild proven. The workflow downloads the WebView2 Fixed Version runtime and puts it next to the Windows exe (pin `WEBVIEW2_CAB_URL`/`WEBVIEW2_CAB_SHA256` repo variables). Not yet: run on real machines, certificates | docs/cross-platform.md, docs/evergreen.md |
 | 6. Real data | Waiting on inputs from the data engineers | see SPEC.md last section |
 
-Tests (all passing on 2026-12-19, session thirteen: shared thesaurus, typo tolerance, multi-pick, category ticks, team user guide; CI runs them on all three OSes):
+Tests (Python, Rust, app commands and answer key last run 2026-12-30, session fourteen; UI and layout 2026-12-19, session thirteen: shared thesaurus, typo tolerance, multi-pick, category ticks, team user guide; CI runs them on all three OSes):
 
 | Suite | Command | Count |
 | --- | --- | --- |
 | Everything, any OS | `python scripts/verify_all.py` (`--quick` skips the DuckDB suites) | every suite below except cross-check and the session audit, one line each |
-| Python engine + pipeline | `python -m pytest -q tests` | 175 (adds the shared thesaurus, edit distance, typo matches and their lower weight, numbers never typo-matched; export presets, the opt-out activity log (adds, imports, removals), saved view note/folder/layout and their carry-over on refresh; opt-out removal (logged, per request), passphrase change incl. the CLI, a manifest written on Windows and a refresh after it, matched rules; wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
+| Python engine + pipeline | `python -m pytest -q tests` | 189 (adds the guided data day end to end with its guards, residents left out by state, CSVs without a header row; the shared thesaurus, edit distance, typo matches and their lower weight, numbers never typo-matched; export presets, the opt-out activity log (adds, imports, removals), saved view note/folder/layout and their carry-over on refresh; opt-out removal (logged, per request), passphrase change incl. the CLI, a manifest written on Windows and a refresh after it, matched rules; wide deliveries: header sheet -> layout -> reshape vs an oracle from the wide files -> build, incl. mobile ad IDs and opted-in emails; refresh and delta updates, export layouts, insight, category browsing, messy deliveries, drive damage; 1 skipped without `tokenizers`, the Hugging Face tokenizer cross-check) |
 | Rust, no DuckDB | `cd core && cargo test` | 18 (Python-written wrapped keys, parser, search incl. typos and thesaurus, RAM, drive finding incl. drive letters, cross-language crypto + bitmaps, tokenizer) |
 | Rust, full | `python tests/golden/make_golden.py --check --keep /tmp/golden-drive` then `AUD_GOLDEN_DRIVE=/tmp/golden-drive cargo test --release --features db` | 42 (adds typo and thesaurus search; export presets, the opt-out activity log, saved view note/folder/layout; opt-out removal, passphrase change vs `verify_drive.py`, export stop, matched rules, insight and category browsing; reach, answer key incl. column exports, opt-outs and model searches, store, session, embeddings vs Python) |
 | UI | `cd app/ui && npm install && npm test` | 110 (typo-tolerant search on the mock, Shift multi-pick and "Added" marks, Browse categories when nothing matches, ticking category traits into one any-of rule or separate rules, ticks cleared on a record-type change; export presets, Export from Compare, opt-out activity, saved view folders and notes, pinned and resized columns kept per saved view, first-run guide; opt-out removal, export history Delete and Export again, the auto-lock warning, saved view rename/duplicate, undo/redo, shortcuts sheet, Compare views, dark theme, grouped and marked suggestions with recent picks; search type All/Traits/Places and the Search button, Clear all, export history Open view / Show in folder, Settings and passphrase change, Stop export, Matches column, count-change chip, builder + masking + groups round-trip vs Python cases, 16 end-to-end flows on the mock, export-dialog contract snapshots (the arguments sent to the core), loading helpers, window guards, crash screen) |
@@ -180,6 +180,7 @@ packaging/make_source.py   build source/: project + vendored crates, npm cache, 
 scripts/cross-check.sh     type-check core + app for Windows and macOS from Linux
 scripts/verify_all.py      run every developer suite, any OS (`--quick`, `--only`)
 docs/LOCAL-HANDOFF-PROMPT.md  one prompt for a Claude Code session on your own computer, end to end
+scripts/data_day.py        the guided data day: receive, check, build, apps, copy, status (any OS)
 scripts/ready.py           data-day readiness: checks the build machine, rehearses the day on synthetic data
 docs/DATA-DAY.md           one-page data-day card (full steps: docs/real-data-runbook.md)
 scripts/linux-session-audit.sh  prove a full app session leaves nothing on the host, no network
@@ -360,6 +361,19 @@ app/linux/DataX.AppImage + audience-core   and  start-linux.sh at the top
 - **Picking several traits:** Shift+Enter / Shift+click in the search, and tick boxes in All
   categories (one any-of rule, or a rule each). Both only build ordinary rules; AND/OR/EXCLUDE
   and precedence are unchanged.
+
+## Decisions made in session fourteen
+
+- **Guided data day** (`scripts/data_day.py`): one command per step on any OS, over the same
+  scripts as the runbook. The arrival drive is only read; every copy is read back (SHA-256);
+  `copy` refuses a drive that holds anything else, so readable data never sits beside the
+  database. With `CLAUDECODE` set it refuses any delivery not marked synthetic (hard rule 1).
+- **`residents_left_out`** in `compliance.yaml` leaves out everyone who lives in the listed
+  states (unknown states too, by default). `states: null` means undecided and a real build
+  refuses; `[]` means nobody. Florida was added to the consent states. Both come from Exact
+  Match's notice of December 2026; the data team confirms them.
+- **CSV files without a header row are refused** (`raw_files.looks_like_data`) before any
+  "column name" is printed, because those names would be a person's data.
 
 ## Next steps, in order
 

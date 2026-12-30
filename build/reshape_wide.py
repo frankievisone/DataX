@@ -467,7 +467,7 @@ class Reshaper:
 
 
 def load_layout(path):
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         layout = yaml.safe_load(f) or {}
     unknown = set(layout) - {"max_values", "person", "business", "suppression", "unused_tables"}
     if unknown:

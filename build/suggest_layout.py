@@ -103,7 +103,7 @@ def side_kind(table: str):
 
 
 def load_hints(path):
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
     return [(re.compile(h["match"], re.I), h["category"]) for h in cfg.get("sensitive_column_hints") or []]
 

@@ -123,7 +123,7 @@ def suggest(tables: dict[str, list[str]]) -> tuple[dict, list[str]]:
 
 def read_headers_file(path: str) -> dict[str, list[str]]:
     tables = {}
-    with open(path) as f:
+    with open(path, encoding="utf-8-sig") as f:
         for line in f:
             if ":" in line and not line.strip().startswith("#"):
                 t, cols = line.split(":", 1)
@@ -147,6 +147,9 @@ def read_delivery_headers(raw: str) -> dict[str, list[str]]:
             continue
         sql = raw_files.Delivery._read(files)
         tables[stem] = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {sql}").fetchall()]
+        if raw_files.looks_like_data(tables[stem]):
+            sys.exit(f"{entry}: the first row looks like data, not column names. Ask for the file "
+                     "with a header row. (Nothing from it is shown here.)")
     return tables
 
 

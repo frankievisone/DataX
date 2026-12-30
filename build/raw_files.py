@@ -57,10 +57,22 @@ def _kind(path):
     return "parquet" if path.endswith(".parquet") else "csv"
 
 
+def looks_like_data(columns):
+    """True when "column names" look like a row of data: a CSV without a header row. Column
+    names are printed and shared, so a first row of real values must never pass as names."""
+    def odd(c):
+        c = str(c).strip()
+        digits = sum(ch.isdigit() for ch in c)
+        return not c or "@" in c or c[0].isdigit() or digits >= 7
+    columns = list(columns)
+    return bool(columns) and (sum(map(odd, columns)) >= max(1, len(columns) * 0.1)
+                              or any("@" in str(c) for c in columns))
+
+
 def load_mapping(path):
     if not path:
         return {"files": {}, "columns": {}}
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         m = yaml.safe_load(f) or {}
     unknown = set(m) - {"files", "columns"}
     if unknown:

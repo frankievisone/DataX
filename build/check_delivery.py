@@ -55,7 +55,8 @@ class Report:
     def blocking(self):
         return [i for i in self.items if i["level"] == FAIL]
 
-    def print(self, out=sys.stdout):
+    def print(self, out=None):
+        out = out or sys.stdout
         order = {FAIL: 0, WARN: 1, INFO: 2}
         for i in sorted(self.items, key=lambda i: order[i["level"]]):
             n = f" ({i['count']:,})" if isinstance(i["count"], int) else ""
@@ -171,7 +172,9 @@ def check(raw, compliance_path, build_date=None, quick=False, con=None, delivery
             continue
         present.add(name)
         extra = [c for c in types[name] if c not in cols]
-        if extra:
+        if extra and raw_files.looks_like_data(types[name]):
+            rep.add(FAIL, name, "the first row looks like data, not column names: ask for the file with a header row")
+        elif extra:
             rep.add(INFO, name, f"extra columns, ignored by the build: {extra}")
         if name not in counts:
             rep.add(WARN, name, "no row count in manifest.json")

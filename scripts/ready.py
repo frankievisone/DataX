@@ -29,6 +29,7 @@ for sub in ("engine", "build", "synth", "packaging"):
 
 PASS = "synthetic rehearsal passphrase"
 results = []  # (level, text)
+todo = []     # decisions only people can make; the real build refuses to start without them
 
 
 def say(level, text):
@@ -138,6 +139,10 @@ def check_compliance():
     else:
         say("WARN", "compliance.yaml is NOT confirmed yet (confirmed_by_data_team: false): the real "
             "build refuses to run until the data team confirms it")
+        todo.append("compliance.yaml: the data team confirms it (confirmed_by_data_team: true)")
+    if (cfg.get("residents_left_out") or {}).get("states") is None:
+        say("WARN", "compliance.yaml residents_left_out is undecided: the real build refuses to run until it is")
+        todo.append("compliance.yaml: decide residents_left_out (states whose residents are left out, or [])")
 
 
 def rehearse(people, model, tmp):
@@ -230,7 +235,14 @@ def main(argv=None):
     fails = [t for lvl, t in results if lvl == "FAIL"]
     warns = [t for lvl, t in results if lvl == "WARN"]
     print(f"\n{len(fails)} to fix, {len(warns)} warning(s).")
-    print("READY for data day." if not fails else "NOT READY: fix the FAIL lines above, then run this again.")
+    if fails:
+        print("NOT READY: fix the FAIL lines above, then run this again.")
+    elif todo:
+        print("This computer is READY for data day. The real build will still refuse to start until:")
+        for t in todo:
+            print(f"  - {t}")
+    else:
+        print("READY for data day.")
     return 1 if fails else 0
 
 

@@ -27,7 +27,7 @@ apply_future_rules: true
 sensitive_rules:
   - name: consent_states_core_sensitive
     categories: [ethnicity, religion, health, sexual_orientation, gender_identity, immigration_status]
-    states: [CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OR, RI, TX, VA]
+    states: [CO, CT, DE, FL, IN, KY, MD, MN, MT, NE, NH, NJ, OR, RI, TX, VA]
     effective_from: null
   - name: oklahoma
     categories: [ethnicity, religion, health, sexual_orientation, gender_identity, immigration_status]
@@ -43,6 +43,19 @@ sensitive_rules:
     states: [CO]
     effective_from: null
   # Categories Exact Match withholds for everyone, if any, use states: [ALL].
+
+# DECISION NEEDED. People who live in these states are left out of the drive completely.
+# Exact Match's notice (December 2026) says residents of CA, CT, OR and VT are not delivered
+# (company policy). For the same rule here write:  states: [CA, CT, OR, VT]
+# To leave nobody out for where they live write:   states: []
+# While this is empty (null) a real build refuses to start.
+# The same notice also leaves out sole-proprietor businesses with an address in those states.
+# Our format has no sole-proprietor column, so ask the data team to leave them out of the files.
+residents_left_out:
+  states: null
+  # With states listed: also leave out people whose state is missing or not a USPS code,
+  # because they might live in one of them.
+  leave_out_when_state_unknown: true
 
 # Every sensitive_category in the person trait catalog must be named above or here, or the
 # build refuses to run: a spelling or capitalisation difference ("Health" vs "health")

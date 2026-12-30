@@ -1,51 +1,61 @@
 # Data day, one page
 
-The full steps, with the reasons, are in `docs/real-data-runbook.md`. This is the short
-version to keep open on the day. **No Claude or other AI tool on the data**: the only thing
-from the real data you may share is the `check_delivery.py` report (counts only).
+One guided command per step, the same on Windows, Mac and Linux. Each step says what to do
+next and stops if something is wrong. The reasons and the by-hand commands are in
+`docs/real-data-runbook.md`.
+
+**Do this yourself in an ordinary terminal, with Claude Code closed.** Never give the data to
+Claude or any other AI tool. You may share the column names (`~/build/headers.txt`) and the
+delivery report (`~/build/delivery-check.json`): they hold names and counts only.
+
+## The drive the data arrives on
+
+- **Do not format it, and do not put DataX on it.** It holds readable data.
+- Plug it in only for the `receive` step, then unplug it and lock it away until the finished
+  drive and both backups are checked.
+- The finished database goes on a **different, empty** drive. If you only have one drive and
+  the data arrived on it, buy or borrow another before the `copy` step.
 
 ## Before the data arrives
 
-1. The data team has confirmed `compliance.yaml` (`confirmed_by_data_team: true`) and every
-   `sensitive_category` they use is named in it. You have the licence OK in writing.
-2. On the build machine (64 GB+ RAM, 2 TB+ free, disk encryption on), with internet:
+1. **Decisions in `compliance.yaml`** (the build refuses to start without them):
+   the data team confirms the rules (`confirmed_by_data_team: true`), and
+   `residents_left_out` lists the states whose residents are left out, or `[]` for none.
+   You also have the licence OK in writing.
+2. **The computer** (64 GB+ RAM recommended, 200 GB+ free at the very least and 2 TB
+   recommended, disk encryption on), with internet, in the project folder:
    ```bash
    pip install -r requirements.txt
    python -c "import duckdb; duckdb.connect().execute('INSTALL httpfs')"
    python packaging/fetch_model.py --out ~/build/models/all-MiniLM-L6-v2
    python scripts/ready.py --model ~/build/models/all-MiniLM-L6-v2 --work ~/build
    ```
-   `ready.py` must end with **READY for data day.** (It rehearses the whole day on
-   synthetic data in a few minutes and deletes what it made.)
-3. The three app builds (`datax-<os>.tar.gz`) are downloaded from the latest
-   `package` run (GitHub, Actions tab).
-4. If the files use their own names (not `people.parquet`, `source_person_id`...): draft a
-   mapping from the header list (names only, safe to share) and check every line:
-   `python build/suggest_mapping.py --headers headers.txt > ~/build/mapping.yaml`.
-   Then add `--mapping ~/build/mapping.yaml` to steps 1 and 2 below.
-5. If the delivery is **wide** (a column per trait, side tables for names, emails, phones and
-   addresses): draft the layout from the vendor's header sheet and check every line, above all
-   the `TO REVIEW` list of sensitive columns (docs/raw-format.md, "Wide deliveries"):
-   `python build/suggest_layout.py --headers headers.csv > ~/build/layout.yaml`.
-   On the day, run step 0 first and use `~/build/raw` from it.
-6. The SanDisk drive and two backup drives are formatted exFAT. The passphrase (5+ random words) is
-   written down twice, stored in two places.
+   `ready.py` rehearses the day on synthetic data. It must say the computer is **READY**, and
+   it lists any decision still open.
+3. **The app builds:** download `datax-windows`, `datax-mac` and `datax-linux` from the latest
+   `package` run (GitHub, Actions tab) into `~/build/apps`. Leave them zipped.
+4. **The drives:** the empty main drive (named `DATAX`) and two backups, formatted exFAT.
+5. **The passphrase:** 5+ random words, written down twice, stored in two places.
+
+On Windows, `~` is your user folder: write `$HOME\build` in PowerShell.
 
 ## On the day
 
-| Step | Command | Must say |
+| Step | Command | What it does |
 | --- | --- | --- |
-| 0. Wide delivery only: reshape | `python build/reshape_wide.py --raw ~/build/wide --layout ~/build/layout.yaml --out ~/build/raw --memory-limit 48GB --report ~/build/reshape-report.json` | the row counts, then `next: ...check_delivery` |
-| 1. Check the delivery | `python build/check_delivery.py --raw ~/build/raw` | `0 blocking problem(s)` |
-| 2. Build | `python build/pipeline.py --raw ~/build/raw --out ~/build/AUDIENCE --work ~/build/spill --memory-limit 48GB --model ~/build/models/all-MiniLM-L6-v2` | `verify: checks=8, problems=0` |
-| 3. Smoke test | `cd engine && AUD_DRIVE=~/build/AUDIENCE python -m audience_engine.cli count --expr 'geo.state=OH'` | a sensible count |
-| 4. Apps onto the drive | unpack the three `.tar.gz` builds with `tar -xzf`, then `python packaging/assemble_drive.py --drive ~/build/AUDIENCE ...` (runbook step 6 has the full command) | no errors |
-| 5. Copy to the SanDisk drive, verify | `python build/verify_drive.py /Volumes/DATAX/AUDIENCE` | `All files match.` |
-| 6. Open the app from the SanDisk drive | double-click (Mac: right-click > Open the first time; Windows: More info > Run anyway) | unlocks, counts |
-| 7. Backups | copy to both, `verify_drive.py` on each | `All files match.` |
-| 8. Clean up | delete `~/build/raw`, `~/build/spill`, `~/build/AUDIENCE`, empty the trash | |
+| 1 | `python scripts/data_day.py receive --from <drive>` | copies the data off its drive, compares every file, and works out its format. `<drive>` is e.g. `E:\` or `/Volumes/NAME` |
+| 2 | `python scripts/data_day.py check` | checks the delivery; must end with `0 blocking problem(s)`. If step 1 drafted a mapping or layout, check every line of it first, then add `--reviewed` |
+| 3 | `python scripts/data_day.py build` | asks for the passphrase, builds and verifies the encrypted database, prints a few counts to look at. This is the long step |
+| 4 | `python scripts/data_day.py apps` | adds the three apps and the guides |
+| 5 | `python scripts/data_day.py copy --to <empty drive>` | copies it and reads every file back; must end with `DONE` |
+| 6 | open the app from the drive | Mac: right-click > Open the first time. Windows: More info > Run anyway. Unlock, search, count |
+| 7 | step 5 again for each backup drive | |
+| 8 | clean up | delete `~/build` (raw, wide, spill, AUDIENCE) and empty the trash |
 
-Set `--memory-limit` to about 75% of the machine's RAM.
+Lost your place? `python scripts/data_day.py status`. Any step can be run again safely.
+
+**If the files are Excel (.xlsx), zipped or .txt**, step 1 says so and copies nothing. Ask for
+CSV or Parquet: Excel cuts files off at 1,048,576 rows and drops leading zeros from ZIPs.
 
 **Rehearsal at 10 M people in the vendor's wide format** (synthetic, your header sheet's
 columns at its Ohio fill rates, about 82 traits per person; 4 vCPUs, 15 GB RAM,
@@ -59,7 +69,7 @@ hours, database about 21 GB. Bigger machines are faster. Temp space stays near o
 bucket's worth because the build works one bucket at a time, but leave **at least 200 GB
 free** on the build machine for the wide files, the reshaped files, the database and temp.
 
-**If step 1 fails:** fix the delivery (or ask the data engineers), not the code. The report
+**If the check fails:** fix the delivery (or ask the data engineers), not the code. The report
 says what is wrong and gives a query to see the rows yourself. You may paste the report into
 Claude for help; never paste the rows.
 

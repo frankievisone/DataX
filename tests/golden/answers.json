@@ -511,10 +511,10 @@
       "expr": "religion.Christian",
       "employer_expr": null,
       "description": "People: religion.Christian",
-      "count": 1537,
+      "count": 1387,
       "reach": {
-        "email": 1306,
-        "phone": 1150
+        "email": 1175,
+        "phone": 1039
       },
       "first_keys": [
         0,
@@ -593,10 +593,10 @@
       "expr": "religion.Christian AND \"affinity.News>Conservative Talk Radio\"",
       "employer_expr": null,
       "description": "People: religion.Christian AND affinity.News>Conservative Talk Radio",
-      "count": 92,
+      "count": 86,
       "reach": {
-        "email": 75,
-        "phone": 71
+        "email": 71,
+        "phone": 67
       },
       "first_keys": [
         94,
@@ -4476,7 +4476,7 @@
     },
     {
       "entity": "person",
-      "count": 1537,
+      "count": 1387,
       "everyone": 5572,
       "breakdowns": [
         {
@@ -4487,11 +4487,6 @@
               "value": "CA",
               "count": 260,
               "everyone": 649
-            },
-            {
-              "value": "FL",
-              "count": 150,
-              "everyone": 398
             },
             {
               "value": "NY",
@@ -4661,42 +4656,42 @@
           "values": [
             {
               "value": "18-24",
-              "count": 91,
+              "count": 76,
               "everyone": 377
             },
             {
               "value": "25-34",
-              "count": 206,
+              "count": 190,
               "everyone": 694
             },
             {
               "value": "35-44",
-              "count": 183,
+              "count": 165,
               "everyone": 703
             },
             {
               "value": "45-54",
-              "count": 199,
+              "count": 176,
               "everyone": 738
             },
             {
               "value": "55-64",
-              "count": 189,
+              "count": 174,
               "everyone": 686
             },
             {
               "value": "65-74",
-              "count": 178,
+              "count": 164,
               "everyone": 638
             },
             {
               "value": "75+",
-              "count": 454,
+              "count": 407,
               "everyone": 1562
             },
             {
               "value": "Unknown",
-              "count": 37,
+              "count": 35,
               "everyone": 174
             }
           ]
@@ -4707,17 +4702,17 @@
           "values": [
             {
               "value": "Female",
-              "count": 753,
+              "count": 688,
               "everyone": 2787
             },
             {
               "value": "Male",
-              "count": 738,
+              "count": 662,
               "everyone": 2613
             },
             {
               "value": "Other",
-              "count": 46,
+              "count": 37,
               "everyone": 172
             }
           ]
@@ -4725,7 +4720,7 @@
       ],
       "profile": {
         "sample_every": 3,
-        "audience": 513,
+        "audience": 466,
         "everyone": 1858,
         "min_count": 10,
         "too_small": false,
@@ -4734,7 +4729,7 @@
             "code": "intent.Filler>Topic 0007",
             "label": "Synthetic interest topic 0007",
             "domain": "intent",
-            "count": 12,
+            "count": 11,
             "everyone": 21,
             "in_definition": false
           },
@@ -4742,7 +4737,7 @@
             "code": "intent.Filler>Topic 0018",
             "label": "Synthetic interest topic 0018",
             "domain": "intent",
-            "count": 13,
+            "count": 11,
             "everyone": 26,
             "in_definition": false
           },
@@ -4750,31 +4745,47 @@
             "code": "intent.Filler>Topic 0033",
             "label": "Synthetic interest topic 0033",
             "domain": "intent",
-            "count": 11,
+            "count": 10,
             "everyone": 27,
+            "in_definition": false
+          },
+          {
+            "code": "affinity.Outdoors>Fishing",
+            "label": "Fishing enthusiast",
+            "domain": "affinity",
+            "count": 53,
+            "everyone": 156,
             "in_definition": false
           },
           {
             "code": "intent.Filler>Topic 0016",
             "label": "Synthetic interest topic 0016",
             "domain": "intent",
-            "count": 22,
+            "count": 19,
             "everyone": 56,
             "in_definition": false
           },
           {
-            "code": "intent.Filler>Topic 0005",
-            "label": "Synthetic interest topic 0005",
+            "code": "intent.Filler>Topic 0029",
+            "label": "Synthetic interest topic 0029",
             "domain": "intent",
-            "count": 11,
-            "everyone": 28,
+            "count": 10,
+            "everyone": 30,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Finance",
+            "label": "Job function: Finance",
+            "domain": "employment",
+            "count": 51,
+            "everyone": 154,
             "in_definition": false
           },
           {
             "code": "intent.Filler>Topic 0015",
             "label": "Synthetic interest topic 0015",
             "domain": "intent",
-            "count": 19,
+            "count": 16,
             "everyone": 49,
             "in_definition": false
           },
@@ -4782,56 +4793,8 @@
             "code": "intent.Filler>Topic 0014",
             "label": "Synthetic interest topic 0014",
             "domain": "intent",
-            "count": 19,
+            "count": 16,
             "everyone": 51,
-            "in_definition": false
-          },
-          {
-            "code": "intent.Filler>Topic 0029",
-            "label": "Synthetic interest topic 0029",
-            "domain": "intent",
-            "count": 11,
-            "everyone": 30,
-            "in_definition": false
-          },
-          {
-            "code": "affinity.Outdoors>Fishing",
-            "label": "Fishing enthusiast",
-            "domain": "affinity",
-            "count": 56,
-            "everyone": 156,
-            "in_definition": false
-          },
-          {
-            "code": "employment.job_function=Finance",
-            "label": "Job function: Finance",
-            "domain": "employment",
-            "count": 52,
-            "everyone": 154,
-            "in_definition": false
-          },
-          {
-            "code": "intent.Filler>Topic 0032",
-            "label": "Synthetic interest topic 0032",
-            "domain": "intent",
-            "count": 35,
-            "everyone": 106,
-            "in_definition": false
-          },
-          {
-            "code": "employment.job_function=Engineering",
-            "label": "Job function: Engineering",
-            "domain": "employment",
-            "count": 61,
-            "everyone": 188,
-            "in_definition": false
-          },
-          {
-            "code": "intent.Filler>Topic 0006",
-            "label": "Synthetic interest topic 0006",
-            "domain": "intent",
-            "count": 23,
-            "everyone": 72,
             "in_definition": false
           },
           {
@@ -4843,35 +4806,11 @@
             "in_definition": false
           },
           {
-            "code": "intent.Filler>Topic 0001",
-            "label": "Synthetic interest topic 0001",
+            "code": "intent.Filler>Topic 0032",
+            "label": "Synthetic interest topic 0032",
             "domain": "intent",
-            "count": 34,
-            "everyone": 112,
-            "in_definition": false
-          },
-          {
-            "code": "intent.Filler>Topic 0017",
-            "label": "Synthetic interest topic 0017",
-            "domain": "intent",
-            "count": 35,
-            "everyone": 116,
-            "in_definition": false
-          },
-          {
-            "code": "intent.Filler>Topic 0030",
-            "label": "Synthetic interest topic 0030",
-            "domain": "intent",
-            "count": 24,
-            "everyone": 80,
-            "in_definition": false
-          },
-          {
-            "code": "intent.Filler>Topic 0021",
-            "label": "Synthetic interest topic 0021",
-            "domain": "intent",
-            "count": 31,
-            "everyone": 104,
+            "count": 32,
+            "everyone": 106,
             "in_definition": false
           },
           {
@@ -4883,11 +4822,67 @@
             "in_definition": false
           },
           {
-            "code": "employment.job_level=Unknown",
-            "label": "Job level: Unknown",
+            "code": "intent.Finance>Mortgages",
+            "label": "Shopping for a mortgage",
+            "domain": "intent",
+            "count": 12,
+            "everyone": 41,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0001",
+            "label": "Synthetic interest topic 0001",
+            "domain": "intent",
+            "count": 32,
+            "everyone": 112,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0025",
+            "label": "Synthetic interest topic 0025",
+            "domain": "intent",
+            "count": 30,
+            "everyone": 105,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Engineering",
+            "label": "Job function: Engineering",
             "domain": "employment",
-            "count": 199,
-            "everyone": 671,
+            "count": 53,
+            "everyone": 188,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0006",
+            "label": "Synthetic interest topic 0006",
+            "domain": "intent",
+            "count": 20,
+            "everyone": 72,
+            "in_definition": false
+          },
+          {
+            "code": "intent.Filler>Topic 0021",
+            "label": "Synthetic interest topic 0021",
+            "domain": "intent",
+            "count": 28,
+            "everyone": 104,
+            "in_definition": false
+          },
+          {
+            "code": "employment.job_function=Operations",
+            "label": "Job function: Operations",
+            "domain": "employment",
+            "count": 46,
+            "everyone": 171,
+            "in_definition": false
+          },
+          {
+            "code": "education.education=High School",
+            "label": "High School",
+            "domain": "education",
+            "count": 146,
+            "everyone": 543,
             "in_definition": false
           }
         ],
@@ -4896,7 +4891,7 @@
             "code": "household.has_children_in_household=false",
             "label": "No children in household",
             "domain": "household",
-            "count": 330,
+            "count": 302,
             "everyone": 1194,
             "in_definition": false
           },
@@ -4904,7 +4899,7 @@
             "code": "household.is_home_owner=true",
             "label": "Homeowner",
             "domain": "household",
-            "count": 307,
+            "count": 280,
             "everyone": 1156,
             "in_definition": false
           },
@@ -4912,7 +4907,7 @@
             "code": "household.is_home_owner=false",
             "label": "Renter",
             "domain": "household",
-            "count": 206,
+            "count": 186,
             "everyone": 702,
             "in_definition": false
           },
@@ -4920,7 +4915,7 @@
             "code": "employment.job_level=Unknown",
             "label": "Job level: Unknown",
             "domain": "employment",
-            "count": 199,
+            "count": 177,
             "everyone": 671,
             "in_definition": false
           },
@@ -4928,7 +4923,7 @@
             "code": "employment.job_function=Unknown",
             "label": "Job function: Unknown",
             "domain": "employment",
-            "count": 192,
+            "count": 174,
             "everyone": 734,
             "in_definition": false
           },
@@ -4936,7 +4931,7 @@
             "code": "household.has_children_in_household=true",
             "label": "Children in household",
             "domain": "household",
-            "count": 183,
+            "count": 164,
             "everyone": 664,
             "in_definition": false
           },
@@ -4944,7 +4939,7 @@
             "code": "education.education=High School",
             "label": "High School",
             "domain": "education",
-            "count": 160,
+            "count": 146,
             "everyone": 543,
             "in_definition": false
           },
@@ -4952,7 +4947,7 @@
             "code": "affinity.Pets>Dog Owners",
             "label": "Dog owner",
             "domain": "affinity",
-            "count": 159,
+            "count": 143,
             "everyone": 554,
             "in_definition": false
           },
@@ -4960,7 +4955,7 @@
             "code": "education.education=Bachelor's Degree",
             "label": "Bachelor's Degree",
             "domain": "education",
-            "count": 151,
+            "count": 136,
             "everyone": 581,
             "in_definition": false
           },
@@ -4968,7 +4963,7 @@
             "code": "employment.job_level=Entry",
             "label": "Job level: Entry",
             "domain": "employment",
-            "count": 134,
+            "count": 126,
             "everyone": 514,
             "in_definition": false
           }
@@ -4977,7 +4972,7 @@
     },
     {
       "entity": "person",
-      "count": 92,
+      "count": 86,
       "everyone": 5572,
       "breakdowns": [
         {
@@ -5003,11 +4998,6 @@
               "value": "IL",
               "count": 7,
               "everyone": 235
-            },
-            {
-              "value": "FL",
-              "count": 6,
-              "everyone": 398
             },
             {
               "value": "MI",
@@ -5112,12 +5102,12 @@
             },
             {
               "value": "35-44",
-              "count": 19,
+              "count": 17,
               "everyone": 703
             },
             {
               "value": "45-54",
-              "count": 16,
+              "count": 15,
               "everyone": 738
             },
             {
@@ -5127,12 +5117,12 @@
             },
             {
               "value": "65-74",
-              "count": 9,
+              "count": 8,
               "everyone": 638
             },
             {
               "value": "75+",
-              "count": 21,
+              "count": 19,
               "everyone": 1562
             },
             {
@@ -5148,17 +5138,17 @@
           "values": [
             {
               "value": "Female",
-              "count": 47,
+              "count": 45,
               "everyone": 2787
             },
             {
               "value": "Male",
-              "count": 43,
+              "count": 40,
               "everyone": 2613
             },
             {
               "value": "Other",
-              "count": 2,
+              "count": 1,
               "everyone": 172
             }
           ]
@@ -7344,24 +7334,24 @@
             "label": "Christian",
             "domain": "religion",
             "name": "segment",
-            "size": 1537,
-            "availability_note": "Withheld for residents of AL, CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
+            "size": 1387,
+            "availability_note": "Withheld for residents of AL, CO, CT, DE, FL, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
           },
           {
             "code": "religion.Catholic",
             "label": "Catholic",
             "domain": "religion",
             "name": "segment",
-            "size": 720,
-            "availability_note": "Withheld for residents of AL, CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
+            "size": 647,
+            "availability_note": "Withheld for residents of AL, CO, CT, DE, FL, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
           },
           {
             "code": "religion.Jewish",
             "label": "Jewish",
             "domain": "religion",
             "name": "segment",
-            "size": 66,
-            "availability_note": "Withheld for residents of AL, CO, CT, DE, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
+            "size": 59,
+            "availability_note": "Withheld for residents of AL, CO, CT, DE, FL, IN, KY, MD, MN, MT, NE, NH, NJ, OK, OR, RI, TX, VA under state privacy laws, so counts are lower than the trait's national size."
           }
         ]
       }

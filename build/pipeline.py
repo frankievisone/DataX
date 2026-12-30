@@ -137,7 +137,15 @@ def load_rules(path: str, build_date: dt.date):
             for st in r["states"]:
                 withheld.append((cat, st))
                 notes.setdefault(cat, set()).add(st)
+    residents = cfg.get("residents_left_out") or {}
+    left_out = residents.get("states")   # None = nobody has decided yet (a real build refuses)
+    bad = [st for st in left_out or [] if st not in USPS]
+    if bad:
+        raise BuildError(f"compliance.yaml residents_left_out: not USPS state codes: {bad}")
     return {
+        "left_out_states": sorted(left_out or []),
+        "left_out_decided": left_out is not None,
+        "left_out_unknown": bool(residents.get("leave_out_when_state_unknown", True)),
         "confirmed": bool(cfg.get("confirmed_by_data_team", False)),
         "birth_cutoff": cutoff,
         "extra_years": extra,
@@ -159,6 +167,9 @@ def known_limits(cfg, withheld):
     """Lines for the app's Data info page: the rules applied, then compliance.yaml known_limits."""
     age = int(cfg.get("age", {}).get("minimum_age", 18))
     out = [f"Nobody under {age} is included."]
+    left_out = (cfg.get("residents_left_out") or {}).get("states")
+    if left_out:
+        out.append(f"People who live in {', '.join(sorted(left_out))} are not included.")
     if withheld:
         out.append("Religion and other sensitive traits are withheld for residents of some states "
                    "under state privacy laws, so their counts are lower than the trait's national "
@@ -253,6 +264,20 @@ def create_views(con, raw):
     con.execute(f"CREATE OR REPLACE TEMP TABLE carried_hashes AS SELECT {'TRUE' if carried else 'FALSE'} AS present")
 
 
+def left_out_sql(rules):
+    """SQL condition for people left out because of where they live, or None. The state is
+    compared trimmed and upper-cased so " ca" can't slip past; anything that still isn't a
+    USPS code ("California") counts as unknown."""
+    if not rules["left_out_states"]:
+        return None
+    st = "upper(trim(coalesce(state, '')))"
+    states = ", ".join(f"'{x}'" for x in rules["left_out_states"])
+    cond = f"{st} IN ({states})"
+    if rules["left_out_unknown"]:
+        cond += f" OR {st} NOT IN {USPS_SQL}"
+    return f"({cond})"
+
+
 def step_compliance_and_keys(con, rules, log):
     extra = ",".join(str(y) for y in rules["extra_years"]) or "NULL"
     unknown = "TRUE" if rules["exclude_unknown"] else "FALSE"
@@ -264,6 +289,10 @@ def step_compliance_and_keys(con, rules, log):
            OR source_person_id IS NULL OR source_person_id = ''
     """)
     log.step("compliance", removed_under_age=scalar(con, "SELECT count(*) FROM excl_people"))
+    if left_out_sql(rules):
+        con.execute(f"INSERT INTO excl_people SELECT source_person_id, 'residence' FROM raw_people WHERE {left_out_sql(rules)}")
+        log.step("compliance", left_out_by_residence=scalar(
+            con, "SELECT count(DISTINCT source_person_id) FROM excl_people WHERE reason = 'residence'"))
     if rules["suppression"]:
         con.execute("""INSERT INTO excl_people
             SELECT DISTINCT c.source_person_id, 'suppressed' FROM n_person_contacts c
@@ -657,6 +686,11 @@ def step_verify(con, rules, raw, log, sample=1000):
     minors = scalar(con, f"SELECT count(*) FROM tgt.people WHERE birth_year >= {rules['birth_cutoff']} OR birth_year IN ({extra})")
     if minors:
         problems.append(f"{minors} people at or under the age cutoff remain")
+    # 2b. nobody from a state whose residents are left out
+    if left_out_sql(rules):
+        n = scalar(con, f"SELECT count(*) FROM tgt.people WHERE {left_out_sql(rules)}")
+        if n:
+            problems.append(f"{n} people from states that are left out remain")
     # 3. no withheld trait for a listed state (bitmap intersection)
     sens = con.execute("SELECT trait_id, sensitive_category FROM tgt.traits WHERE sensitive_category IS NOT NULL").fetchall()
     state_ids = dict(con.execute("SELECT value, trait_id FROM tgt.traits WHERE domain='geo' AND name='state'").fetchall())
@@ -789,6 +823,9 @@ def main(argv=None):
                          "(confirmed_by_data_team: false). Confirm it before a real build.")
     if not rules["confirmed"] and not synthetic:
         raise BuildError("Unconfirmed compliance rules may only be used with synthetic data.")
+    if not rules["left_out_decided"] and not synthetic:
+        raise BuildError("compliance.yaml residents_left_out: states is still undecided. The data team "
+                         "must list the states whose residents are left out, or write [] for none.")
     if (a.insecure_test_crypto or a.test_kdf) and not synthetic:
         raise BuildError("Test-only crypto flags may only be used with synthetic data.")
 

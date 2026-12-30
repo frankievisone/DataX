@@ -19,7 +19,8 @@ step says "ask me" or something fails that you cannot fix in the code.
 HARD RULES (from CLAUDE.md; never relax them):
 1. Never read, open, list or copy real data. Only synthetic data (from synth/) may be read
    in this session. A drive folder without "synthetic": true in its manifest.json is real:
-   stop and ask me. Never cd into, ls, cat, head or open anything in ~/build/raw,
+   stop and ask me. The drive the data arrives on must not be plugged in during this
+   session: remind me at the start. Never cd into, ls, cat, head or open anything in ~/build/raw,
    ~/build/wide, ~/build/AUDIENCE or the SanDisk drive once real data is there, and never run a
    command on it for me; give me the command to run myself instead.
 2. The finished app makes no network calls: no HTTP clients, telemetry, crash reporters,
@@ -62,7 +63,7 @@ what's missing, and tell me before anything that needs admin rights):
 
 STEP 3. Prove the whole project works here:
   python scripts/verify_all.py
-  It runs every suite (Python 175, Rust 18 + 42 with DuckDB, UI 110, offline check, app
+  It runs every suite (Python 189, Rust 18 + 42 with DuckDB, UI 110, offline check, app
   commands 11, answer key) and must end with "Everything passed." The first run compiles
   DuckDB (15-20 minutes); that is normal. If a step fails, show me its log (the script
   prints the path), find the cause and fix it in the code, keeping rule 5. On Linux also
@@ -92,7 +93,7 @@ STEP 5. Things only this computer can do (the cloud session couldn't):
      python -c "import duckdb; duckdb.connect().execute('INSTALL httpfs')"
   c) Readiness check (rehearses data day on synthetic data and cleans up):
      python scripts/ready.py --model models/all-MiniLM-L6-v2 --work ~/build
-     It must end with "READY for data day." Fix anything it reports, except things only I
+     It must say this computer is READY for data day. Fix anything it reports, except things only I
      can provide (RAM, disk, compliance confirmation): list those for me.
 
 STEP 6. Release builds on GitHub (ask me before each GitHub action):
@@ -127,16 +128,17 @@ CLAUDE.md with what was done here and what is left.
 
 STEP 9. Hand data day to me, then stop. Do not run any of it. Tell me:
   - Before the data: compliance.yaml confirmed by the data team
-    (confirmed_by_data_team: true, every sensitive_category named), a passphrase of 5+
+    (confirmed_by_data_team: true, every sensitive_category named, residents_left_out decided), a passphrase of 5+
     random words written down twice, the SanDisk drive and two backup drives formatted exFAT.
   - If the files use their own column names or the wide format, the mapping/layout is
     drafted from the HEADER LIST ONLY (names, safe to share):
     build/suggest_mapping.py or build/suggest_layout.py, and I check every line.
-  - The day itself: follow docs/DATA-DAY.md step by step in my own terminal (reshape if
-    wide, check_delivery.py, pipeline.py with --model, smoke test, assemble_drive.py,
-    copy to the SanDisk drive, verify_drive.py, open the app, backups, clean up).
+  - The day itself: close Claude Code, open an ordinary terminal and follow docs/DATA-DAY.md:
+    python scripts/data_day.py receive / check / build / apps / copy. (The script refuses to
+    run on real data inside a Claude Code session.) The drive the data arrived on is never
+    formatted and never becomes the DataX drive.
   - The only thing from the real data I may paste back to you is the check_delivery.py
-    report (counts and column names only). If something fails, I'll paste the error text
+    report and headers.txt (counts and column names only). If something fails, I'll paste the error text
     and you fix the code using synthetic data that reproduces it.
   - Later: new data via build/refresh.py (full delivery) or build/update.py (partial),
     both offline, per docs/real-data-runbook.md "Updating the data". The passphrase is
