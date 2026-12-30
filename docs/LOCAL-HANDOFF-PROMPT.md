@@ -1,5 +1,9 @@
 # DataX: one prompt for your own computer, end to end
 
+**Only want to load the data?** You don't need this prompt or Claude: run
+`python scripts/setup_computer.py`, then follow `docs/DATA-DAY.md`. Use the prompt below to also
+test and build the app itself on your computer (Rust, Node and about an hour of installs).
+
 Open a terminal in an empty folder on the build computer (the one with the most RAM and
 disk; it will also build the real drive), start Claude Code there, and paste everything in
 the box below. It takes the project from a fresh clone to a drive that is ready for the

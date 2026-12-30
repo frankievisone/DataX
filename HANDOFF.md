@@ -78,6 +78,7 @@ Install the pinned tools, then run `python scripts/verify_all.py` (section 5).
 step, ending with **Everything passed.** `--quick` skips the DuckDB suites (minutes
 instead of the first 15-20 minute DuckDB compile); `--list` and `--only <step>` run part.
 
+**Set up a build machine in one command:** `python scripts/setup_computer.py` (then docs/DATA-DAY.md).
 **Quickest check on the build machine:** `python scripts/ready.py --model <model folder>`
 checks Python, packages, httpfs, RAM, disk, the model and `compliance.yaml`, then rehearses
 data day on synthetic data. The full developer suites:

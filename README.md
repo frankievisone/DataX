@@ -26,7 +26,7 @@ python scripts/verify_all.py           # everything; the first run compiles Duck
 ```
 
 `verify_all.py` ends with **Everything passed.** Before the real data, run
-`python scripts/ready.py` on the build machine (docs/DATA-DAY.md).
+`python scripts/setup_computer.py` on the build machine, then docs/DATA-DAY.md.
 
 Try the interface in a browser with made-up data: `cd app/ui && npm run dev`, open
 http://localhost:1420, passphrase `demo`.

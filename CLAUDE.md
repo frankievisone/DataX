@@ -180,6 +180,8 @@ packaging/make_source.py   build source/: project + vendored crates, npm cache, 
 scripts/cross-check.sh     type-check core + app for Windows and macOS from Linux
 scripts/verify_all.py      run every developer suite, any OS (`--quick`, `--only`)
 docs/LOCAL-HANDOFF-PROMPT.md  one prompt for a Claude Code session on your own computer, end to end
+scripts/setup_computer.py  one command: Python env, httpfs, search model, app builds, rehearsal
+.github/workflows/rehearsal.yml  setup + whole guided day on clean Windows/macOS/Linux, real model and crypto
 scripts/data_day.py        the guided data day: receive, check, build, apps, copy, status (any OS)
 scripts/ready.py           data-day readiness: checks the build machine, rehearses the day on synthetic data
 docs/DATA-DAY.md           one-page data-day card (full steps: docs/real-data-runbook.md)

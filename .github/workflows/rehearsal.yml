@@ -1,0 +1,55 @@
+name: rehearsal
+# Sets up a clean computer with scripts/setup_computer.py and runs the whole guided data day
+# on synthetic data, with the real search model and secure encryption, on all three OSes.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/setup_computer.py
+      - scripts/data_day.py
+      - scripts/ready.py
+      - packaging/fetch_model.py
+      - requirements.txt
+      - .github/workflows/rehearsal.yml
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      AUD_PASSPHRASE: synthetic rehearsal passphrase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up the computer (one command)
+        run: python scripts/setup_computer.py --skip-apps --work work
+      - name: Make a synthetic arrival drive and stand-in apps
+        shell: bash
+        run: |
+          python scripts/data_day.py --help > /dev/null
+          PY=.venv/bin/python; [ -f .venv/Scripts/python.exe ] && PY=.venv/Scripts/python.exe
+          $PY synth/generate.py --people 50000 --businesses 5000 --out arrived/Delivery
+          mkdir -p work/apps/linux work/apps/windows work/apps/mac/DataX.app empty
+          echo app > work/apps/linux/DataX.AppImage
+          echo app > work/apps/windows/DataX.exe
+          echo app > work/apps/mac/DataX.app/x
+      # Outside .venv on purpose: data_day.py finds it by itself.
+      - run: python scripts/data_day.py --work work receive --from arrived
+      - run: python scripts/data_day.py --work work check
+      - run: python scripts/data_day.py --work work build --synthetic-test
+      - run: python scripts/data_day.py --work work apps
+      - run: python scripts/data_day.py --work work copy --to empty
+      - run: python scripts/data_day.py --work work status
+      - name: Search quality with the real model
+        shell: bash
+        run: |
+          PY=.venv/bin/python; [ -f .venv/Scripts/python.exe ] && PY=.venv/Scripts/python.exe
+          $PY bench/search_eval.py --help | head -30
+          $PY bench/search_eval.py --drive empty/AUDIENCE

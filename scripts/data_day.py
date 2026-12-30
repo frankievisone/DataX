@@ -25,9 +25,11 @@ import csv
 import datetime as dt
 import getpass
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -375,7 +377,12 @@ def build(a, w):
         stop(f"the search model is not in {w.model}. Get it with:\n  python packaging/fetch_model.py "
              f"--out \"{w.model}\"\nor add --no-model to build without it (search by keywords only).")
     if is_synthetic(w.raw) and a.synthetic_test:
-        args += ["--allow-unconfirmed-rules", "--insecure-test-crypto", "--test-kdf"]
+        args += ["--allow-unconfirmed-rules", "--test-kdf"]
+        try:
+            import duckdb
+            duckdb.connect().execute("LOAD httpfs")
+        except duckdb.Error:
+            args.append("--insecure-test-crypto")
     passphrase = os.environ.get("AUD_PASSPHRASE")
     if not passphrase:
         print("Choose the drive's passphrase: 5 or more random words. There is NO recovery without it.")
@@ -512,6 +519,16 @@ def status(a, w):
     print(f"NEXT: python scripts/data_day.py {todo}")
 
 
+def use_venv(argv):
+    """Started with the computer's own Python? Run again with the one setup_computer.py made."""
+    if importlib.util.find_spec("duckdb"):
+        return None
+    py = os.path.join(ROOT, ".venv", *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
+    if not os.path.exists(py) or os.environ.get("DATAX_IN_VENV"):
+        stop("this computer is not set up yet. First: python scripts/setup_computer.py")
+    return subprocess.call([py, os.path.abspath(__file__), *argv], env={**os.environ, "DATAX_IN_VENV": "1"})
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--work", default="~/build", help="folder on this computer's own disk (default ~/build)")
@@ -533,8 +550,9 @@ def main(argv=None):
     p.add_argument("--to", required=True)
     sub.add_parser("status", help="what is done and what is next")
     a = ap.parse_args(argv)
-    if sys.version_info < (3, 12):
-        stop("use Python 3.12 or newer.")
+    rc = use_venv(sys.argv[1:] if argv is None else argv)
+    if rc is not None:
+        return rc
     for stream in (sys.stdout, sys.stderr):  # a Windows console may not know every letter in a file name
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")

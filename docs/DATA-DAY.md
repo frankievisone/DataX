@@ -11,6 +11,9 @@ delivery report (`~/build/delivery-check.json`): they hold names and counts only
 ## The drive the data arrives on
 
 - **Do not format it, and do not put DataX on it.** It holds readable data.
+- If it is locked with a password (BitLocker, or SanDisk's own lock), unlock it yourself when you
+  plug it in. DataX never asks for that password. Don't reuse it as the DataX passphrase, and
+  never type either one into a chat. A BitLocker drive does not open on a Mac by itself.
 - Plug it in only for the `receive` step, then unplug it and lock it away until the finished
   drive and both backups are checked.
 - The finished database goes on a **different, empty** drive. If you only have one drive and
@@ -22,22 +25,24 @@ delivery report (`~/build/delivery-check.json`): they hold names and counts only
    the data team confirms the rules (`confirmed_by_data_team: true`), and
    `residents_left_out` lists the states whose residents are left out, or `[]` for none.
    You also have the licence OK in writing.
-2. **The computer** (64 GB+ RAM recommended, 200 GB+ free at the very least and 2 TB
-   recommended, disk encryption on), with internet, in the project folder:
-   ```bash
-   pip install -r requirements.txt
-   python -c "import duckdb; duckdb.connect().execute('INSTALL httpfs')"
-   python packaging/fetch_model.py --out ~/build/models/all-MiniLM-L6-v2
-   python scripts/ready.py --model ~/build/models/all-MiniLM-L6-v2 --work ~/build
-   ```
-   `ready.py` rehearses the day on synthetic data. It must say the computer is **READY**, and
-   it lists any decision still open.
-3. **The app builds:** download `datax-windows`, `datax-mac` and `datax-linux` from the latest
-   `package` run (GitHub, Actions tab) into `~/build/apps`. Leave them zipped.
+2. **The computer** (64 GB+ RAM recommended; 200 GB free at the very least, 2 TB recommended),
+   with its disk encryption on (BitLocker on Windows, FileVault on a Mac), and internet:
+   - Install Python 3.12 or 3.13 from python.org.
+   - Get the project: on https://github.com/frankievisone/DataX choose Code > Download ZIP and
+     unpack it to a folder that OneDrive or iCloud does not sync, e.g. `C:\DataX`.
+   - Open a terminal in that folder (Windows: right-click the folder > Open in Terminal) and run:
+     ```bash
+     python scripts/setup_computer.py
+     ```
+   It installs everything, fetches the search model and rehearses the day on synthetic data. It
+   must end with **SETUP DONE**, and it lists any decision still open. Safe to run again.
+3. **The app builds:** setup downloads them if the GitHub command line is signed in. Otherwise it
+   says where to get the three files; put them in `build\apps` in your user folder, still zipped.
 4. **The drives:** the empty main drive (named `DATAX`) and two backups, formatted exFAT.
 5. **The passphrase:** 5+ random words, written down twice, stored in two places.
 
-On Windows, `~` is your user folder: write `$HOME\build` in PowerShell.
+**On Windows type `py` instead of `python`** in every command. `~/build` below means the `build`
+folder in your user folder (`C:\Users\you\build`).
 
 ## On the day
 
