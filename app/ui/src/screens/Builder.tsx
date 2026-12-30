@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, type CountResult, type Entity, type Info, type PlaceLevel, type TraitHit } from "../api";
+import { api, type Audience, type CountResult, type Entity, type Info, type PlaceLevel, type TraitHit } from "../api";
 import { compileGroups, type Group } from "../lib/builder";
 import { CategoryBrowser } from "./Browse";
+import { effectText, SentencePanel, useCounts, type NewRule } from "./Sentence";
+import { isPlace, isSentence } from "../lib/sentence";
 import { SkelLines, TileLoader } from "../Loading";
 import { parse } from "../lib/expr";
 import { compact, full } from "../lib/format";
@@ -177,7 +179,13 @@ export type History = { undo: () => void; redo: () => void; canUndo: boolean; ca
 const UNDO = <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>;
 const REDO = <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h3" /></svg>;
 
-export function Builder({ state, setState, history }: { state: BuilderState; setState: (s: BuilderState) => void; history?: History }) {
+export function Builder({ state, setState, history, count, version }: {
+  state: BuilderState; setState: (s: BuilderState) => void; history?: History;
+  /** The view's current count: at 0 the rules explain themselves without being asked. */
+  count?: number;
+  /** Changes when opt-outs change, so remembered counts are asked again. */
+  version?: number;
+}) {
   const [problem, setProblem] = useState<string | null>(null);
   const set = (patch: Partial<BuilderState>) => setState({ ...state, ...patch });
   const mainEntity: Entity = state.mode === "business" ? "business" : "person";
@@ -253,11 +261,13 @@ export function Builder({ state, setState, history }: { state: BuilderState; set
       {head}
       {pab && <h3 className="card-title">The person</h3>}
       <Rules entity={mainEntity} groups={state.groups} onChange={(g) => set({ groups: g })} searchId="trait-search"
+             audienceFor={(g) => toAudience({ ...state, groups: g })} noun={mainEntity === "person" ? "people" : "businesses"} count={count} version={version}
              placeholder={mainEntity === "person" ? "Describe who you're looking for" : "Describe the business"} />
       {pab && (
         <div className="employer" role="group" aria-labelledby="employer-title">
           <h3 className="card-title" id="employer-title">And the business they work at</h3>
           <Rules entity="business" groups={state.employerGroups} onChange={(g) => set({ employerGroups: g })}
+                 audienceFor={(g) => toAudience({ ...state, employerGroups: g })} noun="people" count={count} version={version}
                  placeholder="Describe the business they work at" />
         </div>
       )}
@@ -285,8 +295,8 @@ function RawEditor({ label, value, onChange }: { label: string; value: string; o
 }
 
 // Plain-words examples for an empty audience: they fill the search box, they don't add anything.
-const PERSON_STARTERS = ["homeowners", "new movers", "interested in solar", "dog owners"];
-const BUSINESS_STARTERS = ["software companies", "restaurants", "uses Salesforce"];
+const PERSON_STARTERS = ["homeowners in Ohio interested in solar", "dog owners with children but not renters", "new movers"];
+const BUSINESS_STARTERS = ["software companies in Texas", "restaurants", "uses Salesforce but not HubSpot"];
 
 /** What the big search looks in: everything, traits only, or places only. Only changes which
  *  suggestions are listed; a picked trait is added exactly as before. */
@@ -299,8 +309,6 @@ const SCOPES: { id: Scope; label: string; title: string; placeholder?: string }[
   { id: "places", label: "Places", title: "Search places only: states, counties, ZIPs, DMAs, CBSAs", placeholder: "Search places: Ohio, Cuyahoga, 44113…" },
 ];
 
-const isPlace = (t: TraitHit) => t.domain === "geo" || t.code.startsWith("geo.");
-
 /** A row's heading: AND between rows, OR between the chips inside a row, NOT for exclusions. */
 function rowLabel(g: Group, firstInclude: boolean): string {
   if (g.exclude) return "But not";
@@ -308,13 +316,22 @@ function rowLabel(g: Group, firstInclude: boolean): string {
   return firstInclude ? "Must be" : "And any of";
 }
 
-function Rules({ entity, groups, onChange, searchId, placeholder }: {
+function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, noun, count, version }: {
   entity: Entity;
   groups: Group[];
   onChange: (g: Group[]) => void;
   searchId?: string;
   placeholder: string;
+  /** The whole view with these rows in place of the current ones. */
+  audienceFor: (g: Group[]) => Audience;
+  /** What the view counts ("people"). */
+  noun: string;
+  count?: number;
+  version?: number;
 }) {
+  const [sentence, setSentence] = useState<string | null>(null); // being checked in the panel
+  useEffect(() => setSentence(null), [entity]);
+  const [explain, setExplain] = useState(false);
   const [picking, setPicking] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [orOpen, setOrOpen] = useState<string | null>(null);
@@ -333,17 +350,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   };
 
   /** The big search adds a new rule: places to the location row, anything else as a new AND row. */
-  const addRule = (t: TraitHit) => {
-    if (used.has(t.code)) return;
-    if (isPlace(t)) {
-      const loc = groups.find((g) => g.location && !g.exclude);
-      if (loc) return addTo(loc, t);
-      return onChange(tidy([...groups, { ...newGroup(false, true), traits: [chip(t)] }]));
-    }
-    const empty = groups.find((g) => !g.exclude && !g.location && !g.traits.length);
-    if (empty) return addTo(empty, t);
-    onChange([...groups, { ...newGroup(), traits: [chip(t)] }]);
-  };
+  const addRule = (t: TraitHit) => { if (!used.has(t.code)) onChange(withRules(groups, [{ exclude: false, place: isPlace(t), traits: [t] }])); };
   /** Several traits from the categories: one row where any may match, or a row each (all must match). */
   const addMany = (ts: TraitHit[], any: boolean) => {
     const fresh = ts.filter((t) => !used.has(t.code));
@@ -369,12 +376,17 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
 
   // Rows to draw: every group with traits, plus an empty one the user is filling in.
   const shown = groups.filter((g) => g.traits.length || g.id === orOpen || (g.exclude && !g.traits.length));
+  // What each rule does: the count without it, next to the count with everything.
+  const filled = groups.filter((g) => g.traits.length);
+  const explaining = filled.length >= 2 && (explain || count === 0);
+  const effects = useCounts(explaining ? [audienceFor(groups), ...filled.map((g) => audienceFor(groups.filter((x) => x !== g)))] : [], version);
   let firstInclude = true;
   return (
     <div className="rules">
       <div className="search-row">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <TraitSearch entity={entity} id={searchId} onPick={addRule} chosen={used} onBrowse={() => setBrowsing(true)} placeholder={SCOPES.find((x) => x.id === scope)!.placeholder ?? placeholder}
+        <TraitSearch entity={entity} id={searchId} onPick={addRule} chosen={used} onBrowse={() => setBrowsing(true)} onSentence={setSentence} noun={noun} version={version}
+                     effect={used.size ? (t) => audienceFor(withRules(groups, [{ exclude: false, place: isPlace(t), traits: [t] }])) : undefined} placeholder={SCOPES.find((x) => x.id === scope)!.placeholder ?? placeholder}
                      big prefill={prefill} scope={scope} go={go}
                      hint={searchId ? `${modKey.replace("+", "")} K` : undefined} />
         <button className="primary search-go" onClick={() => setGo((g) => ({ n: g.n + 1, focus: true }))}>Search</button>
@@ -402,8 +414,13 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
           {browsing ? "Close categories" : "Browse categories"}
         </button>
       </div>
+      {sentence !== null && (
+        <SentencePanel entity={entity} text={sentence} noun={noun} adds={(rs) => rs.reduce(([g, n]: [Group[], number], x): [Group[], number] => { const next = withRules(g, [x]); return [next, n + (next === g ? 0 : 1)]; }, [groups, 0])[1]} onClose={() => { setSentence(null); if (searchId) document.getElementById(searchId)?.focus(); }}
+                       preview={(rs) => audienceFor(withRules(groups, rs))}
+                       onAdd={(rs) => { onChange(withRules(groups, rs)); setSentence(null); if (searchId) document.getElementById(searchId)?.focus({ preventScroll: true }); }} />
+      )}
       {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} onPickMany={addMany} />}
-      {used.size === 0 && !browsing && (
+      {used.size === 0 && !browsing && sentence === null && (
         <div className="starters">
           <span className="starters-label">Try</span>
           {(entity === "person" ? PERSON_STARTERS : BUSINESS_STARTERS).map((t) => (
@@ -442,6 +459,9 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
                              onDone={() => setOrOpen(null)}
                              placeholder={g.exclude ? "Who to leave out…" : g.traits.length ? "Or…" : "Search traits for this rule…"} />
               )}
+              {explaining && g.traits.length > 0 && (
+                <p className="effect">{effectText(g, effects[0], effects[1 + filled.indexOf(g)], noun)}</p>
+              )}
             </div>
             <div className="rule-actions">
               {!g.location && (
@@ -460,6 +480,9 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
         <button className="link strong" onClick={() => setPicking(!picking)} aria-expanded={picking}>
           {picking ? "Close locations" : "+ Add location"}
         </button>
+        {filled.length >= 2 && count !== 0 && (
+          <button className="link strong" onClick={() => setExplain(!explain)} aria-expanded={explain}>{explain ? "Hide impact" : "Rule impact"}</button>
+        )}
         {used.size > 0 && (
           <button className="link clear-all" onClick={() => { setOrOpen(null); onChange([newGroup()]); }}>Clear all</button>
         )}
@@ -469,7 +492,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder }: {
   );
 }
 
-function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill, scope = "all", go, chosen, onBrowse }: {
+function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, onDone, prefill, scope = "all", go, chosen, onBrowse, onSentence, effect, noun, version }: {
   entity: Entity;
   /** Which suggestions to list (the big search's Search type). */
   scope?: Scope;
@@ -488,6 +511,12 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   chosen?: Set<string>;
   /** Opens Browse categories (offered when nothing matches). */
   onBrowse?: () => void;
+  /** Build rules from a whole sentence (offered when the text describes more than one thing). */
+  onSentence?: (text: string) => void;
+  /** The view if this suggestion were added, to say how many would be left. */
+  effect?: (t: TraitHit) => Audience;
+  noun?: string;
+  version?: number;
 }) {
   const [q, setQ] = useState("");
   const dq = useDebounced(q, 200);
@@ -498,6 +527,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   const [open, setOpen] = useState(true);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const first = useRef(0); // the row to start on: -1 when a sentence is offered
   useEffect(() => {
     if (!prefill) return;
     setQ(prefill.text);
@@ -538,7 +568,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
     // Places only: ask for more, since keyword ranking puts traits first, then keep the places.
     const ask = scope === "places" ? api.searchTraits(entity, sq, 60, true).then((h) => h.filter(isPlace).slice(0, 12))
       : api.searchTraits(entity, sq, 12, scope !== "traits");
-    ask.then((h) => live && (setHits(h), setActive(0), setNone(h.length === 0)), () => live && setHits([]))
+    ask.then((h) => live && (setHits(h), setActive(first.current), setNone(h.length === 0)), () => live && setHits([]))
       .finally(() => live && setAsking(false));
     return () => {
       live = false;
@@ -570,15 +600,22 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   // In All, traits first then places, each under its own heading; the ranking within each is kept.
   const list = recent ? recents : scope === "all" ? [...hits.filter((h) => !isPlace(h)), ...hits.filter(isPlace)] : hits;
   const grouped = !recent && scope === "all" && list.some(isPlace) && list.some((h) => !isPlace(h));
-  const showing = open && list.length > 0 && (recent || q.trim().length >= 2);
-  useEffect(() => setActive(0), [recent]);
+  const showing = open && ((list.length > 0 && (recent || q.trim().length >= 2)) || (!!onSentence && scope !== "places" && isSentence(q)));
+  // A sentence: "Build rules from this" sits above the suggestions as row -1, and Enter takes it.
+  const offer = !!onSentence && scope !== "places" && !recent && isSentence(q);
+  const least = offer ? -1 : 0;
+  first.current = least;
+  useEffect(() => setActive(least), [recent, least]);
+  const build = () => { setOpen(false); onSentence!(q); setQ(""); setHits([]); setNone(false); };
+  const lit = showing && effect && list[active] && !chosen?.has(list[active].code) ? list[active] : null;
+  const [left] = useCounts([lit && effect ? effect(lit) : null], version);
   const words = (recent ? "" : sq).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
   return (
     <div ref={box} className={`search ${big ? "big" : ""} ${pending ? "pending" : ""}`} aria-busy={pending}>
       <input id={id} ref={input} placeholder={placeholder} value={q} autoFocus={autoFocus}
              aria-label={big ? (entity === "person" ? "Describe who you're looking for" : "Describe the business") : "Search traits for this rule"}
              role="combobox" aria-autocomplete="list" aria-expanded={showing} aria-controls={listId}
-             aria-activedescendant={showing ? `${listId}-${active}` : undefined}
+             aria-activedescendant={showing ? `${listId}-${active < 0 ? "s" : active}` : undefined}
              onChange={(e) => { setQ(e.target.value); setOpen(true); }}
              onFocus={() => { keep.current = false; setOpen(true); }}
              onBlur={() => setTimeout(() => {
@@ -588,15 +625,16 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
              }, 150)}
              onKeyDown={(e) => {
                if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, list.length - 1)); }
-               if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+               if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, least)); }
                if (e.key === "Enter") {
-                 if (showing && list[active]) { e.preventDefault(); pick(list[active], e.shiftKey); }
+                 if (showing && offer && active < 0) { e.preventDefault(); build(); }
+                 else if (showing && list[active]) { e.preventDefault(); pick(list[active], e.shiftKey); }
                  else { setNow(q); setOpen(true); }
                }
                if (e.key === "Escape") { setOpen(false); onDone?.(); }
              }} />
       {hint && !q && <kbd className="kbd-hint" aria-hidden="true">{hint}</kbd>}
-      {open && none && q.trim().length >= 2 && sq === q && (
+      {open && none && !offer && q.trim().length >= 2 && sq === q && (
         <div className="dropdown no-match" role="status">
           {scope === "places" ? `No places match “${q.trim()}”. Try a state, county, ZIP or DMA name, or + Add location.`
             : `No ${scope === "traits" ? "traits" : "traits or places"} match “${q.trim()}”. Try fewer or other words, or browse the categories.`}
@@ -608,6 +646,13 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
       {showing && (
         <ul className="dropdown" role="listbox" id={listId} aria-label={recent ? "Recent picks" : "Matching traits"}>
           {recent && <li role="presentation" className="group">Recent</li>}
+          {offer && (
+            <li id={`${listId}-s`} role="option" aria-selected={active < 0} className={`build-row ${active < 0 ? "active" : ""}`}
+                onMouseDown={(e) => { e.preventDefault(); build(); }}>
+              <span className="label">Build rules from this sentence</span>
+              <kbd aria-hidden="true">Enter</kbd>
+            </li>
+          )}
           {list.map((h, i) => (
             <Fragment key={h.code}>
               {grouped && (i === 0 || isPlace(h) !== isPlace(list[i - 1])) && (
@@ -625,6 +670,9 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
               </li>
             </Fragment>
           ))}
+          {lit && left !== null && (
+            <li role="presentation" className="dropdown-foot effect-foot">With <b>{lit.label}</b> added: <b>{full(left)}</b> {noun}</li>
+          )}
           {big && !recent && list.length > 1 && (
             <li role="presentation" className="dropdown-foot"><kbd>⇧</kbd> Shift+click or Shift+Enter adds and keeps this list open</li>
           )}
@@ -651,6 +699,27 @@ export function marked(label: string, words: string[]): ReactNode {
     last = at + m[0].length;
   }
   if (last < label.length) out.push(label.slice(last));
+  return out;
+}
+
+/** The rows with new rules added: places join the location row, anything else is a row of its
+ *  own (the first empty row is used). A single trait that is already a rule is not added again;
+ *  "fishing or hunting" keeps both even when fishing is a rule, so it never turns into "must hunt". */
+export function withRules(groups: Group[], rules: NewRule[]): Group[] {
+  let out = groups;
+  for (const r of rules) {
+    const row = r.exclude ? undefined : out.find((g) => !g.exclude && (r.place ? g.location : !g.location && !g.traits.length));
+    const traits = r.traits.filter((t, i, all) => !row?.traits.some((x) => x.code === t.code) && all.findIndex((x) => x.code === t.code) === i)
+      .map((t) => ({ code: t.code, label: t.label }));
+    if (!traits.length) continue;
+    const same = (g: Group) => (r.exclude ? !!g.exclude && traits.every((t) => g.traits.some((x) => x.code === t.code))
+      : !g.exclude && g.traits.length === 1 && g.traits[0].code === traits[0].code);
+    if (!(r.place && !r.exclude) && (r.exclude || traits.length === 1) && out.some(same)) continue;
+    out = row ? out.map((g) => (g === row ? { ...g, traits: [...g.traits, ...traits] } : g))
+      : [...out, { ...newGroup(r.exclude, r.place && !r.exclude), traits }];
+    // A row of places first: drop the empty row it leaves behind.
+    if (out.some((g) => g.traits.length)) out = out.filter((g) => g.traits.length);
+  }
   return out;
 }
 

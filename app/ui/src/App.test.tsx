@@ -319,15 +319,16 @@ test("All categories: browse a category, filter, switch groups, add a trait", as
 test("empty audience: starters fill the search, no-match message, save confirms, dialogs return focus", async () => {
   await unlock();
   const box = screen.getByRole("combobox", { name: "Describe who you're looking for" });
-  fireEvent.click(screen.getByRole("button", { name: "homeowners" }));
-  expect(box).toHaveValue("homeowners");
+  fireEvent.click(screen.getByRole("button", { name: "new movers" }));
+  expect(box).toHaveValue("new movers");
   expect(box).toHaveFocus();
+  fireEvent.change(box, { target: { value: "homeowners" } });
   await screen.findByRole("option", { name: /Homeowner/ }, slow);
   expect(box).toHaveAttribute("aria-expanded", "true");
   expect(box.getAttribute("aria-activedescendant")).toBeTruthy();
   fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
-  expect(screen.queryByRole("button", { name: "homeowners" })).toBeNull(); // starters go once a rule exists
+  expect(screen.queryByRole("button", { name: "new movers" })).toBeNull(); // starters go once a rule exists
 
   fireEvent.change(box, { target: { value: "zzqx nothing" } });
   expect(await screen.findByText(/No traits or places match “zzqx nothing”/, {}, slow)).toBeInTheDocument();

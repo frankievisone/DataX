@@ -116,6 +116,11 @@ const DETECT = () => {
       await box().fill('dog'); await p.waitForSelector('li[role=option]:has-text("Dog")'); await p.click('li[role=option]:has-text("Dog")');
       await p.mouse.click(2, h - 2); await p.waitForTimeout(700);
     });
+    // The longest sentence case: two places, a word nothing covers, an exclusion. Cancelled, so later steps start the same.
+    await step('05s-sentence-offer', async () => { await box().fill('young homeowners in Ohio or Texas who like purple zebras but not dog owners'); await p.waitForSelector('.build-row'); });
+    await step('05t-sentence-panel', async () => { await box().press('Enter'); await p.waitForSelector('.sentence li'); await p.waitForTimeout(500); });
+    await step('05u-rule-effects', async () => { await p.locator('.sentence-foot').getByRole('button', { name: 'Cancel' }).click(); await p.getByRole('button', { name: 'Rule impact' }).click(); await p.waitForTimeout(900); });
+    await step('05v-suggestion-effect', async () => { await box().fill('fishing'); await p.waitForSelector('.effect-foot'); });
     await step('05b-added-marks', async () => { await box().fill('homeowner fishing'); await p.locator('button.search-go').dispatchEvent('click'); await p.waitForSelector('li[role=option]'); });
     await step('05c-no-match', async () => { await box().fill('zzqqxx'); await p.locator('button.search-go').dispatchEvent('click'); await p.waitForSelector('.no-match'); });
     await step('06-location-picker', async () => { await box().fill(''); await box().press('Escape'); await p.getByRole('button', { name: '+ Add location' }).click(); await p.waitForSelector('.picker'); await p.click('button.place >> nth=0'); });

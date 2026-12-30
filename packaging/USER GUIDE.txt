@@ -31,7 +31,20 @@ How to start it is in START HERE.txt, next to this file.
   - Enter or a click adds the highlighted suggestion. Shift+Enter or Shift+click adds it
     and keeps the list open, so you can add several in a row.
   - Suggestions already in your view say "Added" and can't be added twice.
+  - The line under the suggestions says how many would match if you added the highlighted
+    one, before you add it (once your view has at least one rule).
   - Search in: All, Traits (no places) or Places (states, counties, ZIPs, DMAs, CBSAs).
+
+  Describe it in one sentence
+  - Type the whole thing: "homeowners in Ohio or Texas interested in solar but not renters",
+    then press Enter on "Build rules from this sentence".
+  - DataX shows the rules it understood and how many would match. Nothing is added until
+    you press "Add rules".
+  - Check the list first. Untick what is wrong, or open a list to choose a closer trait.
+    Click "Must be" or "But not" to switch between including and leaving out.
+  - Words no trait covers are pointed out ("Doesn't cover 'young'"), and guesses start
+    unticked. Ages, incomes and sizes written as numbers ("over 65") are best picked from
+    Browse categories.
 
   Browse categories
   - "Browse categories" lists every trait by category, largest first or A to Z, with a
@@ -53,6 +66,9 @@ How to start it is in START HERE.txt, next to this file.
   The count
   - The big number on the right updates as you change the rules, with how many of the
     matches have an email and a phone. A small chip shows how much the last change moved it.
+  - "Rule impact" (under the rules) shows how many would match without each rule,
+    so you can see which one is making the view small. When nothing matches, it opens by
+    itself.
 
 
 3. LOOK AT THE RESULTS

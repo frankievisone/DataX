@@ -3,7 +3,7 @@
 import { modKey } from "../state";
 
 const STEPS: [string, string][] = [
-  ["Find traits", "Type plain words (\"homeowners with a dog\", \"Ohio\") or browse every category. Each pick becomes a rule."],
+  ["Find traits", "Type a trait (\"homeowners\") or a whole sentence (\"homeowners in Ohio but not renters\"), or browse every category. Each pick becomes a rule."],
   ["Combine them", "Rules in a group must all match; switch a group to Any, or Exclude to leave people out. The count updates as you go."],
   ["Check who matches", "Preview shows sample records with contacts hidden until you reveal them; Insight compares them with everyone."],
   ["Save and export", "Save the view to run it again later, then export the file you need. Opt-outs are always left out."],

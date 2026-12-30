@@ -437,7 +437,8 @@ function Main({ info, setInfo, theme, setTheme, isDark }: { info: Info; setInfo:
             {guide && <Guide onClose={() => setGuide(false)} />}
             <BuilderHeader state={builder} setState={setBuilder} employers={info.employment_links !== 0} />
             <div className="workspace">
-              <Builder state={builder} setState={(b) => setBuilder(b)} history={history} />
+              <Builder state={builder} setState={(b) => setBuilder(b)} history={history} version={optoutVersion}
+                       count={countOk && !count.loading && debouncedKey === key ? count.data!.count : undefined} />
               <CountCard state={builder} count={count} info={info} onSave={() => setSaving(true)} onExport={() => setExporting(true)} />
             </div>
             {countOk && <Results audience={audience} label={current ?? fileLabel(builder)} onAddTrait={addTrait} labels={labels}
