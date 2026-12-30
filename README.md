@@ -1,7 +1,7 @@
 # DataX
 
 A fully offline desktop app that searches about 175 million people and 19 million
-businesses by trait, and exports lists. It runs from one encrypted Samsung T7 drive on
+businesses by trait, and exports lists. It runs from one encrypted SanDisk Extreme drive on
 Windows, macOS and Linux, with no install and no network.
 
 - **HANDOFF.md**: start here. Setting up on your own computer, what's done, what's left.

@@ -1,6 +1,6 @@
 """Put the built apps onto a drive folder made by build/pipeline.py (Phase 5).
 
-    python packaging/assemble_drive.py --drive /Volumes/T7/AUDIENCE \
+    python packaging/assemble_drive.py --drive /Volumes/DATAX/AUDIENCE \
         --linux-appimage dist/DataX.AppImage --linux-cli dist/linux/audience-core \
         --windows-exe dist/DataX.exe --windows-cli dist/audience-core.exe \
         --windows-webview2 dist/webview2 \

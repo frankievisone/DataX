@@ -13,10 +13,10 @@ The app searches about 175 million person records and about 19 million business 
 - One user. No accounts, no sharing, no server.
 - One dataset, built once. There are no monthly imports; the database is read-only after the build.
 - Fully offline. The app contains no network code and makes no network calls.
-- Runs from a Samsung T7 1 TB portable SSD (USB 3.2 Gen 2, 10 Gbps) on Windows 10/11, macOS 13+ (Apple silicon and Intel) and Linux (x86_64; Ubuntu 22.04+, Debian 12+, Fedora 36+). It keeps working for years with no updates: everything it needs is frozen on the drive (docs/evergreen.md).
+- Runs from a SanDisk Extreme 1 TB portable SSD (USB 3.2 Gen 2, 10 Gbps) on Windows 10/11, macOS 13+ (Apple silicon and Intel) and Linux (x86_64; Ubuntu 22.04+, Debian 12+, Fedora 36+). It keeps working for years with no updates: everything it needs is frozen on the drive (docs/evergreen.md).
 - The database file is unreadable without a passphrase.
 
-**Success criteria** (targets to confirm in testing, on a 32 GB host with the Samsung T7)
+**Success criteria** (targets to confirm in testing, on a 32 GB host with the SanDisk Extreme)
 
 - Count for an audience of up to 5 traits across all records: under 3 seconds.
 - First 100 preview rows: under 2 seconds.
@@ -31,7 +31,7 @@ Everything the app needs lives in one folder on the drive; nothing is installed 
 
 | Item | Spec |
 | --- | --- |
-| Working drive | Samsung T7 Portable SSD, 1 TB (model MU-PC1T0T/AM), USB 3.2 Gen 2 (10 Gbps), up to 1,050 MB/s read; formatted exFAT. Check health and update firmware with Samsung Magician before first use |
+| Working drive | SanDisk Extreme Portable SSD, 1 TB (model SDSSDE31-1T00-G25), USB 3.2 Gen 2 (10 Gbps), up to 1,050 MB/s read; formatted exFAT. Update its firmware with SanDisk's own tool before first use; leave SanDisk's password lock off |
 | Backup drives | 2 × portable USB hard drives, 500 GB or larger (the finished database is 60–180 GB), from a known brand such as WD Elements; identical clones, one kept off-site |
 | Host computer | 32 GB RAM minimum, 64 GB recommended; a USB-C port of 10 Gbps or faster; Windows 10/11 x64, macOS 13+ (Apple silicon or Intel), or Linux x86_64 with glibc 2.35+ |
 | Build machine (one time) | 64 GB+ RAM and 2 TB+ free internal NVMe for the raw data and build step |
@@ -67,7 +67,7 @@ Everything the app needs lives in one folder on the drive; nothing is installed 
 The app is a Tauri desktop program with a Rust query core and DuckDB built in, reading one encrypted database file from the drive.
 
 ```
- Samsung T7, 1 TB (the drive)               Host computer (32-64 GB RAM)
+ SanDisk Extreme, 1 TB (the drive)          Host computer (32-64 GB RAM)
  +--------------------------------+         +--------------------------------------+
  | App binaries (Win, Mac, Linux) | ------> | Desktop UI: unlock, builder, results |
  | optout file (small, encrypted) | --+     | Trait matcher: words -> traits       |
@@ -232,7 +232,7 @@ All development and load testing runs on a synthetic dataset of 175 million fake
 
 These are targets, not measurements. Phase 3 benchmarks set the real numbers.
 
-**Test matrix:** Windows 10 and 11 PCs, an Apple silicon Mac (and Intel if available), Ubuntu 22.04/24.04 and Fedora (one with an NVIDIA GPU); the Samsung T7 on a 10 Gbps USB-C port and on a slower 5 Gbps port; 32 GB and 64 GB of RAM.
+**Test matrix:** Windows 10 and 11 PCs, an Apple silicon Mac (and Intel if available), Ubuntu 22.04/24.04 and Fedora (one with an NVIDIA GPU); the SanDisk Extreme on a 10 Gbps USB-C port and on a slower 5 Gbps port; 32 GB and 64 GB of RAM.
 
 **Correctness tests**
 
@@ -267,7 +267,7 @@ audience-search/
 | 2. Build pipeline | Steps 1–10 of the pipeline, run on synthetic data | Encrypted `audience.duckdb` built, verified and opened read-only |
 | 3. Query core | Rust library and CLI: bitmaps, count, preview, sort, export, opt-outs, people-at-business searches | Correctness tests pass; benchmarks recorded against the targets |
 | 4. Desktop app | Tauri app with all five screens on top of the core | Full flow works on synthetic data on both platforms |
-| 5. Portable packaging | Signed Windows and notarized Mac builds and a Linux AppImage, all running from the Samsung T7 with no network permission and no updater | End-to-end test passes on a fresh, offline computer of each OS |
+| 5. Portable packaging | Signed Windows and notarized Mac builds and a Linux AppImage, all running from the SanDisk Extreme with no network permission and no updater | End-to-end test passes on a fresh, offline computer of each OS |
 | 6. Real data | Pipeline run on the real snapshot, verification, clones | Spot checks match the source; backups verified against the manifest |
 
 **Prompting tips for Claude Code**

@@ -1,6 +1,6 @@
 """Open the drive, resolve audiences, preview, export, and manage opt-outs.
 
-    store = AudienceStore.open("/Volumes/T7/AUDIENCE", passphrase)
+    store = AudienceStore.open("/Volumes/DATAX/AUDIENCE", passphrase)
     aud = Audience("person", 'geo.state=OH AND household.is_home_owner=true')
     store.count(aud); store.preview(aud); store.export(aud, label="Ohio homeowners")
 

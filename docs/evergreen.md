@@ -1,6 +1,6 @@
 # Evergreen: the drive keeps working without updates
 
-Goal: plug the T7 into a Windows, Mac or Linux computer years from now, offline, and
+Goal: plug the SanDisk drive into a Windows, Mac or Linux computer years from now, offline, and
 the app opens and works exactly as it did on build day. No auto-updater, no
 downloads, nothing installed on the host.
 

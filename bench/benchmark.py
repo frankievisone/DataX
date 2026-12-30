@@ -2,7 +2,7 @@
 
     AUD_PASSPHRASE=... python bench/benchmark.py /path/to/AUDIENCE [--low-memory]
 
-Run it on the real hardware (the T7 on the target computer) to get the numbers that
+Run it on the real hardware (the SanDisk drive on the target computer) to get the numbers that
 matter; results from other machines are only indicative.
 """
 from __future__ import annotations

@@ -19,8 +19,8 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
 - [ ] Every `sensitive_category` in the person trait catalog appears in `compliance.yaml`
       (in a rule, or in `sensitive_categories_without_state_rules`)
 - [ ] Build machine: 64 GB+ RAM, 2 TB+ free internal SSD, full-disk encryption on
-- [ ] Samsung T7 checked in Samsung Magician, formatted exFAT, labelled
-- [ ] Two backup drives formatted exFAT, labelled
+- [ ] SanDisk Extreme (SDSSDE31-1T00-G25): firmware updated with SanDisk's own tool, SanDisk's password lock left off, formatted exFAT, labelled `DATAX` (the commands below use `/Volumes/DATAX`; on Windows use its drive letter)
+- [ ] Two backup drives formatted exFAT, labelled (not `DATAX`, so they are never mistaken for the main drive)
 - [ ] A passphrase chosen: at least 5 random words. Write it down twice and store the copies
       in two separate secure places. **There is no recovery without it.**
 - [ ] The finished app builds and passes all tests on synthetic data (phases 3-5 done)
@@ -70,7 +70,7 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
    (that is the search model working; the build log's `embeddings:` line names it).
    Compare a few counts with the Exact Match web app for the same snapshot (state totals,
    one common trait). Small differences from the compliance filters are expected.
-6. **Put the apps on it, then copy to the T7.** Download the three artifacts of the latest
+6. **Put the apps on it, then copy to the SanDisk drive.** Download the three artifacts of the latest
    `package` run (GitHub, Actions tab) and unpack each into its own folder, e.g.
    `mkdir -p ~/build/apps/mac && tar -xzf datax-mac.tar.gz -C ~/build/apps/mac`
    (same for `linux` and `windows`; use `tar`, not a zip tool, so the apps stay runnable).
@@ -84,10 +84,10 @@ must end with **READY for data day.** One-page version of this runbook: `docs/DA
    ```
    (Leave out `--windows-webview2` if that run's summary says the runtime was not included.)
    It adds `START HERE.txt`, `USER GUIDE.txt`, `start-linux.sh` and the apps to `MANIFEST.sha256`. Then copy
-   the whole `AUDIENCE` folder to the T7 (docs/cross-platform.md has the drive layout).
-7. **Verify the copy:** `python build/verify_drive.py /Volumes/T7/AUDIENCE` must print
+   the whole `AUDIENCE` folder to the SanDisk drive (docs/cross-platform.md has the drive layout).
+7. **Verify the copy:** `python build/verify_drive.py /Volumes/DATAX/AUDIENCE` must print
    "All files match."
-8. **Benchmark on the T7:** `python bench/benchmark.py /Volumes/T7/AUDIENCE`, on the computer
+8. **Benchmark on the SanDisk drive:** `python bench/benchmark.py /Volumes/DATAX/AUDIENCE`, on the computer
    that will use it.
 9. **Clone to both backups** and run `verify_drive.py` on each.
 10. **Delete the raw data and the internal copy** from the build machine: empty the trash and,
@@ -114,18 +114,18 @@ change report of counts and trait names only, never a record, so it is safe to s
 (`--report report.json` also writes it as a file).
 
 1. **Stop using the app** from now until step 6: opt-outs added in between would not be on
-   the new drive. Plug in the T7.
+   the new drive. Plug in the SanDisk drive.
 2. **Check the delivery** as in "On the day" step 2 (a partial delivery: check it with
    `python build/update.py ...`, which runs its own checks before building and stops with a
    plain message on any problem).
 3. **Build the new drive** next to the old one, on the build machine's disk:
    ```bash
    # full delivery
-   python build/refresh.py --old /Volumes/T7/AUDIENCE --raw ~/build/raw --out ~/build/AUDIENCE \
+   python build/refresh.py --old /Volumes/DATAX/AUDIENCE --raw ~/build/raw --out ~/build/AUDIENCE \
        --report ~/build/refresh-report.json --work ~/build/spill --memory-limit 48GB \
        --model ~/build/models/all-MiniLM-L6-v2
    # partial delivery (the search model is taken from the old drive)
-   python build/update.py --old /Volumes/T7/AUDIENCE --delta ~/build/delta --out ~/build/AUDIENCE \
+   python build/update.py --old /Volumes/DATAX/AUDIENCE --delta ~/build/delta --out ~/build/AUDIENCE \
        --report ~/build/update-report.json --work ~/build/spill --memory-limit 48GB
    ```
    Type the drive's passphrase when asked; the new drive uses the same one. Every check and
@@ -136,10 +136,10 @@ change report of counts and trait names only, never a record, so it is safe to s
    traits. Large surprises (a state losing half its people) mean asking the data team before
    going on.
 5. **Smoke test** the new drive (step 5 of "On the day").
-6. **Swap the drives:** put the apps on it (`assemble_drive.py`, step 6), copy it to the T7 as
+6. **Swap the drives:** put the apps on it (`assemble_drive.py`, step 6), copy it to the SanDisk drive as
    `AUDIENCE.new`, `verify_drive.py` it, then rename the old folder `AUDIENCE.old` and the new
    one `AUDIENCE`. Open the app and check the opt-out list. Delete `AUDIENCE.old` once the
-   backups are updated (step 9). If the T7 lacks room for both, update a backup first and
+   backups are updated (step 9). If the SanDisk drive lacks room for both, update a backup first and
    use it as `--old`.
 7. **Clean up** as in step 10: the delivery, `~/build/AUDIENCE`, the spill folder.
 
@@ -165,7 +165,7 @@ profile while `compliance.yaml` has `insight_leaves_out_sensitive_traits: true`.
 ## Changing the passphrase
 
 In the app: **Settings** (⌘/Ctrl ,) > Passphrase. Or on the build machine:
-`cd engine && AUD_DRIVE=/Volumes/T7/AUDIENCE python -m audience_engine.cli change-passphrase`
+`cd engine && AUD_DRIVE=/Volumes/DATAX/AUDIENCE python -m audience_engine.cli change-passphrase`
 (asks for the current passphrase, then the new one twice). At least 12 characters; 5+ random
 words is best.
 
@@ -173,7 +173,7 @@ words is best.
   (`data/keyinfo.json` and its line in `MANIFEST.sha256` change). The data is not
   re-encrypted, and opt-outs, saved views and the export log stay as they are.
 - **Backups still open with the old passphrase.** To bring one up to date, copy
-  `data/keyinfo.json` and `MANIFEST.sha256` from the T7 onto it, then run `verify_drive.py` on it.
+  `data/keyinfo.json` and `MANIFEST.sha256` from the SanDisk drive onto it, then run `verify_drive.py` on it.
 - If the old passphrase may have been seen by someone who also had a copy of the drive (or
   of its old `keyinfo.json`), changing it is not enough: the key itself is unchanged. Change
   the passphrase, then rebuild with `build/refresh.py` (it uses the new passphrase); the

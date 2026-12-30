@@ -1,6 +1,6 @@
 """Command-line front end to the engine (for testing before the desktop app exists).
 
-    export AUD_DRIVE=/Volumes/T7/AUDIENCE        # or pass --drive
+    export AUD_DRIVE=/Volumes/DATAX/AUDIENCE        # or pass --drive
     python -m audience_engine.cli info
     python -m audience_engine.cli traits "homeowners in ohio interested in solar"
     python -m audience_engine.cli count  --expr 'geo.state=OH AND household.is_home_owner=true'

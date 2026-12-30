@@ -1,7 +1,7 @@
 """Check a drive copy (working drive or backup) against its MANIFEST.sha256.
 
 Usage:
-    python build/verify_drive.py /Volumes/T7/AUDIENCE
+    python build/verify_drive.py /Volumes/DATAX/AUDIENCE
 Exit code 0 = every file matches; 1 = something is missing or different.
 """
 from __future__ import annotations

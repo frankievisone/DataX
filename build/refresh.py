@@ -1,6 +1,6 @@
 """Refresh a drive with a new delivery, keeping everything people did in the app.
 
-    AUD_PASSPHRASE=... python build/refresh.py --old /Volumes/T7/AUDIENCE --raw ~/build/raw \\
+    AUD_PASSPHRASE=... python build/refresh.py --old /Volumes/DATAX/AUDIENCE --raw ~/build/raw \\
         --out ~/build/AUDIENCE [--report ~/build/refresh-report.json] [pipeline options...]
 
 1. Opens the current drive (--old, read only) with the passphrase.

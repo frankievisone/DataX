@@ -10,7 +10,7 @@ data day is done by you, by command, from `docs/DATA-DAY.md`.
 
 ```text
 You are picking up DataX, an offline audience-search desktop app that runs from an
-encrypted Samsung T7 drive on Windows, macOS and Linux. The code is at
+encrypted SanDisk Extreme drive on Windows, macOS and Linux. The code is at
 https://github.com/frankievisone/DataX (branch main). Work through the steps below in order,
 on this computer. After each step, tell me in one or two lines what happened (passed /
 failed with the error / skipped and why) before going on. Stop and ask me only where a
@@ -20,7 +20,7 @@ HARD RULES (from CLAUDE.md; never relax them):
 1. Never read, open, list or copy real data. Only synthetic data (from synth/) may be read
    in this session. A drive folder without "synthetic": true in its manifest.json is real:
    stop and ask me. Never cd into, ls, cat, head or open anything in ~/build/raw,
-   ~/build/wide, ~/build/AUDIENCE or the T7 once real data is there, and never run a
+   ~/build/wide, ~/build/AUDIENCE or the SanDisk drive once real data is there, and never run a
    command on it for me; give me the command to run myself instead.
 2. The finished app makes no network calls: no HTTP clients, telemetry, crash reporters,
    update checks or CDN assets; Tauri network permissions stay denied
@@ -108,18 +108,18 @@ STEP 6. Release builds on GitHub (ask me before each GitHub action):
     artifacts (datax-mac, datax-windows, datax-linux) into ~/build/apps/<os> and unpack
     each .tar.gz with tar -xzf (not a zip tool).
 
-STEP 7. Rehearse the drive with synthetic data on the real T7 (ask me to plug it in;
+STEP 7. Rehearse the drive with synthetic data on the real SanDisk drive (ask me to plug it in;
 it must be exFAT):
   - Build a synthetic drive with --model, put the apps on it with
     python packaging/assemble_drive.py (full command in docs/real-data-runbook.md step 6),
-    copy the AUDIENCE folder to the T7, then python build/verify_drive.py <T7>/AUDIENCE must
+    copy the AUDIENCE folder to the SanDisk drive, then python build/verify_drive.py <drive>/AUDIENCE must
     print "All files match."
-  - Give me a checklist to open the app from the T7 on each computer I have (Mac: right-click
+  - Give me a checklist to open the app from the SanDisk drive on each computer I have (Mac: right-click
     > Open the first time if unsigned; Windows: More info > Run anyway if unsigned; Linux:
     start-linux.sh), and the docs/cross-platform.md checks: works with Wi-Fi off, nothing
     left in the home folder / AppData afterwards (Linux: scripts/linux-session-audit.sh),
-    benchmark with python bench/benchmark.py <T7>/AUDIENCE within the SPEC.md targets.
-  - Then delete the synthetic drive from the T7 (ask me first).
+    benchmark with python bench/benchmark.py <drive>/AUDIENCE within the SPEC.md targets.
+  - Then delete the synthetic drive from the SanDisk drive (ask me first).
 
 STEP 8. Commit and push anything you changed (git add only the files you changed,
 check the staged names for data files, clear messages), and update HANDOFF.md and
@@ -128,13 +128,13 @@ CLAUDE.md with what was done here and what is left.
 STEP 9. Hand data day to me, then stop. Do not run any of it. Tell me:
   - Before the data: compliance.yaml confirmed by the data team
     (confirmed_by_data_team: true, every sensitive_category named), a passphrase of 5+
-    random words written down twice, the T7 and two backup drives formatted exFAT.
+    random words written down twice, the SanDisk drive and two backup drives formatted exFAT.
   - If the files use their own column names or the wide format, the mapping/layout is
     drafted from the HEADER LIST ONLY (names, safe to share):
     build/suggest_mapping.py or build/suggest_layout.py, and I check every line.
   - The day itself: follow docs/DATA-DAY.md step by step in my own terminal (reshape if
     wide, check_delivery.py, pipeline.py with --model, smoke test, assemble_drive.py,
-    copy to the T7, verify_drive.py, open the app, backups, clean up).
+    copy to the SanDisk drive, verify_drive.py, open the app, backups, clean up).
   - The only thing from the real data I may paste back to you is the check_delivery.py
     report (counts and column names only). If something fails, I'll paste the error text
     and you fix the code using synthetic data that reproduces it.
@@ -148,4 +148,4 @@ STEP 9. Hand data day to me, then stop. Do not run any of it. Tell me:
 
 What each step needs from you: step 2 may need an admin password; step 5 needs internet
 (huggingface.co, PyPI); step 6 needs your GitHub login and, for signing, your Apple and
-Windows certificates; step 7 needs the T7 and each test computer; step 9 is yours alone.
+Windows certificates; step 7 needs the SanDisk drive and each test computer; step 9 is yours alone.

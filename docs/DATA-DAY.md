@@ -28,7 +28,7 @@ from the real data you may share is the `check_delivery.py` report (counts only)
    the `TO REVIEW` list of sensitive columns (docs/raw-format.md, "Wide deliveries"):
    `python build/suggest_layout.py --headers headers.csv > ~/build/layout.yaml`.
    On the day, run step 0 first and use `~/build/raw` from it.
-6. The T7 and two backup drives are formatted exFAT. The passphrase (5+ random words) is
+6. The SanDisk drive and two backup drives are formatted exFAT. The passphrase (5+ random words) is
    written down twice, stored in two places.
 
 ## On the day
@@ -40,8 +40,8 @@ from the real data you may share is the `check_delivery.py` report (counts only)
 | 2. Build | `python build/pipeline.py --raw ~/build/raw --out ~/build/AUDIENCE --work ~/build/spill --memory-limit 48GB --model ~/build/models/all-MiniLM-L6-v2` | `verify: checks=8, problems=0` |
 | 3. Smoke test | `cd engine && AUD_DRIVE=~/build/AUDIENCE python -m audience_engine.cli count --expr 'geo.state=OH'` | a sensible count |
 | 4. Apps onto the drive | unpack the three `.tar.gz` builds with `tar -xzf`, then `python packaging/assemble_drive.py --drive ~/build/AUDIENCE ...` (runbook step 6 has the full command) | no errors |
-| 5. Copy to the T7, verify | `python build/verify_drive.py /Volumes/T7/AUDIENCE` | `All files match.` |
-| 6. Open the app from the T7 | double-click (Mac: right-click > Open the first time; Windows: More info > Run anyway) | unlocks, counts |
+| 5. Copy to the SanDisk drive, verify | `python build/verify_drive.py /Volumes/DATAX/AUDIENCE` | `All files match.` |
+| 6. Open the app from the SanDisk drive | double-click (Mac: right-click > Open the first time; Windows: More info > Run anyway) | unlocks, counts |
 | 7. Backups | copy to both, `verify_drive.py` on each | `All files match.` |
 | 8. Clean up | delete `~/build/raw`, `~/build/spill`, `~/build/AUDIENCE`, empty the trash | |
 
@@ -65,8 +65,8 @@ Claude for help; never paste the rows.
 
 ## Later: new data
 
-Full delivery: `python build/refresh.py --old /Volumes/T7/AUDIENCE --raw ~/build/raw --out ~/build/AUDIENCE ...`.
-Partial delivery (only changes): `python build/update.py --old /Volumes/T7/AUDIENCE --delta ~/build/delta --out ~/build/AUDIENCE ...`.
+Full delivery: `python build/refresh.py --old /Volumes/DATAX/AUDIENCE --raw ~/build/raw --out ~/build/AUDIENCE ...`.
+Partial delivery (only changes): `python build/update.py --old /Volumes/DATAX/AUDIENCE --delta ~/build/delta --out ~/build/AUDIENCE ...`.
 Both keep opt-outs, saved audiences and the export history, and print a change report (counts only).
-Don't use the app until the new drive is on the T7. Full steps: docs/real-data-runbook.md, "Updating the data".
+Don't use the app until the new build is on the SanDisk drive. Full steps: docs/real-data-runbook.md, "Updating the data".
 

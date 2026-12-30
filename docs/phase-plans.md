@@ -166,7 +166,7 @@ frozen on the drive so OS updates can't break it, with its own checklist).
 - [x] `source/` on the drive with vendored dependencies (`packaging/make_source.py`); offline rebuild proven under `unshare -rn` (UI, Python 3.12, Rust app + core)
 - [x] `tmp/` on the drive is used for DuckDB spill and the web view's files; nothing written to the host. Proven on Linux by `scripts/linux-session-audit.sh` (whole session under strace with an empty HOME: 0 network connections, HOME still empty). Repeat on Mac and Windows
 - [x] `START HERE.txt` at the drive root (copied by `packaging/assemble_drive.py`)
-- [ ] End-to-end test with the Samsung T7 on: Windows 10 and 11, macOS 13+ (Apple silicon
+- [ ] End-to-end test with the SanDisk Extreme on: Windows 10 and 11, macOS 13+ (Apple silicon
       and, if available, Intel), Ubuntu 22.04/24.04 and Fedora; 16 GB and 32 GB+ machines
 
 **Done when:** a fresh computer of each OS, with nothing installed and no internet, can run

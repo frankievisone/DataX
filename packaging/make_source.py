@@ -1,6 +1,6 @@
 """Put the full project and every dependency on the drive, so it can be rebuilt offline.
 
-    python packaging/make_source.py --out /Volumes/T7/AUDIENCE/source
+    python packaging/make_source.py --out /Volumes/DATAX/AUDIENCE/source
 
 Years from now, with no internet, someone can rebuild the app from `source/` with only the
 pinned tools installed (Rust 1.97.0, Node 22.23.5, Python 3.12). It writes:

@@ -758,7 +758,7 @@ To check a backup copy: python build/verify_drive.py <drive>/AUDIENCE
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--raw", required=True, help="folder with the raw delivery")
-    ap.add_argument("--out", required=True, help="output drive folder, e.g. /Volumes/T7/AUDIENCE")
+    ap.add_argument("--out", required=True, help="output drive folder, e.g. /Volumes/DATAX/AUDIENCE")
     ap.add_argument("--mapping", default=None,
                     help="column mapping for a delivery that uses its own names (docs/raw-format.md)")
     ap.add_argument("--compliance", default=os.path.join(os.path.dirname(__file__), "..", "compliance.yaml"))

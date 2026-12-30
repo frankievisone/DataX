@@ -1,6 +1,6 @@
 # Cross-platform plan: Windows, macOS and Linux
 
-The app runs from the Samsung T7 on all three operating systems, fully offline, with
+The app runs from the SanDisk Extreme on all three operating systems, fully offline, with
 nothing installed on the host. The engine (Rust core, DuckDB, Roaring, Argon2, AES-GCM)
 and the UI (React in a system webview) are already platform-neutral. This file covers
 what differs per platform: packaging, runtime dependencies, how the drive is found, file
@@ -67,7 +67,7 @@ The app always finds its data relative to its own location on the drive
   Apple silicon and Intel Macs.
 - **Gatekeeper.** An unsigned app on an external drive is quarantined and blocked. Sign with
   a Developer ID and notarize; then it opens normally. Without it: right-click → Open, and
-  possibly `xattr -dr com.apple.quarantine /Volumes/T7/AUDIENCE/app/mac/DataX.app`.
+  possibly `xattr -dr com.apple.quarantine /Volumes/DATAX/AUDIENCE/app/mac/DataX.app`.
 - **exFAT** works natively; macOS creates `._*` resource-fork files on exFAT. The app and
   `verify_drive.py` ignore `._*` and `.DS_Store`.
 - **RAM detection:** `sysctlbyname("hw.memsize")` (written, untested).
@@ -112,7 +112,7 @@ The app always finds its data relative to its own location on the drive
 
 | Check | Windows 11 | Windows 10 (no WebView2) | macOS arm64 | macOS Intel | Ubuntu 24.04 (Wayland) | Fedora (no-exec mount) |
 | --- | --- | --- | --- | --- | --- | --- |
-| App opens from the T7, no install | | | | | | |
+| App opens from the SanDisk drive, no install | | | | | | |
 | No network traffic (firewall log / Little Snitch / `ss -tp`) | | | | | | |
 | Unlock, count, preview, sort, export, opt-out, save, lock | | | | | | |
 | Auto-lock on idle and on drive removal | | | | | | |

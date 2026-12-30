@@ -193,7 +193,7 @@ docs/cross-platform.md     Windows / macOS / Linux: support matrix, drive layout
 docs/evergreen.md          what is frozen on the drive so OS updates can't break the app
 ```
 
-Drive folder produced by the build (copy to the T7 as `/AUDIENCE`):
+Drive folder produced by the build (copy to the SanDisk drive as `/AUDIENCE`):
 
 ```
 data/audience.duckdb   encrypted (AES-GCM), opened read-only by the app
@@ -371,5 +371,5 @@ Detailed checklists, prompts and done-checks are in **docs/phase-plans.md**.
    `python packaging/fetch_model.py --out models/all-MiniLM-L6-v2`, then build with `--model`.
 3. **Phase 5, packaging:** certificates (Apple Developer ID, Windows code signing),
    then the testing matrix
-   in docs/cross-platform.md on real machines with the T7.
+   in docs/cross-platform.md on real machines with the SanDisk drive.
 4. **Phase 6, real data:** docs/DATA-DAY.md / docs/real-data-runbook.md, outside Claude Code.

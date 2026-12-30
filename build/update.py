@@ -1,6 +1,6 @@
 """Apply a partial delivery (only what changed) to an existing drive.
 
-    AUD_PASSPHRASE=... python build/update.py --old /Volumes/T7/AUDIENCE --delta ~/build/delta \\
+    AUD_PASSPHRASE=... python build/update.py --old /Volumes/DATAX/AUDIENCE --delta ~/build/delta \\
         --out ~/build/AUDIENCE [--mapping mapping.yaml] [--report report.json] [pipeline options...]
 
 A partial delivery (docs/raw-format.md, "Partial updates") has the same tables as a full
@@ -374,7 +374,7 @@ def main(argv=None):
     refresh.print_report(r)
     print_stats(r)
     print(f"\nNew drive: {a.out}\nCheck it (python build/verify_drive.py {a.out}), try it in the app, "
-          "then copy it to the T7 as in docs/real-data-runbook.md.")
+          "then copy it to the SanDisk drive as in docs/real-data-runbook.md.")
     return 0
 
 

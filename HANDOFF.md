@@ -11,7 +11,7 @@ Updated 2026-12-19, after session thirteen (typo-tolerant search with a shared t
 
 ## 1. What this is, in one paragraph
 
-A desktop app that runs from an encrypted Samsung T7 drive, with no install and no
+A desktop app that runs from an encrypted SanDisk Extreme drive, with no install and no
 network, on Windows, macOS and Linux. You unlock the drive with a passphrase, build an
 audience from traits and places (people, or people at businesses), see a count and a
 masked preview, and export a CSV. Opt-outs, saved audiences and an export log are kept
@@ -124,7 +124,7 @@ Each item: what to do, then how you know it's done.
 4. **Signing (Phase 5).** Add the secrets below and rerun `package`.
    *Done when* the Mac app opens from exFAT with Wi-Fi off (notarized and stapled) and
    the Windows exe runs without SmartScreen blocking it.
-5. **Real-machine test with the T7** (docs/cross-platform.md matrix: Windows 10/11, macOS
+5. **Real-machine test with the SanDisk drive** (docs/cross-platform.md matrix: Windows 10/11, macOS
    13+, Ubuntu 22.04/24.04, Fedora; 16 GB and 32 GB+). Done by the owner. *Done when* a
    fresh machine of each OS with no internet runs the app from the drive and the
    benchmark meets SPEC.md targets.
@@ -140,7 +140,7 @@ Each item: what to do, then how you know it's done.
   `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`, `WINDOWS_CERTIFICATE`,
   `WINDOWS_CERTIFICATE_PASSWORD`.
 - One run of `packaging/fetch_model.py` on a machine that can reach huggingface.co.
-- Real data inputs (docs/data-request.md) and the T7 test machines.
+- Real data inputs (docs/data-request.md) and the SanDisk drive test machines.
 
 ## 8. Things learned the hard way
 
@@ -185,7 +185,7 @@ Each item: what to do, then how you know it's done.
 **On your own computer, end to end:** paste the prompt in `docs/LOCAL-HANDOFF-PROMPT.md`
 into Claude Code in an empty folder. It clones the repo, installs the pinned tools, runs
 every suite, fetches the search model, runs `ready.py`, the release builds and a synthetic
-rehearsal on the T7, then hands data day to you (Claude never touches the real data).
+rehearsal on the SanDisk drive, then hands data day to you (Claude never touches the real data).
 
 **Changing the drive's passphrase:** in the app, Settings (⌘/Ctrl ,) > Passphrase, or
 `python -m audience_engine.cli change-passphrase`. Backups keep the old one until you copy
