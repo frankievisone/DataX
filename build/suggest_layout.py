@@ -33,7 +33,9 @@ KINDS = {
     "integer": "value",
     "list (json array)": "list",    # a trait per element of the list
 }
-SKIP_TYPES = {"date", "decimal", "timestamp"}
+KINDS.update({"date": "date", "timestamp": "date", "decimal": "value"})   # a trait per year; ranges
+# Identifier codes that happen to be numbers: kept as they are, never grouped into ranges.
+CODE_PATTERN = r"(^|_)(sic|naics|zip|fips)(_|$)|_code$"
 
 # Side-table roles, found by the table name's ending and each column by its name.
 SIDE = {
@@ -48,6 +50,7 @@ SIDE = {
                   "current": ["is_current", "is_primary"], "headquarters": ["is_headquarters"]},
     "websites": {"value": ["website", "domain", "url"]},
     "mobile_devices": {"value": ["device_id", "maid"], "type": ["device_id_type", "device_type"]},
+    "social_profiles": {},
 }
 QUALITY = ["quality_score", "quality", "score"]
 ID_NAMES = {"person": ["person_id", "source_person_id", "individual_id"],
@@ -60,6 +63,35 @@ FIELDS = {"person": {"birth_year": ["birth_year", r"_birth_year$"],
                        "employee_range": ["employee_range", r"employee.*range"]}}
 # Columns that say the same as a record field (age goes stale; birth year does not).
 SKIP_PATTERNS = [r"(^|_)age$"]
+
+# Side-table columns worth searching by: (column pattern, domain, name, kind, label[, value names]).
+# Anything else there (streets, coordinates, links, internal numbers) stays out, and is listed.
+AREA = {"U": "Urban", "S": "Suburban", "R": "Rural"}
+DPV = {"Y": "Confirmed", "D": "Confirmed, unit number missing", "S": "Confirmed, unit number not recognized", "N": "Not confirmed"}
+FACETS = {
+    "emails": [(r"^is_work", "contact", "has_work_email", "flag", "Has a work email"),
+               (r"^last_(date|seen)", "contact", "email_last_seen", "date", "Email last seen"),
+               (r"^(register|registered|added)", "contact", "email_registered", "date", "Email registered")],
+    "phones": [(r"^is_work", "contact", "has_work_phone", "flag", "Has a work phone"),
+               (r"^phone_type$", "contact", "phone_type", "value", "Phone type"),
+               (r"carrier", "contact", "phone_carrier", "value", "Phone carrier"),
+               (r"^last_(date|seen)", "contact", "phone_last_seen", "date", "Phone last seen"),
+               (r"^added", "contact", "phone_added", "date", "Phone added")],
+    "mobile_devices": [(r"^operating_system$|^os$", "contact", "mobile_operating_system", "value", "Mobile operating system"),
+                       (r"^last_(date|seen)", "contact", "mobile_last_seen", "date", "Mobile device last seen")],
+    "addresses": [(r"urbanicity|urban_rural", "location", "area_type", "value", "Area type", AREA),
+                  (r"congressional", "location", "congressional_district", "code", "Congressional district"),
+                  (r"^address_type$", "location", "address_type", "value", "Address type"),
+                  (r"^dpv", "location", "mail_delivery", "value", "Mail delivery", DPV),
+                  (r"^region$", "location", "region", "value", "Region"),
+                  (r"^country_(name|code)$", "location", "country", "value", "Country")],
+    "websites": [(r"tld$", "digital", "website_ending", "value", "Website ending")],
+    "names": [(r"language", "about", "name_language", "value", "Company name language")],
+    "social_profiles": [(r"^linkedin_url$", "digital", "has_linkedin_page", "present", "Has a LinkedIn page"),
+                        (r"^facebook_url$", "digital", "has_facebook_page", "present", "Has a Facebook page"),
+                        (r"^(twitter|x)_url$", "digital", "has_x_page", "present", "Has an X (Twitter) page"),
+                        (r"^instagram_url$", "digital", "has_instagram_page", "present", "Has an Instagram page")],
+}
 
 SMALL_WORDS = {"and", "or", "of", "in", "on", "to", "the", "a", "an", "for", "with"}
 ACRONYMS = {"us", "rv", "it", "diy", "tv", "cio", "ciso", "crm", "cms", "erp", "abm", "qa",
@@ -135,7 +167,7 @@ def draft(rows, hints):
                 return t
         return None
 
-    layout = {"max_values": 60}
+    layout = {"max_values": 60, "max_text_values": 1000}
     review = []
     used = set()
     for entity in ("person", "business"):
@@ -170,6 +202,24 @@ def draft(rows, hints):
             if spec.get("do_not_call"):
                 # Safe default: numbers on a do-not-call list never reach an export.
                 spec["leave_out_do_not_call"] = True
+            facets, made = {}, set()
+            for pattern, dom, name, kind, label, *names in FACETS.get(k, []):
+                r = next((r for r in by_table[t] if r["column"] not in facets and re.search(pattern, r["column"].lower())), None)
+                if not r or (dom, name) in made or (k == "names" and entity == "person"):
+                    continue
+                made.add((dom, name))
+                f = facets[r["column"]] = {"domain": dom, "name": name, "kind": kind, "label": label}
+                if names:
+                    f["value_names"] = names[0]
+                sens, why = guess_sensitive(r["column"], r.get("notes"), hints)
+                if sens:
+                    f["sensitive"] = sens
+                    review.append(f"{t}.{r['column']}: sensitive {sens} ({why})")
+            if facets:
+                spec["traits"] = facets
+            known = {v for v in spec.values() if isinstance(v, str)} | set(facets) | {id_col}
+            if [c for c in tcols if c not in known]:
+                spec["not_searchable"] = [c for c in tcols if c not in known]
             ent[k] = spec
         traits, skipped = {}, []
         record_fields = {ent.get(f) for f in FIELDS[entity]} | {id_col}
@@ -178,7 +228,7 @@ def draft(rows, hints):
             if c in record_fields:
                 continue
             typ = (r.get("type") or "").strip().lower()
-            if typ in SKIP_TYPES or any(re.search(p_, c.lower()) for p_ in SKIP_PATTERNS):
+            if any(re.search(p_, c.lower()) for p_ in SKIP_PATTERNS):
                 skipped.append(c)
                 continue
             kind = KINDS.get(typ)
@@ -186,6 +236,8 @@ def draft(rows, hints):
                 skipped.append(c)
                 review.append(f"{main}.{c}: type {typ!r} not understood, skipped")
                 continue
+            if kind == "value" and re.search(CODE_PATTERN, c.lower()):
+                kind = "code"
             cat = (r.get("category") or "").strip() or c.split("_", 1)[0]
             name = c[len(cat) + 1:] if c.startswith(cat + "_") else c
             spec = {"domain": cat, "name": name, "kind": kind, "label": humanize(name)}
@@ -218,10 +270,13 @@ def main(argv=None):
     out = sys.stdout
     out.write("# Layout for build/reshape_wide.py, drafted by build/suggest_layout.py from a header sheet.\n"
               "# Check every line. Labels are what people search for and see in the app; edit freely.\n"
-              "# kind: flag = a trait when true; value = a trait per value; list = a trait per list element.\n"
+              "# kind: flag = a trait when true; value = a trait per value; list = a trait per list element;\n"
+              "#   date = a trait per year; code = a trait per code, never ranges; present = a trait when not blank.\n"
+              "# not_searchable: side-table columns left out of search (for information only).\n"
               "# sensitive: a category from compliance.yaml; the build withholds it by state.\n"
-              "# max_values: a value column with more distinct values than this keeps its most common\n"
-              "#   ones (numbers become ranges instead); the reshape report says what was left out.\n"
+              "# max_values: a number column with more distinct values than this becomes ranges.\n"
+              "# max_text_values: a text column with more than this keeps its most common ones; the\n"
+              "#   reshape report says what was left out.\n"
               "# leave_out_do_not_call: true keeps phones flagged do-not-call out of the drive.\n"
               "# sensitive: REVIEW must be replaced with a category (or removed) before reshaping.\n")
     if review:

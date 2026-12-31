@@ -67,6 +67,62 @@ const BUSINESS_TRAITS: T[] = [
   { code: "industry.Construction", label: "Industry: Construction", domain: "industry", p: 0.1 },
 ];
 
+// What the build makes from each record, plus an income range as a delivery might send it. They
+// are worked out from the record, so the random sequence above (and every other count) is unchanged.
+const made = (code: string, label: string, domain: string): T => ({ code, label, domain, p: 0 });
+const AGE_GROUPS: [number, number][] = [[18, 20], [21, 24], ...Array.from({ length: 12 }, (_, i): [number, number] => [25 + i * 5, 29 + i * 5]), [85, 999]];
+const ageText = ([a, b]: [number, number], to: string) => (b === 999 ? (to === "-" ? `${a}+` : `${a} and over`) : `${a}${to}${b}`);
+const INCOMES = ["Under $25,000", "$25,000 - $49,999", "$50,000 - $74,999", "$75,000 - $99,999", "$100,000 - $149,999", "$150,000 - $249,999", "$250,000+"];
+const SIZES = ["1-9", "10-49", "50-199", "200-999", "1000+"];
+const PERSON_MADE: T[] = [
+  ...AGE_GROUPS.slice(1).map((g) => made(`demographic.age=${ageText(g, "-")}`, `Age: ${ageText(g, " to ")}`, "demographic")),
+  ...["Female", "Male"].map((v) => made(`demographic.gender=${v}`, `Gender: ${v}`, "demographic")),
+  ...INCOMES.map((v) => made(`household.income_range=${v}`, `Household income: ${v}`, "household")),
+];
+const BUSINESS_MADE: T[] = SIZES.map((v) => made(`about.employees=${v}`, `Employees: ${v}`, "about"));
+
+// More of what a full delivery holds, so every kind of filter can be tried: [domain, name, title,
+// values ("" title: each value is its own label), the share of records with one]. Who has which
+// is worked out from the record's number.
+type Field = [string, string, string, string[], number];
+const YEARS = ["2021", "2022", "2023", "2024", "2025", "2026"];
+const PERSON_FIELDS: Field[] = [
+  ["household", "net_worth", "Net worth", ["Under $50,000", "$50,000 - $99,999", "$100,000 - $249,999", "$250,000 - $499,999", "$500,000 - $999,999", "$1,000,000+"], 0.8],
+  ["household", "home_value", "Home value", ["Under $150,000", "$150,000 - $299,999", "$300,000 - $499,999", "$500,000 - $749,999", "$750,000+"], 0.6],
+  ["financial", "credit_rating_range", "Credit rating", ["Under 550", "550 - 599", "600 - 649", "650 - 699", "700 - 749", "750 - 799", "800+"], 0.7],
+  ["financial", "number_donations", "Number of donations", ["1", "2", "3", "4", "5", "6"], 0.3],
+  ["demographic", "marital_status", "Marital status", ["Married", "Single"], 0.85],
+  ["demographic", "education", "Education", ["High school", "Some college", "College degree", "Graduate degree"], 0.75],
+  ["demographic", "language_spoken", "Language", ["English", "Spanish", "Vietnamese", "Hindi", "Korean", "Tagalog", "Arabic", "French", "German", "Polish"], 0.7],
+  ["lifestyle", "golf", "", ["Golf"], 0.09], ["lifestyle", "gardening", "", ["Gardening"], 0.21], ["lifestyle", "cooking", "", ["Cooking"], 0.27],
+  ["lifestyle", "travel", "", ["Travel"], 0.24], ["lifestyle", "fitness", "", ["Fitness"], 0.22], ["lifestyle", "camping_hiking", "", ["Camping and hiking"], 0.13],
+  ["content", "magazine_subscriptions", "Magazine subscriptions", ["1", "2", "3", "4", "5"], 0.4],
+  ["contact", "has_email", "", ["Has an email address"], 0], ["contact", "has_phone", "", ["Has a phone number"], 0],
+  ["contact", "phone_type", "Phone type", ["Mobile", "Landline", "VoIP"], 0.9], ["contact", "phone_last_seen", "Phone last seen", YEARS, 0.9],
+  ["contact", "email_last_seen", "Email last seen", YEARS, 0.9],
+  ["location", "area_type", "Area type", ["Urban", "Suburban", "Rural"], 0.97], ["location", "mail_delivery", "Mail delivery", ["Confirmed", "Not confirmed"], 0.95],
+];
+const BUSINESS_FIELDS: Field[] = [
+  ["about", "revenue_range", "Revenue", ["Under $1M", "$1M - $5M", "$5M - $10M", "$10M - $50M", "$50M - $100M", "$100M+"], 0.8],
+  ["about", "founded", "Founded", ["1995", "2001", "2008", "2012", "2016", "2019", "2022"], 0.7],
+  ["digital", "monthly_traffic", "Monthly web traffic", ["0 to 999", "1,000 to 9,999", "10,000 to 99,999", "100,000+"], 0.8],
+  ["digital", "monthly_google_adspend", "Google ad spend", ["Under $1,000", "$1,000 - $4,999", "$5,000 - $24,999", "$25,000+"], 0.4],
+  ["funding", "last_funding_type", "Last funding", ["Seed", "Series A", "Series B", "Private equity"], 0.2],
+  ["contact", "has_email", "", ["Has an email address"], 0], ["contact", "has_phone", "", ["Has a phone number"], 0],
+];
+const fieldCode = ([d, n, title]: Field, v: string) => (title ? `${d}.${n}=${v}` : `${d}.${n}=true`);
+const fieldTraits = (fields: Field[]) => fields.flatMap((f) => f[3].map((v) => made(fieldCode(f, v), f[2] ? `${f[2]}: ${v}` : v, f[0])));
+function addFields(fields: Field[], key: number, set: Set<string>) {
+  fields.forEach((f, i) => {
+    const h = Math.imul((key + 1) * 2654435 + i * 97003, 1103515245) >>> 8;
+    if ((h % 1000) / 1000 < f[4]) set.add(fieldCode(f, f[3][(h >>> 10) % f[3].length]));
+  });
+}
+
+// A fixed share of records "have" an email / a phone (real drives use bitmaps).
+const hasEmail = (key: number) => key % 7 !== 0;
+const hasPhone = (key: number) => key % 4 !== 0;
+
 interface Rec { key: number; row: Row; traits: Set<string> }
 
 function build(entity: Entity, n: number, traits: T[], seed: number): Rec[] {
@@ -91,6 +147,16 @@ function build(entity: Entity, n: number, traits: T[], seed: number): Rec[] {
         : { name: `${last} Holdings ${key}`, city: `${state} City`, state, zip5: zip,
             website: `www.biz${key}.example.com`, email_1: `info@biz${key}.example.com`,
             phone_1: `${200 + Math.floor(r() * 700)}555${String(Math.floor(r() * 10000)).padStart(4, "0")}` };
+    if (entity === "person") {
+      const age = 2026 - Number(row.birth_year);
+      set.add(`demographic.age=${ageText(AGE_GROUPS.find(([a, b]) => age >= a && age <= b)!, "-")}`);
+      set.add(`demographic.gender=${(key * 7) % 13 < 6 ? "Male" : "Female"}`);
+      if (key % 9) set.add(`household.income_range=${INCOMES[(key * 11) % INCOMES.length]}`);
+      addFields(PERSON_FIELDS, key, set);
+    } else set.add(`about.employees=${SIZES[[0, 0, 0, 1, 0, 1, 2, 0, 3, 1, 0, 4][(key * 5) % 12]]}`);
+    if (entity === "business") addFields(BUSINESS_FIELDS, key, set);
+    if (hasEmail(key)) set.add("contact.has_email=true");
+    if (hasPhone(key)) set.add("contact.has_phone=true");
     out.push({ key, row, traits: set });
   }
   return out;
@@ -103,7 +169,7 @@ const DATA: Record<Entity, Rec[]> = {
 const EMPLOYER = new Map<number, number>(DATA.person.filter((_, i) => i % 3 === 0).map((p) => [p.key, p.key % 400]));
 
 function catalog(entity: Entity): TraitHit[] {
-  const list = entity === "person" ? PERSON_TRAITS : BUSINESS_TRAITS;
+  const list = entity === "person" ? [...PERSON_TRAITS, ...PERSON_MADE, ...fieldTraits(PERSON_FIELDS)] : [...BUSINESS_TRAITS, ...BUSINESS_MADE, ...fieldTraits(BUSINESS_FIELDS)];
   const counts = new Map<string, number>();
   for (const rec of DATA[entity]) for (const c of rec.traits) counts.set(c, (counts.get(c) ?? 0) + 1);
   const base = list.map((t) => ({ code: t.code, label: t.label, domain: t.domain, availability_note: t.note ?? null }));
@@ -320,8 +386,7 @@ export const mockApi: Api = {
     need();
     const t0 = performance.now();
     const recs = resolve(a);
-    // Mock reach: a fixed share of records "have" an email / a phone (real drives use bitmaps).
-    const reach = { email: recs.filter((r) => r.key % 7 !== 0).length, phone: recs.filter((r) => r.key % 4 !== 0).length };
+    const reach = { email: recs.filter((r) => hasEmail(r.key)).length, phone: recs.filter((r) => hasPhone(r.key)).length };
     return delay({ count: recs.length, ms: Math.round(performance.now() - t0), description: describe(a), reach }, 80);
   },
   preview: async (a, { limit, offset, sort, desc, reveal, matched }) => {
@@ -573,6 +638,8 @@ function ageBand(birth: unknown): string {
   if (age >= 75) return "75+";
   return AGE.find((b) => { const [lo, hi] = b.split("-").map(Number); return age >= lo && age <= hi; }) ?? "Unknown";
 }
+/** Traits made from the record itself; the core's profiles leave them out too. */
+const FROM_RECORD = /^(demographic\.(age|gender)|about\.employees|contact\.has_(email|phone))=/;
 function mockInsight(a: Audience): Insight {
   const recs = resolve(a);
   const all = DATA[a.entity];
@@ -594,15 +661,14 @@ function mockInsight(a: Audience): Insight {
   const state = (r: Rec) => String(r.row.state ?? "Unknown");
   const breakdowns = a.entity === "person"
     ? [dim("state", "State", state), dim("age", "Age", (r) => ageBand(r.row.birth_year), AGE),
-       dim("gender", "Gender", (r) => (r.key % 23 === 0 ? "Other" : r.key % 2 ? "Female" : "Male"), ["Female", "Male", "Other", "Unknown"])
-         ]
+       dim("gender", "Gender", (r) => (r.traits.has("demographic.gender=Female") ? "Female" : "Male"), ["Female", "Male", "Other", "Unknown"])]
     : [dim("state", "State", state),
        dim("industry", "Industry", (r) => [...r.traits].find((c) => c.startsWith("industry."))?.slice(9) ?? "Unknown")];
   const na = recs.length;
   const nb = all.length;
   const minCount = Math.max(10, Math.floor(na / 50));
   const defined = new Set([...(a.expr ? refs(parse(a.expr)) : [])]);
-  const traits = CATALOG[a.entity].filter((t) => t.domain !== "geo" && !t.availability_note);
+  const traits = CATALOG[a.entity].filter((t) => t.domain !== "geo" && !t.availability_note && !FROM_RECORD.test(t.code));
   const items: InsightTrait[] = [];
   if (na >= 100) {
     const inA = new Map<string, number>();

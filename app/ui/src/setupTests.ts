@@ -13,3 +13,7 @@ window.matchMedia = ((q: string) => ({
   matches: q.includes("reduce"), media: q, onchange: null,
   addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
 })) as typeof window.matchMedia;
+
+// Busy machines (CI, a build running beside the tests) need longer than the default second.
+import { configure } from "@testing-library/react";
+configure({ asyncUtilTimeout: 5000 });

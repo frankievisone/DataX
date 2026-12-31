@@ -19,7 +19,17 @@ def s(drive):
 def raw_catalog(raw_dir, entity):
     con = duckdb.connect()
     rows = con.execute(f"SELECT trait_code, domain, name, label FROM read_parquet('{os.path.join(raw_dir, f'trait_catalog_{entity}.parquet')}')").fetchall()
+    # and what the build makes from the records (tests/test_record_traits.py checks who is in them)
+    if entity == "person":
+        rows += [(f"demographic.age={v}", "demographic", "age", f"Age: {t}") for v, t in AGES]
+        rows += [(f"demographic.gender={v}", "demographic", "gender", f"Gender: {v}") for v in ("Male", "Female")]
+    else:
+        rows += [(f"about.employees={v}", "about", "employees", f"Employees: {v}") for v in ("1-9", "10-49", "50-199", "200-999", "1000+")]
+    rows += [("contact.has_email=true", "contact", "has_email", "Has an email address"), ("contact.has_phone=true", "contact", "has_phone", "Has a phone number")]
     return [dict(zip(("code", "domain", "name", "label"), r)) for r in rows]
+
+
+AGES = [("18-20", "18 to 20"), ("21-24", "21 to 24")] + [(f"{a}-{a + 4}", f"{a} to {a + 4}") for a in range(25, 85, 5)] + [("85+", "85 and over")]
 
 
 @pytest.mark.parametrize("entity", ["person", "business"])

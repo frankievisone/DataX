@@ -43,16 +43,30 @@ How to start it is in START HERE.txt, next to this file.
   - Check the list first. Untick what is wrong, or open a list to choose a closer trait.
     Click "Must be" or "But not" to switch between including and leaving out.
   - Words no trait covers are pointed out ("Doesn't cover 'young'"), and guesses start
-    unticked. Ages, incomes and sizes written as numbers ("over 65") are best picked from
-    Browse categories.
+    unticked.
+  - Numbers work: "women over 65", "ages 35 to 50", "in their 40s", "income over $100k",
+    "net worth 500k to 1 million", "50+ employees", "phone last seen since 2025". So do
+    words for them: "seniors", "millennials", "gen z", "high income", "small businesses".
+  - A range shows as From and To, which you can move before adding. The drive holds
+    groups (35 to 39, 40 to 44), so DataX takes the closest ones and says which.
+  - "Not women over 65" can't be one rule, so DataX leaves it unticked and says why.
 
-  Browse categories
-  - "Browse categories" lists every trait by category, largest first or A to Z, with a
-    filter box. "+ Add" adds one trait.
+  Filter by
+  - The buttons under the search box set the most used filters in two clicks: Age, Gender,
+    Income, Net worth, Location and so on. Only what your drive has is shown.
+  - Number filters have From and To; others are a list to tick. The line at the bottom says
+    how many would match before you add it. "Leave these out" excludes them instead.
+  - A range is one chip in your rules ("Age: 35 to 54"). Click it to change it.
+
+  All filters
+  - "All filters" opens every category on the drive on one page. Click any name to filter
+    by it; "Find a filter" narrows the page; "Collapse all" folds it up.
+  - Pick a category on the left to see its traits one by one, largest first or A to Z, with
+    a filter box. "+ Add" adds one trait.
   - Tick several traits, then choose:
       "Add as one rule (any of)"       a record needs at least one of them
       "Add as separate rules (all of)" a record needs every one of them
-  - If a search finds nothing, its message has a "Browse categories" button.
+  - If a search finds nothing, its message has an "All filters" button.
 
   Rules: how they combine
   - Every rule must match (AND).
@@ -85,6 +99,8 @@ How to start it is in START HERE.txt, next to this file.
     size) compared with everyone,
     and the traits that stand out (Index: 200 means twice as common as in everyone).
     "Add ... to the view" adds a standing-out trait as a rule.
+  - "Break down by" splits the view by any category on the drive: income, language, area
+    type, phone last seen and so on. (On screen only; the CSV has the standard figures.)
   - "Export insight (CSV)" saves these figures (counts only, no people).
 
 

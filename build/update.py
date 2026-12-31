@@ -174,6 +174,14 @@ def check_delta(con):
         raise UpdateError("The partial delivery can't be applied:\n  " + "\n  ".join(problems))
 
 
+def made_by_build(con):
+    """SQL: traits the build makes itself (places, and age, gender, ... from the records). They
+    are not read back from the drive: the new build makes them again, for its own year."""
+    row = con.execute("SELECT value FROM aud.meta WHERE key = 'record_traits'").fetchone()
+    names = "".join(", " + sql_literal(x) for x in (json.loads(row[0]) if row else []))
+    return f"(domain = 'geo' OR concat(domain, '.', name) IN (''{names}))"
+
+
 def write_memberships(con, e, keep_codes_sql, path):
     """The drive's (source id, trait_code) memberships for delivered (non-place) traits, from
     the bitmaps, to Parquet. The person_key -> source id join happens in DuckDB."""
@@ -184,7 +192,7 @@ def write_memberships(con, e, keep_codes_sql, path):
     tmp = path + ".keys.parquet"
     schema = pa.schema([("trait_id", pa.int32()), ("k", pa.int64())])
     keep = ids(con, f"""SELECT trait_id FROM aud.{e['traits']}
-                        WHERE domain <> 'geo' AND trait_code IN ({keep_codes_sql})""")
+                        WHERE NOT {made_by_build(con)} AND trait_code IN ({keep_codes_sql})""")
     cur = con.cursor()  # (a cursor doesn't see the connection's temp views, hence the id list)
     cur.execute(f"""SELECT trait_id, bitmap FROM aud.{e['bitmaps']}
                     WHERE trait_id IN (SELECT unnest(?::INTEGER[])) ORDER BY trait_id""", [keep])
@@ -247,10 +255,10 @@ def merge(con, work, delta_manifest, old_meta):
         stats[entity + "_traits"] = {
             "catalog_rows_sent": scalar(con, f"SELECT count(*) FROM {dcat}"),
             "replaced": scalar(con, f"SELECT count(*) FROM {dcat} WHERE trait_code IN (SELECT trait_code FROM aud.{e['traits']})"),
-            "deleted": scalar(con, f"SELECT count(*) FROM aud.{e['traits']} WHERE domain <> 'geo' AND trait_code IN {gone_codes}")}
+            "deleted": scalar(con, f"SELECT count(*) FROM aud.{e['traits']} WHERE NOT {made_by_build(con)} AND trait_code IN {gone_codes}")}
         counts[e["catalog"]] = copy(e["catalog"], f"""
             SELECT {typed(CATALOG)} FROM aud.{e['traits']}
-            WHERE domain <> 'geo' AND trait_code NOT IN (SELECT trait_code FROM {dcat}) AND trait_code NOT IN {gone_codes}
+            WHERE NOT {made_by_build(con)} AND trait_code NOT IN (SELECT trait_code FROM {dcat}) AND trait_code NOT IN {gone_codes}
             UNION ALL SELECT {', '.join(CATALOG)} FROM {dcat}""")
         keep_codes = (f"SELECT trait_code FROM aud.{e['traits']} WHERE trait_code NOT IN {gone_codes}")
         keys = write_memberships(con, e, keep_codes, os.path.join(work, e["raw_traits"]))

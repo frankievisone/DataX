@@ -86,7 +86,17 @@ small-audience suggestions from SPEC.md.
 - **Search in: All · Traits · Places** under the box chooses what the suggestions list:
   everything, traits only (no places), or places only (states, counties, ZIPs, DMAs, CBSAs).
   It only filters the suggestions; a picked trait or place is added exactly as before.
-  **Browse categories** sits on the same row.
+  **All filters** sits on the same row.
+- **Filter by** (`screens/Quick.tsx`): one button per common filter the drive has (from
+  `trait_categories`, at most eight, plus Location). It opens an editor: From/To when the
+  group's values are numbers (`lib/bands.ts` reads them from the labels), else a tick list,
+  with a live count, "Add rule" and "Leave these out". The rule it makes is an ordinary
+  any-of rule; the button edits that rule from then on.
+- **Range chips:** neighbouring number groups in a rule show as one chip ("Age: 35 to 54"),
+  which opens the editor and is removed as one. Display only: the rule keeps every trait.
+- **Numbers in a sentence** become From/To rows in "Check these rules". A range takes every
+  group sharing more than its edge with it, and the panel names the groups when they don't
+  fit exactly. Words with no safe reading ("not women over 65") start unticked.
 - Rows, each a label then chips: **Must be** (first rule, indigo), **And any of** (green),
   **Located in** (amber), **But not** (red row). Chips in one row are alternatives, shown
   with "or" between them; **+ Or** opens a small search that adds to that row; **+ Place**
@@ -121,8 +131,10 @@ box, and "within ›" to drill from a state into its places (`list_places`). Lis
 
 ### All categories
 
-"Browse categories" under the big search opens the catalog browser: categories down the left
-(A-Z, with how many traits each has), the open category's traits on the right with a group
+"All filters" under the big search opens every category on one page: each group of traits is a
+button that opens the same editor as **Filter by**, with "Find a filter" and "Collapse all /
+Expand all". Categories are also down the left (A-Z, with how many traits each has); choosing one
+opens the catalog browser: the open category's traits on the right with a group
 row (for example Job level / Job function), a filter box, "Most people first" or "A to Z", and
 "Show 100 more". "+ Add" adds the trait as its own rule, like picking it from the search;
 traits already in the audience show "Added". Each trait also has a tick box: tick several and a
@@ -275,7 +287,7 @@ alone (its count, labelled "In both", "Only in …"). The parts are the expressi
   movers…; for businesses, software companies…). A starter only fills the search box and
   opens its matches; it adds nothing by itself. Starters disappear once a rule exists.
 - **Trait search** is an ARIA combobox (arrow keys, Enter, Escape; the active option is
-  announced). When nothing matches it says so, with a "Browse categories" button that opens the
+  announced). When nothing matches it says so, with an "All filters" button that opens the
   catalog browser. Shift+Enter or Shift+click adds the active trait and keeps the list open for
   the next pick; traits already in the audience are marked "Added" and can't be added twice.
   Search forgives typos (one wrong letter, two in long words, same first letter: "homeownr",

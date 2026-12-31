@@ -3,7 +3,9 @@ import { api, type Audience, type CountResult, type Entity, type Info, type Plac
 import { compileGroups, type Group } from "../lib/builder";
 import { CategoryBrowser } from "./Browse";
 import { effectText, SentencePanel, useCounts, type NewRule } from "./Sentence";
-import { isPlace, isSentence } from "../lib/sentence";
+import { isPlace, isRange, isSentence } from "../lib/sentence";
+import { groupKey, runs, type Run } from "../lib/bands";
+import { FilterEditor, filterRow, leaveOut, setFilter, useQuickFields, type QuickField } from "./Quick";
 import { SkelLines, TileLoader } from "../Loading";
 import { parse } from "../lib/expr";
 import { compact, full } from "../lib/format";
@@ -39,7 +41,7 @@ export function BuilderHeader({ state, setState, employers = true }: { state: Bu
 
 /** The rows as a plain sentence: OR inside a row, "and" between rows, "excluding" for exclusions. */
 export function sentence(groups: Group[]): string {
-  const row = (g: Group) => [...new Map(g.traits.map((t) => [t.code, t.label])).values()].join(" or ");
+  const row = (g: Group) => runs(g.traits).map((r) => r.label).join(" or ");
   const inc = groups.filter((g) => !g.exclude && g.traits.length).map((g) => (g.location ? `in ${row(g)}` : row(g)));
   const exc = groups.filter((g) => g.exclude && g.traits.length).map(row);
   const head = inc.length ? inc.join(", and ") : "Everyone";
@@ -295,8 +297,8 @@ function RawEditor({ label, value, onChange }: { label: string; value: string; o
 }
 
 // Plain-words examples for an empty audience: they fill the search box, they don't add anything.
-const PERSON_STARTERS = ["homeowners in Ohio interested in solar", "dog owners with children but not renters", "new movers"];
-const BUSINESS_STARTERS = ["software companies in Texas", "restaurants", "uses Salesforce but not HubSpot"];
+const PERSON_STARTERS = ["homeowners in Ohio interested in solar", "women 35 to 54 with children", "dog owners but not renters"];
+const BUSINESS_STARTERS = ["software companies in Texas", "50+ employees", "uses Salesforce but not HubSpot"];
 
 /** What the big search looks in: everything, traits only, or places only. Only changes which
  *  suggestions are listed; a picked trait is added exactly as before. */
@@ -332,7 +334,11 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
   const [sentence, setSentence] = useState<string | null>(null); // being checked in the panel
   useEffect(() => setSentence(null), [entity]);
   const [explain, setExplain] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<false | "top" | "foot">(false);
+  const fields = useQuickFields(entity);
+  // The filter being set: from the "Filter by" row, or from a chip in a rule (`row`).
+  const [editing, setEditing] = useState<{ field: QuickField; row?: string } | null>(null);
+  useEffect(() => { setEditing(null); setPicking(false); }, [entity]);
   const [browsing, setBrowsing] = useState(false);
   const [orOpen, setOrOpen] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<{ text: string }>();
@@ -364,8 +370,8 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
     onChange(tidy([...groups, { ...newGroup(false, true), traits: [chip(t)] }]));
   };
   const remove = (id: string) => onChange(tidy(groups.filter((x) => x.id !== id)));
-  const removeChip = (g: Group, code: string) => {
-    const traits = g.traits.filter((x) => x.code !== code);
+  const removeChip = (g: Group, r: Run) => {
+    const traits = g.traits.filter((x) => !r.traits.some((t) => t.code === x.code));
     onChange(traits.length || g.id === orOpen ? groups.map((x) => (x.id === g.id ? { ...x, traits } : x)) : tidy(groups.map((x) => (x.id === g.id ? { ...x, traits } : x))));
   };
   const addEmpty = (exclude: boolean) => {
@@ -380,6 +386,16 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
   const filled = groups.filter((g) => g.traits.length);
   const explaining = filled.length >= 2 && (explain || count === 0);
   const effects = useCounts(explaining ? [audienceFor(groups), ...filled.map((g) => audienceFor(groups.filter((x) => x !== g)))] : [], version);
+  const editorFor = (field: QuickField, close: () => void, row?: Group) => (
+    <FilterEditor key={`${field.key} ${row?.id ?? ""}`} entity={entity} field={field} noun={noun} version={version} exclude={row?.exclude}
+                  current={(row ?? filterRow(groups, field.key))?.traits.filter((t) => groupKey(t.code) === field.key) ?? []}
+                  preview={(ts) => audienceFor(setFilter(groups, field.key, ts, row?.id))}
+                  previewWithout={row ? undefined : (ts) => audienceFor(leaveOut(groups, ts))}
+                  onApply={(ts) => { onChange(setFilter(groups, field.key, ts, row?.id)); close(); }}
+                  onExclude={row ? undefined : (ts) => { onChange(leaveOut(groups, ts)); close(); }}
+                  onClose={close} />
+  );
+  const filterEditor = (row?: Group) => editing && editorFor(editing.field, () => setEditing(null), row);
   let firstInclude = true;
   return (
     <div className="rules">
@@ -411,15 +427,30 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
         </div>
         <button className={`browse-btn ${browsing ? "on" : ""}`} onClick={() => setBrowsing(!browsing)} aria-expanded={browsing}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-          {browsing ? "Close categories" : "Browse categories"}
+          {browsing ? "Close filters" : "All filters"}
         </button>
       </div>
+      <div className="quick" role="group" aria-label="Filter by">
+        <span className="search-opts-label" aria-hidden="true">Filter by</span>
+        {fields.map((f) => (
+          <button key={f.key} className={`quick-btn ${filterRow(groups, f.key) ? "set" : ""}`} aria-expanded={editing?.field.key === f.key && !editing.row}
+                  onClick={() => { setPicking(false); setEditing(editing?.field.key === f.key && !editing.row ? null : { field: f }); }}>
+            {f.title}{filterRow(groups, f.key) && <span className="sr-only"> (in use)</span>}
+          </button>
+        ))}
+        <button className={`quick-btn ${groups.some((g) => g.location && !g.exclude && g.traits.length) ? "set" : ""}`} aria-expanded={picking === "top"}
+                onClick={() => { setEditing(null); setPicking(picking === "top" ? false : "top"); }}>Location</button>
+      </div>
+      {editing && !editing.row && filterEditor()}
+      {picking === "top" && <LocationPicker entity={entity} chosen={used} onPick={addPlace} />}
       {sentence !== null && (
         <SentencePanel entity={entity} text={sentence} noun={noun} adds={(rs) => rs.reduce(([g, n]: [Group[], number], x): [Group[], number] => { const next = withRules(g, [x]); return [next, n + (next === g ? 0 : 1)]; }, [groups, 0])[1]} onClose={() => { setSentence(null); if (searchId) document.getElementById(searchId)?.focus(); }}
                        preview={(rs) => audienceFor(withRules(groups, rs))}
+                       existing={(key) => { const g = filterRow(groups, key); return g ? runs(g.traits).map((r) => r.label).join(" or ") : null; }}
                        onAdd={(rs) => { onChange(withRules(groups, rs)); setSentence(null); if (searchId) document.getElementById(searchId)?.focus({ preventScroll: true }); }} />
       )}
-      {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} onPickMany={addMany} />}
+      {browsing && <CategoryBrowser entity={entity} chosen={used} onPick={addRule} onPickMany={addMany}
+                                   filters={{ editor: editorFor, inUse: (key) => groups.some((g) => g.traits.some((t) => groupKey(t.code) === key)) }} />}
       {used.size === 0 && !browsing && sentence === null && (
         <div className="starters">
           <span className="starters-label">Try</span>
@@ -438,20 +469,26 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
             <span className="rule-label">{label}<span className="sr-only">{g.exclude ? ": anyone matching any of these is removed" : g.traits.length > 1 ? ": at least one of these" : ""}</span></span>
             <div className="rule-body">
               <div className="chips">
-                {g.traits.map((t, i) => (
-                  <span key={t.code} className="chip-wrap">
-                    {i > 0 && <span className="or">or</span>}
-                    <span className="chip" title={t.code}>
-                      <span className="chip-text">{t.label}</span>
-                      <button aria-label={`Remove ${t.label}`} onClick={() => removeChip(g, t.code)}>×</button>
+                {runs(g.traits).map((r, i) => {
+                  const field = r.key ? fields.find((f) => f.key === r.key) ?? { key: r.key, title: r.label.split(": ")[0] } : null;
+                  return (
+                    <span key={r.traits[0].code} className="chip-wrap">
+                      {i > 0 && <span className="or">or</span>}
+                      <span className="chip" title={r.traits.map((t) => t.code).join("\n")}>
+                        {field ? (
+                          <button className="chip-text chip-edit" aria-label={`Change ${r.label}`} aria-expanded={editing?.row === g.id && editing.field.key === field.key}
+                                  onClick={() => setEditing(editing?.row === g.id && editing.field.key === field.key ? null : { field, row: g.id })}>{r.label}</button>
+                        ) : <span className="chip-text">{r.label}</span>}
+                        <button aria-label={`Remove ${r.label}`} onClick={() => removeChip(g, r)}>×</button>
+                      </span>
                     </span>
-                  </span>
-                ))}
+                  );
+                })}
                 {!searching && !g.location && (
                   <button className="add-or" onClick={() => setOrOpen(g.id)}>+ Or</button>
                 )}
                 {g.location && (
-                  <button className="add-or" onClick={() => setPicking(true)} aria-expanded={picking}>+ Place</button>
+                  <button className="add-or" onClick={() => setPicking("foot")} aria-expanded={!!picking}>+ Place</button>
                 )}
               </div>
               {searching && !g.location && (
@@ -459,6 +496,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
                              onDone={() => setOrOpen(null)}
                              placeholder={g.exclude ? "Who to leave out…" : g.traits.length ? "Or…" : "Search traits for this rule…"} />
               )}
+              {editing?.row === g.id && filterEditor(g)}
               {explaining && g.traits.length > 0 && (
                 <p className="effect">{effectText(g, effects[0], effects[1 + filled.indexOf(g)], noun)}</p>
               )}
@@ -477,7 +515,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
       <div className="rules-foot">
         <button className="link strong" onClick={() => addEmpty(false)}>+ Add rule</button>
         <button className="link strong" onClick={() => addEmpty(true)}>+ Exclude</button>
-        <button className="link strong" onClick={() => setPicking(!picking)} aria-expanded={picking}>
+        <button className="link strong" onClick={() => setPicking(picking ? false : "foot")} aria-expanded={!!picking}>
           {picking ? "Close locations" : "+ Add location"}
         </button>
         {filled.length >= 2 && count !== 0 && (
@@ -487,7 +525,7 @@ function Rules({ entity, groups, onChange, searchId, placeholder, audienceFor, n
           <button className="link clear-all" onClick={() => { setOrOpen(null); onChange([newGroup()]); }}>Clear all</button>
         )}
       </div>
-      {picking && <LocationPicker entity={entity} chosen={used} onPick={addPlace} />}
+      {picking === "foot" && <LocationPicker entity={entity} chosen={used} onPick={addPlace} />}
     </div>
   );
 }
@@ -509,7 +547,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   onDone?: () => void;
   /** Codes already in the view: marked "Added" in the list. */
   chosen?: Set<string>;
-  /** Opens Browse categories (offered when nothing matches). */
+  /** Opens All filters (offered when nothing matches). */
   onBrowse?: () => void;
   /** Build rules from a whole sentence (offered when the text describes more than one thing). */
   onSentence?: (text: string) => void;
@@ -600,9 +638,10 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
   // In All, traits first then places, each under its own heading; the ranking within each is kept.
   const list = recent ? recents : scope === "all" ? [...hits.filter((h) => !isPlace(h)), ...hits.filter(isPlace)] : hits;
   const grouped = !recent && scope === "all" && list.some(isPlace) && list.some((h) => !isPlace(h));
-  const showing = open && ((list.length > 0 && (recent || q.trim().length >= 2)) || (!!onSentence && scope !== "places" && isSentence(q)));
   // A sentence: "Build rules from this" sits above the suggestions as row -1, and Enter takes it.
-  const offer = !!onSentence && scope !== "places" && !recent && isSentence(q);
+  // The same for a range ("income over 100k"), which no single trait answers.
+  const offer = !!onSentence && scope !== "places" && !recent && (isSentence(q) || isRange(q, entity));
+  const showing = open && ((list.length > 0 && (recent || q.trim().length >= 2)) || offer);
   const least = offer ? -1 : 0;
   first.current = least;
   useEffect(() => setActive(least), [recent, least]);
@@ -639,7 +678,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
           {scope === "places" ? `No places match “${q.trim()}”. Try a state, county, ZIP or DMA name, or + Add location.`
             : `No ${scope === "traits" ? "traits" : "traits or places"} match “${q.trim()}”. Try fewer or other words, or browse the categories.`}
           {onBrowse && scope !== "places" && (
-            <button type="button" className="link strong" onMouseDown={(e) => { e.preventDefault(); setOpen(false); onBrowse(); }}>Browse categories</button>
+            <button type="button" className="link strong" onMouseDown={(e) => { e.preventDefault(); setOpen(false); onBrowse(); }}>All filters</button>
           )}
         </div>
       )}
@@ -649,7 +688,7 @@ function TraitSearch({ entity, onPick, id, placeholder, big, hint, autoFocus, on
           {offer && (
             <li id={`${listId}-s`} role="option" aria-selected={active < 0} className={`build-row ${active < 0 ? "active" : ""}`}
                 onMouseDown={(e) => { e.preventDefault(); build(); }}>
-              <span className="label">Build rules from this sentence</span>
+              <span className="label">{isSentence(q) ? "Build rules from this sentence" : "Set this range"}</span>
               <kbd aria-hidden="true">Enter</kbd>
             </li>
           )}

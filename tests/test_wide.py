@@ -36,6 +36,9 @@ persons,media_bible_reader,media,true/false,Blank for Colorado residents (state 
 persons,household_size,household,integer,
 persons,misc_score,misc,integer,
 persons,hobby_last_seen,hobby,date,
+persons,misc_growth,misc,decimal,
+persons,misc_group_code,misc,integer,
+persons,misc_has_boat,misc,text,
 persons,interest_topics,interest,list (JSON array),
 persons,mood_unknown,mood,blob,Some privacy-related note
 persons_names,person_id,id,text,
@@ -46,10 +49,14 @@ persons_emails,person_id,id,text,
 persons_emails,email,emails,text,
 persons_emails,quality_score,emails,decimal,
 persons_emails,opted_in,emails,true/false,
+persons_emails,is_work,emails,true/false,
+persons_emails,last_date,emails,date,
+persons_emails,opted_in_url,emails,text,
 persons_phones,person_id,id,text,
 persons_phones,phone,phones,text,
 persons_phones,phone_type,phones,text,
 persons_phones,on_do_not_call,phones,true/false,
+persons_phones,mobile_carrier,phones,text,
 persons_phones,quality_score,phones,decimal,
 persons_mobile_devices,person_id,id,text,
 persons_mobile_devices,device_id,maids,text,
@@ -64,11 +71,14 @@ persons_addresses,county_name,addresses,text,
 persons_addresses,dma,addresses,integer,
 persons_addresses,cbsa,addresses,integer,
 persons_addresses,is_current,addresses,true/false,
+persons_addresses,urbanicity_code,addresses,text,
+persons_addresses,latitude,addresses,decimal,
 persons_addresses,quality_score,addresses,decimal,
 companies,business_id,id,text,
 companies,industry,industry,text,
 companies,employee_range,about,text,
 companies,tech_uses_crm,tech,true/false,
+companies,industry_naics_code,industry,integer,
 companies,tech_vendors,tech,list (JSON array),
 companies_names,business_id,id,text,
 companies_names,company_name,names,text,
@@ -89,6 +99,8 @@ companies_websites,website,websites,text,
 companies_websites,quality_score,websites,decimal,
 companies_socials,business_id,id,text,
 companies_socials,url,socials,text,
+companies_social_profiles,business_id,id,text,
+companies_social_profiles,linkedin_url,socials,text,
 """
 TRUE = {"true", "t", "1", "yes", "y"}
 
@@ -118,6 +130,7 @@ def wide(sheet, tmp_path_factory):
 def layout(drafted, tmp_path_factory):
     lay, _ = drafted
     lay = json.loads(json.dumps(lay))
+    lay["max_text_values"] = 60   # so the 90-value text column has rare values to leave out
     p = tmp_path_factory.mktemp("layout") / "layout.yaml"
     p.write_text(yaml.safe_dump(lay, sort_keys=False))
     return str(p)
@@ -158,7 +171,11 @@ def test_draft_finds_tables_roles_and_sensitive_columns(drafted):
     assert t["culture_ethnic_group"]["sensitive"] == "ethnicity"
     assert t["faith_church_member"]["sensitive"] == "religion"
     assert t["media_bible_reader"]["sensitive"] == "colorado_only"
-    assert "hobby_last_seen" in p["skip"] and "mood_unknown" in p["skip"]
+    assert t["hobby_last_seen"]["kind"] == "date" and t["misc_group_code"]["kind"] == "code"
+    assert p["skip"] == ["mood_unknown"]
+    assert p["emails"]["traits"]["last_date"] == {"domain": "contact", "name": "email_last_seen", "kind": "date", "label": "Email last seen"}
+    assert p["emails"]["not_searchable"] == ["opted_in_url"] and p["addresses"]["not_searchable"] == ["latitude"]
+    assert p["addresses"]["traits"]["urbanicity_code"]["value_names"]["R"] == "Rural"
     assert any("mood_unknown" in r and "not understood" in r for r in review)
     assert lay["unused_tables"] == ["companies_socials"]
     assert suggest_layout.humanize("interested_fishing") == "Interested in fishing"
@@ -283,7 +300,14 @@ def test_traits_match_the_wide_columns(wide, reshaped, layout):
                 if x.strip():
                     cells.setdefault(x.strip(), set()).add(str(s["person_id"]))
         info = report["traits"][f"persons.{col}"]
-        if len(cells) <= 60:
+        if spec["kind"] == "date":
+            by_year = {}
+            for v, ids in cells.items():
+                by_year.setdefault(v[:4], set()).update(ids)
+            assert mine == {pre + y: ids for y, ids in by_year.items()} and len(by_year) > 3
+        elif spec["kind"] == "code":
+            assert mine == {pre + v: ids for v, ids in cells.items()} and not info.get("ranges"), col
+        elif len(cells) <= 60:
             assert mine == {pre + v: ids for v, ids in cells.items()}, col
         elif info.get("ranges"):
             seen_ranges = True
@@ -304,10 +328,73 @@ def test_traits_match_the_wide_columns(wide, reshaped, layout):
     assert seen_ranges and seen_top
 
 
+def test_side_table_columns_are_searchable(wide, reshaped):
+    """Work email, last seen, carrier, area type, LinkedIn: recomputed from the wide files."""
+    got = {}
+    for f in ("person", "business"):
+        for r in rows(reshaped, f + "_traits"):
+            got.setdefault(r["trait_code"], []).append(r[f"source_{f}_id"])
+    for ids in got.values():
+        assert len(ids) == len(set(ids))   # one row per record, however many phones it has
+
+    def want(table, key, col, value, keep=lambda r: True):
+        out = {}
+        for r in rows(wide, table):
+            if r[col] not in (None, "") and keep(r):
+                out.setdefault(value(r[col]), set()).add(str(r[key]))
+        return out
+
+    def have(prefix):
+        return {k[len(prefix):]: set(v) for k, v in got.items() if k.startswith(prefix)}
+    assert have("contact.has_work_email=") == {"true": want("persons_emails", "person_id", "is_work", str)["True"]}
+    assert have("contact.email_last_seen=") == want("persons_emails", "person_id", "last_date", lambda v: v[:4])
+    assert have("contact.phone_carrier=") == want("persons_phones", "person_id", "mobile_carrier", str, lambda r: not r["on_do_not_call"])
+    assert have("contact.phone_type=") == want("persons_phones", "person_id", "phone_type", str, lambda r: not r["on_do_not_call"])
+    assert have("digital.has_linkedin_page=") == {"true": set().union(*want("companies_social_profiles", "business_id", "linkedin_url", str).values())}
+    # The area type is the kept address's own, never another address of the same person.
+    people = {r["source_person_id"]: r for r in rows(reshaped, "people")}
+    by_street = {}
+    for r in rows(wide, "persons_addresses"):
+        by_street.setdefault((str(r["person_id"]), r["address"]), set()).add(r["urbanicity_code"])
+    area = {i: v for v, ids in have("location.area_type=").items() for i in ids}
+    assert area
+    for i, p in people.items():
+        if p["street"]:
+            assert area.get(i) in by_street[(i, p["street"])]
+
+
+def test_values_read_well(tmp_path):
+    """Yes/No columns, dates in either order, money, codes and NAICS sectors."""
+    import duckdb
+    raw = tmp_path / "w"
+    raw.mkdir()
+    con = duckdb.connect()
+    con.execute(f"""COPY (SELECT 'B' || i AS business_id, CASE WHEN i % 2 = 0 THEN 'true' ELSE 'false' END AS web,
+        (i % 12 + 1) || '/' || (i % 28 + 1) || '/' || (2015 + i % 9) AS raised_on, '$' || printf('%,d', i * 1000) AS spend,
+        CASE WHEN i % 3 = 0 THEN 236115 + i ELSE 541511 + i END AS naics, 'U' AS area FROM range(200) t(i)) TO '{raw}/biz.parquet'""")
+    (raw / "manifest.json").write_text('{"synthetic": true, "snapshot_id": "x", "snapshot_date": "2026-12-01"}')
+    t = lambda name, kind, label, **k: dict(domain="about", name=name, kind=kind, label=label, **k)
+    lay = {"business": {"table": "biz", "id": "business_id", "traits": {
+        "web": t("web", "value", "Web app"), "raised_on": t("raised", "value", "Raised"), "spend": t("spend", "value", "Ad spend"),
+        "naics": t("naics_code", "code", "NAICS code"), "area": t("area", "value", "Area", value_names={"U": "Urban"})}}, "max_text_values": 500}
+    out = tmp_path / "raw"
+    reshape_wide.Reshaper(str(raw), lay, str(out)).run()
+    label = {r["trait_code"]: r["label"] for r in rows(str(out), "trait_catalog_business")}
+    assert label["about.web=true"] == "Web app: Yes" and label["about.area=U"] == "Area: Urban"
+    assert [k for k in label if "raised" in k] == [f"about.raised={y}" for y in range(2015, 2024)]
+    assert 2 <= len([k for k in label if k.startswith("about.spend=")]) <= 10     # "$1,000" is a number
+    assert len([k for k in label if k.startswith("about.naics_code=")]) == 200     # never ranges
+    n = {}
+    for r in rows(str(out), "business_traits"):
+        n[r["trait_code"]] = n.get(r["trait_code"], 0) + 1
+    assert n["about.naics_sector=Construction"] == 67 and n["about.naics_sector=Professional and technical services"] == 133
+    assert label["about.naics_sector=Construction"] == "Industry sector: Construction"
+
+
 def _in_range(value, x):
     if "-" in value[1:]:
         lo, hi = value.split("-", 1) if not value.startswith("-") else ("-" + value[1:].split("-", 1)[0], value[1:].split("-", 1)[1])
-        return float(lo) <= x <= float(hi)
+        return float(lo) - 1e-5 * abs(x) <= x <= float(hi) + 1e-5 * abs(x)   # bounds are rounded
     return float(value) == x
 
 

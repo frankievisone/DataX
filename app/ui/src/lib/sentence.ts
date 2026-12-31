@@ -3,6 +3,7 @@
 // silently: words that no trait covers are reported, weak matches are not ticked, and the
 // person checks the list before any rule is added. It only ever produces ordinary rules.
 import type { Entity, TraitHit } from "../api";
+import { cover, findLadder, numberPhrase, type Catalog, type Ladder, type NumberPhrase } from "./bands";
 import thesaurus from "../../../../engine/audience_engine/thesaurus.json";
 
 export const isPlace = (t: { domain: string; code: string }) => t.domain === "geo" || t.code.startsWith("geo.");
@@ -41,16 +42,23 @@ const PLACE_THEN_MORE = new RegExp(`^(${ONE_PLACE}(?:\\s+or\\s+${ONE_PLACE})*)\\
 
 /** Split a sentence into phrases. Purely textual; `resolve` finds the traits. */
 export function phrases(text: string): Phrase[] {
-  const t = text.replace(/[“”"]/g, "").replace(/’/g, "'").replace(/[.!?]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()
-    .replace(/\bbetween (\S+) and (\S+)/gi, "$1 to $2"); // a range is one thing
+  const t = text.replace(/[“”"]/g, "").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/’/g, "'").replace(/[.!?]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()
+    // A range is one thing, not two: "between 35 and 50", "65 and older", "30 or under".
+    .replace(/\bbetween (\S+) and (\S+)/gi, "$1 to $2")
+    .replace(/(\d\s?(?:k|m|b|thousand|million|billion)?) (?:and|or) (?:over|above|older|up|more|greater|higher)\b(?!\s*\$?\d)/gi, "$1+")
+    .replace(/(\$?\d[\d.]*\s?(?:k|m|b|thousand|million|billion)?) (?:and|or) (?:under|below|younger|less|fewer|lower)\b(?!\s*\$?\d)/gi, "up to $1")
+    .replace(/\b(in (?:their|the)) (\d0'?s) (?:and|or) (\d0'?s)/gi, "$1 $2 or $3");
   const parts = t.split(/\s*([,;])\s*|\s+(?=(?:and|but|plus|who|that|with|not|except|excluding|without|aren't|don't|isn't|doesn't)\b)/i)
     .filter((x) => x !== undefined && x !== "");
   const out: Phrase[] = [];
   let exclude = false;
   let join: Phrase["join"] = "";
+  let or = false; // "golfers, or runners": the piece belongs to the one before
   for (const raw of parts) {
     if (raw === "," || raw === ";") { join = ","; exclude = false; continue; }
     let s = raw;
+    or = join === "," && out.length > 0 && /^or\s/i.test(s);
+    if (or) { s = s.slice(3); exclude = out[out.length - 1].exclude; }
     const lead = /^(and|but|plus|who|that|with|not|except(?: for)?|excluding|without|aren't|don't|isn't|doesn't)\b\s*/i;
     for (let m = lead.exec(s); m; m = lead.exec(s)) {
       const w = m[1].toLowerCase();
@@ -74,8 +82,11 @@ export function phrases(text: string): Phrase[] {
     }
     const push = (any: string[], place: boolean) => {
       any = any.map((x) => x.replace(FLUFF, "").trim()).filter(Boolean);
-      if (any.length) out.push({ any, exclude, place, join: out.length ? join || "with" : "" });
+      const last = out[out.length - 1];
+      if (or && any.length && last.place === place) last.any.push(...any);
+      else if (any.length) out.push({ any, exclude, place, join: out.length ? join || "with" : "" });
       join = "";
+      or = false;
     };
     if (tail) {
       push(what.split(/\s+or\s+/i), false);
@@ -92,6 +103,8 @@ export function phrases(text: string): Phrase[] {
 
 /** More than one thing is described, so it is worth offering to build rules from it. */
 export const isSentence = (text: string) => text.trim().length >= 8 && phrases(text).length >= 2;
+/** A number range or a word for one ("income over 100k", "seniors"): the plain search can't answer it. */
+export const isRange = (text: string, entity: Entity) => { const n = numberPhrase(text, entity); return !!n && (!!n.topic || !!n.rest); };
 
 const STOP = new Set(["the", "a", "an", "of", "in", "and", "or", "for", "to", "who", "with", "people", "that", "are", "is", "on", "at", "by",
   "interested", "interest", "like", "likes", "love", "loves", "enjoy", "have", "has", "own", "owns", "use", "uses", "using", "want", "wants", "looking",
@@ -159,7 +172,13 @@ export interface Pick {
   also: number;
   /** "sure": every word is covered; "partly": some are; "unsure": none (a guess, not ticked). */
   match: "sure" | "partly" | "unsure" | "none";
+  /** A number range: the drive's groups from..to stand for it, and `options` isn't used. */
+  band?: { ladder: Ladder; from: number; to: number; exact: boolean; read: string | null };
 }
+
+/** The traits a pick stands for. */
+export const pickTraits = (p: Pick): TraitHit[] =>
+  p.band ? p.band.ladder.bands.slice(p.band.from, p.band.to + 1).map((b) => b.trait) : p.options.length ? [p.options[p.chosen]] : [];
 export interface Suggestion {
   id: number;
   exclude: boolean;
@@ -198,13 +217,54 @@ async function findTrait(search: Search, entity: Entity, words: string, exclude 
            also: match === "sure" && best.direct ? scored.slice(1).filter((x) => !x.c.opposite && x.c.direct && !x.c.missing.length && x.c.hits === best.hits).length : 0 };
 }
 
-/** Look every phrase up on the drive. */
-export async function resolve(search: Search, entity: Entity, text: string): Promise<Suggestion[]> {
-  let list = phrases(text);
+/** One or more ranges read from a phrase, when all of it is about numbers. */
+type Told = Phrase & { ranges?: (NumberPhrase | null)[] };
+
+/** Take the number ranges out of each phrase: "women over 65" is women, and an age. */
+function ranges(list: Phrase[], entity: Entity): Told[] {
+  const out: Told[] = [];
+  for (const p of list) {
+    const found = p.place ? [] : p.any.map((w) => numberPhrase(w, entity));
+    if (!found.some(Boolean)) { out.push(p); continue; }
+    const last = out[out.length - 1];
+    const [one] = found;
+    // "income over 100k and under 200k" is one range.
+    const open = last?.ranges?.length === 1 ? last.ranges[0] : null;
+    if (open && one && found.length === 1 && one.bare && !one.rest && p.join === "and" && p.exclude === last.exclude
+        && ((open.hi === Infinity && one.lo === 0 && one.hi >= open.lo) || (open.lo === 0 && one.hi === Infinity && one.lo <= open.hi))) {
+      last.ranges = [{ ...open, lo: Math.max(open.lo, one.lo), hi: Math.min(open.hi, one.hi) }];
+      last.any = [`${last.any[0]} and ${p.any[0]}`];
+      continue;
+    }
+    // "women 25 to 34 or 45 to 54": the words belong to every range. Not for leaving out: "not
+    // women over 65" must not leave out all women, so there the words are reported instead.
+    if (one?.rest && one.topic && !p.exclude && found.every((n, i) => n && (i === 0 || (!n.rest && (n.topic === one.topic || n.bare))))) {
+      out.push({ ...p, any: [one.rest] });
+      const share = found.map((n) => ({ ...n!, topic: one.topic, rest: "" }));
+      out.push({ ...p, join: "with", any: p.any.map((w, i) => (i === 0 ? w.replace(new RegExp(`\\b${one.rest.replace(/[^a-z0-9 ]/gi, ".")}\\b\\s*`, "i"), "").trim() || w : w)), ranges: share });
+      continue;
+    }
+    out.push({ ...p, ranges: found.map((n) => n && (n.topic || !one ? n : { ...n, topic: one.topic })) });
+  }
+  return out;
+}
+
+async function findRange(cat: Catalog, entity: Entity, words: string, n: NumberPhrase, exclude: boolean): Promise<Pick | null> {
+  const ladder = await findLadder(cat, entity, n.topic, n.rest);
+  const c = ladder && cover(ladder, n.lo, n.hi);
+  if (!c) return null;
+  const missing = n.topic && n.rest ? n.rest.split(" ") : [];
+  return { words, options: [], chosen: 0, missing, also: 0, use: !missing.length || !exclude, match: missing.length ? "partly" : "sure",
+           band: { ladder, ...c, read: n.read } };
+}
+
+/** Look every phrase up on the drive. `browse` lets it read number groups (ages, incomes, sizes). */
+export async function resolve(search: Search, entity: Entity, text: string, browse?: Catalog["browse"]): Promise<Suggestion[]> {
+  let list: Told[] = browse ? ranges(phrases(text), entity) : phrases(text);
   // "arts and crafts": one trait, not two rules, when a single label covers both sides.
   for (let i = 1; i < list.length; i++) {
     const a = list[i - 1], b = list[i];
-    if (b.join !== "and" || a.place || b.place || a.exclude !== b.exclude || a.any.length > 1 || b.any.length > 1) continue;
+    if (a.ranges || b.ranges || b.join !== "and" || a.place || b.place || a.exclude !== b.exclude || a.any.length > 1 || b.any.length > 1) continue;
     if (tokens(a.any[0]).length > 2 || tokens(b.any[0]).length > 2) continue;
     const both = `${a.any[0]} and ${b.any[0]}`;
     const top = await findTrait(search, entity, both);
@@ -217,8 +277,11 @@ export async function resolve(search: Search, entity: Entity, text: string): Pro
   for (const p of list) {
     const picks: Pick[] = [];
     let where: Pick | null = null;
-    for (const w of p.any) {
+    for (const [i, w] of p.any.entries()) {
       if (p.place) { picks.push(await findPlace(search, entity, w)); continue; }
+      const n = p.ranges?.[i];
+      const range = n && browse ? await findRange({ search, browse }, entity, w, n, p.exclude) : null;
+      if (range) { picks.push(range); continue; }
       let pick = await findTrait(search, entity, w, p.exclude);
       // "families in Chicago": a place this list of states doesn't know, if the drive has it.
       const at = p.any.length === 1 && /^(.+)\s(?:in|from|near|around)\s+(?:the\s+)?(.+)$/i.exec(w);

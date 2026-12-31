@@ -32,7 +32,10 @@ the whole table (all parts), under the table's file name (`people.parquet`).
 | `manifest.json` | the delivery | see below |
 
 Geography traits (state, county, ZIP, DMA, CBSA) are **not** in the trait files. The
-pipeline builds them from the columns in `people.parquet` and `businesses.parquet`.
+pipeline builds them from the columns in `people.parquet` and `businesses.parquet`. It also makes
+age groups (five years wide, from birth year and the build year), gender, industry, company size,
+"Has an email address" and "Has a phone number", unless the delivery's catalog already has a
+trait of that name.
 
 ## Column mapping (a delivery in its own names)
 
@@ -96,9 +99,15 @@ What the reshape does:
   left out of the drive.
 - **Traits:** `kind: flag` makes one trait for "true" (`hobby.is_angler=true`); `value` makes
   one per value (`household.income_band=50-75K`); `list` makes one per element of a JSON
-  array. A value column with more than `max_values` values (default 60) becomes about ten
-  ranges if every value is a number, or else keeps its most common values; the report says
-  how many rare values (and rows) were left out.
+  array; `date` makes one per year; `code` makes one per code (SIC, NAICS), never ranges, and a
+  NAICS column also gives `naics_sector` in words; `present` makes one when there is any value.
+  A number column with more than `max_values` values (60) becomes about ten ranges; a text
+  column keeps its `max_text_values` (1000) most common values, and the report says how many
+  rare values (and rows) were left out. `value_names:` gives codes readable labels (`R: Rural`).
+- **Side tables** are searchable too: each lists `traits:` (work email, phone type and carrier,
+  last seen, area type, congressional district, LinkedIn page...). Address ones come from the
+  one address the record keeps; phones left out as do-not-call count for nothing.
+  `not_searchable:` names the columns that stay out (streets, coordinates, internal numbers).
 - **Catalog:** label and description from the layout; `sensitive:` becomes the trait's
   `sensitive_category`, so the build withholds it by state like any other.
 - **Mobile ad IDs** become contacts of kind `maid` (lower case), ranked by quality, with the
@@ -106,7 +115,7 @@ What the reshape does:
   mobile-ID formats (docs/exports.md).
 - **Email opt-in:** opted-in emails are ranked first (so exports use them first), and
   `contact.has_opted_in_email=true` ("Has an opted-in email") marks who has one.
-- **Not carried over:** dates and decimals. There is no employment table, so the app hides
+- **Not carried over:** the columns under `skip:` and `not_searchable:`. There is no employment table, so the app hides
   "People at businesses" and Data info says why.
 
 Checking the drafted layout:
@@ -117,7 +126,7 @@ Checking the drafted layout:
   marked `sensitive: REVIEW` must get a category (or lose the line) before the reshape runs.
 - The vendor's list of states for a category must match `sensitive_rules` in `compliance.yaml`.
 - Labels are what people search for and see; reword any that read badly.
-- `skip:` lists columns left out (dates, decimals, age, types not understood).
+- `skip:` lists columns left out (age, which birth year replaces, and types not understood).
 
 ## manifest.json
 

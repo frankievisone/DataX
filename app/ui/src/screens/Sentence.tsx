@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Audience, type Entity, type TraitHit } from "../api";
 import type { Group } from "../lib/builder";
 import { full } from "../lib/format";
-import { resolve, type Suggestion } from "../lib/sentence";
+import { pickTraits, resolve, type Suggestion } from "../lib/sentence";
+import { rangeText } from "../lib/bands";
+import { RangeSelects } from "./Quick";
 import { SkelLines } from "../Loading";
 import { useDebounced } from "../state";
 
@@ -12,12 +14,14 @@ export interface NewRule { exclude: boolean; place: boolean; traits: TraitHit[] 
 const NOTE = { sure: "", partly: "Check this one", unsure: "Not sure about this one", none: "Nothing on this drive matches" };
 
 /** "Check these rules": the rules read from a sentence, to correct before they are added. */
-export function SentencePanel({ entity, text, noun, preview, adds, onAdd, onClose }: {
+export function SentencePanel({ entity, text, noun, preview, existing, adds, onAdd, onClose }: {
   entity: Entity;
   text: string;
   noun: string;
   /** The audience if these rules were added, for the live count. */
   preview: (rules: NewRule[]) => Audience;
+  /** What the view already asks of this group of number traits, if anything. */
+  existing?: (key: string) => string | null;
   /** How many of these would change the view (a rule already there is not added again). */
   adds: (rules: NewRule[]) => number;
   onAdd: (rules: NewRule[]) => void;
@@ -31,7 +35,7 @@ export function SentencePanel({ entity, text, noun, preview, adds, onAdd, onClos
     let live = true;
     setFound(null);
     setProblem(null);
-    resolve(api.searchTraits, entity, text).then((s) => {
+    resolve(api.searchTraits, entity, text, api.browseTraits).then((s) => {
       if (!live) return;
       setFound(s);
       setOn(Object.fromEntries(s.flatMap((x) => x.picks.map((p, i) => [`${x.id}.${i}`, p.use]))));
@@ -43,7 +47,7 @@ export function SentencePanel({ entity, text, noun, preview, adds, onAdd, onClos
   const change = (id: number, patch: (s: Suggestion) => Suggestion) => setFound((f) => f && f.map((s) => (s.id === id ? patch(s) : s)));
   const rules: NewRule[] = (found ?? []).map((s) => ({
     exclude: s.exclude, place: s.place,
-    traits: s.picks.filter((p, i) => on[`${s.id}.${i}`] && p.options.length).map((p) => p.options[p.chosen]),
+    traits: s.picks.filter((_, i) => on[`${s.id}.${i}`]).flatMap(pickTraits),
   })).filter((r) => r.traits.length);
   const n = adds(rules);
   const audience = JSON.stringify(preview(rules));
@@ -78,7 +82,24 @@ export function SentencePanel({ entity, text, noun, preview, adds, onAdd, onClos
                   return (
                     <div key={k} className={`pick ${p.match}`}>
                       {i > 0 && <span className="or">or</span>}
-                      {p.options.length ? (
+                      {p.band ? (
+                        <>
+                          <input type="checkbox" checked={!!on[k]} aria-label={`Use ${p.band.ladder.title}`}
+                                 onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
+                          <span className="band-name">{p.band.ladder.title}</span>
+                          <RangeSelects ladder={p.band.ladder} from={p.band.from} to={p.band.to}
+                                        onChange={(from, to) => {
+                                          change(s.id, (x) => ({ ...x, picks: x.picks.map((y, j) => (j === i ? { ...y, band: { ...y.band!, from, to, exact: true, read: null } } : y)) }));
+                                          setOn({ ...on, [k]: true });
+                                        }} />
+                          {!s.exclude && on[k] && existing?.(p.band.ladder.key) && (
+                            <span className="also">You already have a rule for {existing(p.band.ladder.key)}; both would have to match</span>
+                          )}
+                          {(p.band.read || !p.band.exact) && (
+                            <span className="also">{[p.band.read, !p.band.exact && `closest groups on this drive: ${rangeText(p.band.ladder.bands[p.band.from].lo, p.band.ladder.bands[p.band.to].hi, p.band.ladder.money)}`].filter(Boolean).join("; ")}</span>
+                          )}
+                        </>
+                      ) : p.options.length ? (
                         <>
                           <input type="checkbox" checked={!!on[k]} aria-label={`Use ${p.options[p.chosen].label}`}
                                  onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />

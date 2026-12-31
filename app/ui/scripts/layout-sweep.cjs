@@ -25,7 +25,7 @@ const DETECT = () => {
     const t = n.textContent.trim(); if (!t) continue;
     const el = n.parentElement;
     if (!el || el.closest('.sr-only, script, style, [aria-hidden="true"] .sk, option, select')) continue;
-    if (!shown(el)) continue;
+    if (!shown(el) || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
     const r = document.createRange(); r.selectNodeContents(n);
     for (const r0 of r.getClientRects()) {
       let L = r0.left, T = r0.top, R = r0.right, B = r0.bottom, cut = null, ell = false;
@@ -124,11 +124,16 @@ const DETECT = () => {
     await step('05b-added-marks', async () => { await box().fill('homeowner fishing'); await p.locator('button.search-go').dispatchEvent('click'); await p.waitForSelector('li[role=option]'); });
     await step('05c-no-match', async () => { await box().fill('zzqqxx'); await p.locator('button.search-go').dispatchEvent('click'); await p.waitForSelector('.no-match'); });
     await step('06-location-picker', async () => { await box().fill(''); await box().press('Escape'); await p.getByRole('button', { name: '+ Add location' }).click(); await p.waitForSelector('.picker'); await p.click('button.place >> nth=0'); });
-    await step('07-browse', async () => { await p.getByRole('button', { name: /Close the location picker/ }).click().catch(() => {}); await p.getByRole('button', { name: /Browse categories/ }).click(); await p.waitForTimeout(600); });
+    await step('06b-range-filter', async () => { await p.getByRole('button', { name: /Close the location picker/ }).click({ timeout: 1500 }).catch(() => {}); await p.locator('.quick').getByRole('button', { name: 'Age' }).click(); await p.getByLabel('Age: from').selectOption({ label: '35' }); await p.getByLabel('Age: to').selectOption({ label: '54' }); await p.waitForTimeout(500); });
+    await step('06c-range-chip-edit', async () => { await p.getByRole('button', { name: 'Add rule', exact: true }).click(); await p.getByRole('button', { name: 'Change Age: 35 to 54' }).click(); await p.waitForSelector('.filter-editor select'); });
+    await step('06d-list-filter', async () => { await p.locator('.filter-editor').getByRole('button', { name: 'Remove' }).click(); await p.locator('.quick').getByRole('button', { name: 'Education' }).click(); await p.waitForSelector('.ticks'); });
+    await step('06e-all-filters', async () => { await p.locator('.filter-editor').getByRole('button', { name: 'Cancel' }).click(); await p.getByRole('button', { name: 'All filters' }).click(); await p.locator('.every-names').getByRole('button', { name: /^Language/ }).click(); await p.waitForSelector('.every-list .ticks'); });
+    await step('07-browse', async () => { await p.locator('.cats').getByRole('button', { name: /^Household/ }).click(); await p.waitForTimeout(600); });
     await step('07b-browse-ticks', async () => { const t = p.locator('.t-tick:not([disabled])'); await t.nth(0).check(); await t.nth(1).check(); await p.waitForSelector('.tick-bar'); });
-    await step('08-results', async () => { await p.getByRole('button', { name: /Browse categories/ }).click().catch(() => {}); await p.locator('.results').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); });
+    await step('08-results', async () => { await p.getByRole('button', { name: 'Close filters' }).click({ timeout: 2000 }).catch(() => {}); await p.locator('.results').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); });
     await step('09-columns', async () => { await p.getByRole('button', { name: 'Columns', exact: true }).click(); });
     await step('10-insight', async () => { await p.getByRole('button', { name: 'Columns', exact: true }).click(); await p.getByRole('tab', { name: 'Insight' }).click(); await p.waitForTimeout(800); });
+    await step('10b-insight-category', async () => { const l = p.locator('.by-category select'); await l.selectOption('demographic.language_spoken'); await p.waitForSelector('.by-category .bars'); await l.scrollIntoViewIfNeeded(); });
     await step('11-advanced', async () => { await p.evaluate(() => scrollTo(0, 0)); await p.getByText('Advanced expression').click(); });
     await step('12-export', async () => { await p.getByText('Advanced expression').click(); await p.evaluate(() => scrollTo(0, 0)); await p.getByRole('button', { name: 'Export', exact: true }).first().click(); await p.waitForSelector('.modal'); });
     await step('13-exported', async () => { await p.locator('.modal button.primary').last().click(); await p.waitForSelector('text=not encrypted', { timeout: 10000 }); });

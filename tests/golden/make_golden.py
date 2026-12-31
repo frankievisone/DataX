@@ -46,6 +46,9 @@ AUDIENCES = [
     ("business", None, None),
     ("business", "techstack.Salesforce AND NOT industry.Software", None),
     ("business", "(techstack.AWS OR techstack.Shopify) AND geo.state=CA", None),
+    # Session fifteen: age, gender and company size, made by the build from the records.
+    ("person", "(demographic.age=35-39 OR demographic.age=40-44 OR demographic.age=45-49) AND demographic.gender=Female", None),
+    ("person", "NOT demographic.age=85+", '"about.employees=1000+"'),
 ]
 
 
@@ -68,6 +71,9 @@ SEARCHES = [
     ("person", "vice presidents", True),
     ("business", "restuarants using salesforse", True),
     ("business", "trucking companies and law firms", False),
+    ("person", "women aged 35 to 39", False),
+    ("person", "elderly men", True),
+    ("business", "headcount", True),
 ]
 
 
@@ -100,6 +106,7 @@ BROWSES = [
     ("person", "employment", None, "dir", "size", 0, 2), ("person", "religion", None, "", "size", 0, 100),
     ("business", "industry", None, "", "label", 0, 500), ("business", "techstack", None, "sales", "size", 0, 100),
     ("person", "intent", None, "zzzz", "size", 0, 100), ("person", "intent", None, "", "size", 46, 100),
+    ("person", "demographic", "age", "", "label", 0, 500), ("business", "about", "employees", "", "label", 0, 500),
 ]
 
 

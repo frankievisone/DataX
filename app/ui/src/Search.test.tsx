@@ -1,5 +1,5 @@
 // Session thirteen: typo-tolerant search with the shared thesaurus, Shift multi-pick,
-// "Added" marks, Browse categories when nothing matches, and ticking several category traits.
+// "Added" marks, All filters when nothing matches, and ticking several category traits.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import { editDistance, mockApi } from "./api/mock";
@@ -48,11 +48,11 @@ test("Shift+Enter adds and keeps the list open; added traits are marked and not 
   await waitFor(() => expect(rules()).toHaveLength(2), slow);
 });
 
-test("no match offers Browse categories", async () => {
+test("no match offers All filters", async () => {
   await unlock();
   fireEvent.change(box(), { target: { value: "zzqqxx" } });
   const offer = await waitFor(() => {
-    const b = screen.getAllByRole("button", { name: "Browse categories" }).find((x) => x.closest(".no-match"));
+    const b = screen.getAllByRole("button", { name: "All filters" }).find((x) => x.closest(".no-match"));
     expect(b).toBeTruthy();
     return b!;
   }, slow);
@@ -63,8 +63,9 @@ test("no match offers Browse categories", async () => {
 
 test("tick several category traits and add them as one any-of rule or separate rules", async () => {
   await unlock();
-  fireEvent.click(screen.getByRole("button", { name: "Browse categories" }));
+  fireEvent.click(screen.getByRole("button", { name: "All filters" }));
   const region = await screen.findByRole("region", { name: "All categories" }, slow);
+  fireEvent.click(await within(within(region).getByRole("navigation", { name: "Categories" })).findByRole("button", { name: /^Affinities/ }, slow));
   const ticks = await within(region).findAllByRole("checkbox", { name: /^Select / }, slow);
   expect(ticks.length).toBeGreaterThan(2);
   fireEvent.click(ticks[0]);
@@ -84,8 +85,9 @@ test("tick several category traits and add them as one any-of rule or separate r
 
 test("ticks are cleared when the record type changes", async () => {
   await unlock();
-  fireEvent.click(screen.getByRole("button", { name: "Browse categories" }));
+  fireEvent.click(screen.getByRole("button", { name: "All filters" }));
   let region = await screen.findByRole("region", { name: "All categories" }, slow);
+  fireEvent.click(await within(within(region).getByRole("navigation", { name: "Categories" })).findByRole("button", { name: /^Affinities/ }, slow));
   const ticks = await within(region).findAllByRole("checkbox", { name: /^Select / }, slow);
   fireEvent.click(ticks[0]); fireEvent.click(ticks[1]);
   expect(within(region).getByRole("group", { name: "Selected traits" })).toBeInTheDocument();

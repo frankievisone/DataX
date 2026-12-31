@@ -3,8 +3,11 @@
 // everyone's share as the reference; ordered categories (age, company size) keep their order.
 // Every chart has a hover/focus readout and a table view. docs/app-api.md, `insight`.
 import { useEffect, useState, type ReactNode } from "react";
-import { api, type Audience, type Insight, type InsightBreakdown, type InsightTrait, type InsightValue } from "../api";
+import { api, type Audience, type Insight, type InsightBreakdown, type InsightTrait, type InsightValue, type TraitCategory } from "../api";
+import { browseGroup, ladder } from "../lib/bands";
+import { quote } from "../lib/builder";
 import { full } from "../lib/format";
+import { prettyName } from "./Browse";
 import { SkelBars } from "../Loading";
 
 /** Long breakdowns (state, industry) show this many values, then "Other". */
@@ -101,6 +104,7 @@ export function InsightView({ audience, label, tabs, onAddTrait }: {
               <Breakdown key={b.dimension} b={b} count={data.count} everyone={data.everyone} table={table} />
             ))}
           </div>
+          <ByCategory key={audience.entity} audience={audience} data={data} table={table} />
           <Profile data={data} onAddTrait={onAddTrait} />
         </div>
       )}
@@ -108,9 +112,76 @@ export function InsightView({ audience, label, tabs, onAddTrait }: {
   );
 }
 
-function Breakdown({ b, count, everyone, table }: { b: InsightBreakdown; count: number; everyone: number; table: boolean }) {
+const MOST = 15; // values counted for a chosen category, most common first
+
+/** Break the view down by any group of traits on the drive, counted on every record. */
+function ByCategory({ audience, data, table }: { audience: Audience; data: Insight; table: boolean }) {
+  const [cats, setCats] = useState<TraitCategory[]>([]);
+  const [picked, setPicked] = useState("");
+  const [got, setGot] = useState<{ b: InsightBreakdown; note: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const entity = audience.entity;
+  const key = JSON.stringify(audience);
+  useEffect(() => {
+    let live = true;
+    api.traitCategories(entity).then((c) => live && setCats(c), () => {});
+    return () => { live = false; };
+  }, [entity]);
+  useEffect(() => {
+    setGot(null);
+    setProblem(null);
+    if (!picked) return;
+    let live = true;
+    (async () => {
+      const { items, total } = await browseGroup({ browse: api.browseTraits }, entity, picked);
+      // As in the trait list below: traits withheld for some people would compare unfairly.
+      const open = items.filter((t) => !t.availability_note);
+      const steps = ladder(open);
+      const list = steps ? steps.bands.map((b) => b.trait) : open.slice(0, MOST);
+      const values: InsightValue[] = [];
+      for (const t of list) {
+        const code = quote(t.code);
+        const mine = await api.count({ ...audience, expr: audience.expr ? `(${audience.expr}) AND ${code}` : code });
+        const all = await api.count({ entity, employer_expr: null, expr: code });
+        if (!live) return;
+        const at = t.label.indexOf(": ");
+        values.push({ value: at > 0 ? t.label.slice(at + 2) : t.label, count: mine.count, everyone: all.count });
+      }
+      const label = prettyName(picked.slice(picked.indexOf(".") + 1));
+      const note = !list.length ? "Its traits are withheld for some people, so they aren't compared here."
+        : list.length < total ? `The ${full(list.length)} most common of ${full(total)}. A record can have several, or none.` : "A record can have none of these, so the shares may not add up to 100%.";
+      setGot({ b: { dimension: picked, label, values }, note });
+    })().catch((e: Error) => live && setProblem(e.message));
+    return () => { live = false; };
+  }, [picked, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!cats.length) return null;
+  return (
+    <section className="by-category" aria-label="Break down by any category">
+      <label><span>Break down by</span>
+        <select value={picked} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">Choose any category…</option>
+          {cats.map((c) => (
+            <optgroup key={c.domain} label={prettyName(c.domain)}>
+              {c.names.map((n) => <option key={n.name} value={`${c.domain}.${n.name}`}>{prettyName(n.name)}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {picked && !got && !problem && <SkelBars groups={1} bars={5} />}
+      {got && got.b.values.length > 0 && <Breakdown b={got.b} count={data.count} everyone={data.everyone} table={table} all />}
+      {got && <p className="muted small">{got.note}</p>}
+    </section>
+  );
+}
+
+function Breakdown({ b, count, everyone, table, all }: {
+  b: InsightBreakdown; count: number; everyone: number; table: boolean;
+  /** Show every value, with no "Other". */
+  all?: boolean;
+}) {
   const [focus, setFocus] = useState<number | null>(null);
-  const values = foldValues(b, count, everyone);
+  const values = all ? b.values : foldValues(b, count, everyone);
   const max = Math.max(...values.map((v) => Math.max(share(v.count, count), share(v.everyone, everyone))), 0.0001);
   const f = focus !== null ? values[focus] : null;
   const idx = f ? indexOf(f.count, count, f.everyone, everyone) : null;
@@ -150,7 +221,7 @@ function Breakdown({ b, count, everyone, table }: { b: InsightBreakdown; count: 
             {f ? (
               <><strong>{f.value}</strong>: {full(f.count)} in this view ({pctText(f.count, count)}) · {pctText(f.everyone, everyone)} of everyone
                 {idx !== null && <> · index {full(idx)}</>}</>
-            ) : <span className="muted">Point at a bar for details. The black tick is everyone's share.</span>}
+            ) : <span className="muted">Point at a bar for details. The tick mark is everyone's share.</span>}
           </p>
         </>
       )}

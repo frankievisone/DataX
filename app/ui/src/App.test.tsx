@@ -295,16 +295,17 @@ test("All categories: browse a category, filter, switch groups, add a trait", as
   await unlock();
   await waitFor(() => expect(bigNumber()).toBeGreaterThan(3000), slow);
   const before = bigNumber();
-  fireEvent.click(screen.getByRole("button", { name: "Browse categories" }));
+  fireEvent.click(screen.getByRole("button", { name: "All filters" }));
   const browser = await screen.findByRole("region", { name: "All categories" });
   const cats = within(browser).getByRole("navigation", { name: "Categories" });
   const names = (await within(cats).findAllByRole("button", {}, slow)).map((b) => b.firstChild!.textContent);
-  expect(names).toEqual([...names].sort());
+  expect(names[0]).toBe("All filters");
+  expect(names.slice(1)).toEqual([...names.slice(1)].sort());
   fireEvent.click(within(cats).getByRole("button", { name: /^Household/ }));
   await within(browser).findByRole("heading", { name: "Household" }, slow);
   // groups: is_home_owner / has_children...
   const groups = within(browser).getByRole("tablist", { name: "Groups" });
-  fireEvent.click(within(groups).getByRole("tab", { name: /Is home owner/ }));
+  fireEvent.click(within(groups).getByRole("tab", { name: /^Home owner/ }));
   await waitFor(() => expect(within(browser).getAllByRole("button", { name: /^Add / }).length).toBeLessThanOrEqual(2), slow);
   fireEvent.click(within(groups).getByRole("tab", { name: "All" }));
   fireEvent.change(within(browser).getByLabelText("Filter traits"), { target: { value: "homeOWNER" } });
@@ -319,8 +320,8 @@ test("All categories: browse a category, filter, switch groups, add a trait", as
 test("empty audience: starters fill the search, no-match message, save confirms, dialogs return focus", async () => {
   await unlock();
   const box = screen.getByRole("combobox", { name: "Describe who you're looking for" });
-  fireEvent.click(screen.getByRole("button", { name: "new movers" }));
-  expect(box).toHaveValue("new movers");
+  fireEvent.click(screen.getByRole("button", { name: "dog owners but not renters" }));
+  expect(box).toHaveValue("dog owners but not renters");
   expect(box).toHaveFocus();
   fireEvent.change(box, { target: { value: "homeowners" } });
   await screen.findByRole("option", { name: /Homeowner/ }, slow);
@@ -328,7 +329,7 @@ test("empty audience: starters fill the search, no-match message, save confirms,
   expect(box.getAttribute("aria-activedescendant")).toBeTruthy();
   fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() => expect(document.querySelector(".count .description")!.textContent).toBe("Homeowner"), slow);
-  expect(screen.queryByRole("button", { name: "new movers" })).toBeNull(); // starters go once a rule exists
+  expect(screen.queryByRole("button", { name: "dog owners but not renters" })).toBeNull(); // starters go once a rule exists
 
   fireEvent.change(box, { target: { value: "zzqx nothing" } });
   expect(await screen.findByText(/No traits or places match “zzqx nothing”/, {}, slow)).toBeInTheDocument();

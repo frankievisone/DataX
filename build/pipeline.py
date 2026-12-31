@@ -74,6 +74,60 @@ RAW_FILES = {
 }
 GEO_COLUMNS = ["state", "zip5", "county", "dma", "cbsa"]
 
+# Age groups a person can be searched by. Five years wide, so "35 to 50" is close to exact,
+# with a break at 21. The age is the one reached in the build year (only birth year is known).
+AGE_GROUPS = [(18, 20), (21, 24)] + [(a, a + 4) for a in range(25, 85, 5)] + [(85, None)]
+EMPLOYEE_GROUPS = [(1, 9), (10, 49), (50, 199), (200, 499), (500, 999), (1000, 4999), (5000, 9999), (10000, None)]
+
+
+def _groups(expr, groups):
+    """SQL CASE: the group ("35-39", "85+") a number falls in, else NULL."""
+    return "CASE " + " ".join(f"WHEN {expr} BETWEEN {a} AND {b} THEN '{a}-{b}'" if b else f"WHEN {expr} >= {a} THEN '{a}+'"
+                              for a, b in groups) + " END"
+
+
+# Traits the build makes from the record itself, so the facts every record carries can be
+# searched and not just exported: (domain, name, value SQL, label SQL, description SQL).
+# One is left out when the delivery's own catalog already has a trait of that name.
+RECORD_TRAITS = {
+    "person": [
+        ("demographic", "age", _groups("{year} - birth_year", AGE_GROUPS),
+         "'Age: ' || replace(replace(value, '-', ' to '), '+', ' and over')",
+         "'Aged ' || replace(replace(value, '-', ' to '), '+', ' and over') || ' in {year}, by birth year'"),
+        ("demographic", "gender",
+         "CASE WHEN upper(trim(gender)) IN ('M', 'MALE') THEN 'Male' WHEN upper(trim(gender)) IN ('F', 'FEMALE') THEN 'Female' END",
+         "'Gender: ' || value", "value"),
+    ],
+    "business": [
+        ("industry", "industry", "nullif(trim(replace(industry, '\"', '')), '')", "'Industry: ' || value", "'Industry: ' || value"),
+        ("about", "employees",
+         "CASE WHEN regexp_full_match(trim(employee_range), '[0-9]{{1,9}}') THEN "
+         + _groups("TRY_CAST(trim(employee_range) AS BIGINT)", EMPLOYEE_GROUPS)
+         + " ELSE nullif(trim(replace(employee_range, '\"', '')), '') END",
+         "'Employees: ' || value", "'Has ' || value || ' employees'"),
+    ],
+}
+# Names under which a delivery may bring the same fact as its own trait.
+SAME_FACT = {"age": ["age", "age_range", "age_band"], "gender": ["gender", "sex"], "industry": ["industry"],
+             "employees": ["employees", "employee_range", "employee_count_range"]}
+
+
+# Traits for who can be reached, from the same bitmaps as the "with email" counts: (contact kind, name, label).
+REACH_TRAITS = [("email", "has_email", "Has an email address"), ("phone", "has_phone", "Has a phone number")]
+
+
+def reach_traits(con, raw_catalog_view):
+    """The REACH_TRAITS the delivery's own catalog doesn't already have."""
+    own = {r[0] for r in con.execute(f"SELECT DISTINCT lower(name) FROM {raw_catalog_view} WHERE domain = 'contact'").fetchall()}
+    return [t for t in REACH_TRAITS if t[1] not in own]
+
+
+def record_traits(con, entity, raw_catalog_view, year):
+    """The RECORD_TRAITS this delivery needs, with {year} filled in."""
+    own = {r[0] for r in con.execute(f"SELECT DISTINCT lower(name) FROM {raw_catalog_view} WHERE name IS NOT NULL").fetchall()}
+    return [(d, n, *(x.format(year=year) for x in sql)) for d, n, *sql in RECORD_TRAITS[entity]
+            if not own & set(SAME_FACT[n])]
+
 
 class BuildError(SystemExit):
     pass
@@ -364,14 +418,22 @@ def step_tables(con, log):
              employment_links_dropped=dropped)
 
 
-def build_catalog(con, entity, raw_catalog_view, keyed_table, rules):
-    """Create temp catalog `cat_<entity>` with integer trait_id, including geo traits."""
+def build_catalog(con, entity, raw_catalog_view, keyed_table, rules, made=(), reach=()):
+    """Create temp catalog `cat_<entity>` with integer trait_id, including geo traits and the
+    traits made from the record itself (`made`, from record_traits)."""
     geo_union = " UNION ALL ".join(
         f"SELECT DISTINCT 'geo.{c}=' || {c} AS trait_code, 'geo' AS domain, '{c}' AS name, "
         f"{c} AS value, '{c.upper() if c in ('dma', 'cbsa') else c.title()}: ' || {c} AS label, "
         f"'Lives or is located in {c} ' || {c} AS description, NULL AS sensitive_category "
         f"FROM {keyed_table} WHERE {c} IS NOT NULL"
         for c in GEO_COLUMNS)
+    for d, n, value, label, desc in made:
+        geo_union += (f" UNION ALL SELECT '{d}.{n}=' || value AS trait_code, '{d}' AS domain, '{n}' AS name, value, "
+                      f"{label} AS label, {desc} AS description, NULL AS sensitive_category "
+                      f"FROM (SELECT DISTINCT {value} AS value FROM {keyed_table}) WHERE value IS NOT NULL")
+    for _, name, label in reach:
+        geo_union += (f" UNION ALL SELECT 'contact.{name}=true', 'contact', '{name}', 'true', '{label}', "
+                      f"'{label} on this drive', NULL")
     con.execute(f"""
         CREATE TABLE cat_{entity} AS
         SELECT (row_number() OVER (ORDER BY domain, trait_code) - 1)::INTEGER AS trait_id, *
@@ -386,7 +448,7 @@ def build_catalog(con, entity, raw_catalog_view, keyed_table, rules):
         con.executemany(f"INSERT INTO notes_{entity} VALUES (?, ?)", notes)
 
 
-def step_memberships(con, rules, log, work, rows_per_bucket):
+def step_memberships(con, rules, log, work, rows_per_bucket, made=None):
     """Write trait memberships to Parquet, split into buckets by trait_id.
 
     Each trait lands wholly in one bucket (trait_id % n_buckets), so bitmaps can be built
@@ -401,6 +463,9 @@ def step_memberships(con, rules, log, work, rows_per_bucket):
     geo_p = " UNION ALL ".join(
         f"SELECT c.trait_id, p.person_key FROM people_k p JOIN cat_person c "
         f"ON c.trait_code = 'geo.{g}=' || p.{g}" for g in GEO_COLUMNS)
+    made = made or {"person": [], "business": []}
+    geo_p += "".join(f" UNION ALL SELECT c.trait_id, p.person_key FROM people_k p JOIN cat_person c "
+                     f"ON c.trait_code = '{d}.{n}=' || ({value})" for d, n, value, *_ in made["person"])
     con.execute(f"""
         CREATE VIEW mem_person_src AS
         SELECT DISTINCT c.trait_id, p.person_key
@@ -416,6 +481,8 @@ def step_memberships(con, rules, log, work, rows_per_bucket):
     geo_b = " UNION ALL ".join(
         f"SELECT c.trait_id, b.business_key FROM biz_k b JOIN cat_business c "
         f"ON c.trait_code = 'geo.{g}=' || b.{g}" for g in GEO_COLUMNS)
+    geo_b += "".join(f" UNION ALL SELECT c.trait_id, b.business_key FROM biz_k b JOIN cat_business c "
+                     f"ON c.trait_code = '{d}.{n}=' || ({value})" for d, n, value, *_ in made["business"])
     con.execute(f"""
         CREATE VIEW mem_business_src AS
         SELECT DISTINCT c.trait_id, b.business_key
@@ -455,7 +522,7 @@ def step_memberships(con, rules, log, work, rows_per_bucket):
     return buckets
 
 
-def step_reach_bitmaps(con, log):
+def step_reach_bitmaps(con, log, reach=None):
     """Who can be reached: one bitmap per entity and contact kind (people with at least one
     email, with at least one phone; same for businesses), so the app shows "with email" /
     "with phone" next to every count instantly, whatever the audience size."""
@@ -471,6 +538,11 @@ def step_reach_bitmaps(con, log):
             bm.run_optimize()
             con.execute("INSERT INTO tgt.reach_bitmaps VALUES (?, ?, ?, ?)", [entity, kind, len(bm), bm.serialize()])
             sizes[f"{entity}_{kind}"] = len(bm)
+            # The same people as a trait, so "has a phone number" can be a rule.
+            con.execute(f"""INSERT INTO tgt.{'trait' if entity == 'person' else 'business'}_bitmaps
+                SELECT c.trait_id, r.cardinality, r.bitmap FROM tgt.reach_bitmaps r JOIN cat_{entity} c
+                  ON c.trait_code = 'contact.{dict((k, n) for k, n, _ in (reach or {}).get(entity, [])).get(kind, '')}=true'
+                WHERE r.entity = '{entity}' AND r.kind = '{kind}' AND r.cardinality > 0""")
     log.step("reach", **sizes)
 
 
@@ -663,7 +735,7 @@ def step_embeddings(con, model_dir, out, log):
     return {"name": emb.name, "folder": os.path.basename(dest), "dim": emb.dim}
 
 
-def step_verify(con, rules, raw, log, sample=1000):
+def step_verify(con, rules, raw, log, sample=1000, made=None, reach=None):
     problems = []
     # 1. bitmap counts match membership counts (memberships are written distinct, so a
     #    duplicate row would also show up here as a count above the bitmap's)
@@ -671,7 +743,8 @@ def step_verify(con, rules, raw, log, sample=1000):
         bad = scalar(con, f"""SELECT count(*) FROM (
             SELECT trait_id, count(*) n FROM mem_{entity} GROUP BY trait_id) m
             FULL JOIN tgt.{bm} b USING (trait_id)
-            WHERE m.n IS DISTINCT FROM b.cardinality""")
+            WHERE m.n IS DISTINCT FROM b.cardinality AND trait_id NOT IN (SELECT trait_id FROM cat_{entity}
+                WHERE trait_code IN ({', '.join(f"'contact.{n}=true'" for _, n, _ in (reach or {}).get(entity, [])) or 'NULL'}))""")
         if bad:
             problems.append(f"{entity}: {bad} traits whose bitmap count differs from memberships")
     # 1b. reach bitmaps match the contacts they were built from
@@ -681,6 +754,10 @@ def step_verify(con, rules, raw, log, sample=1000):
             got = scalar(con, "SELECT cardinality FROM tgt.reach_bitmaps WHERE entity = ? AND kind = ?", [entity, kind])
             if got != want:
                 problems.append(f"{entity}: 'with {kind}' bitmap holds {got}, contacts say {want}")
+            for k, n, _ in (reach or {}).get(entity, []):
+                size = scalar(con, f"SELECT coalesce(max(size), 0) FROM tgt.{'traits' if entity == 'person' else 'business_traits'} WHERE trait_code = 'contact.{n}=true'") if k == kind else want
+                if size != want:
+                    problems.append(f"{entity}: contact.{n} holds {size}, contacts say {want}")
     # 2. nobody under age
     extra = ",".join(str(y) for y in rules["extra_years"]) or "NULL"
     minors = scalar(con, f"SELECT count(*) FROM tgt.people WHERE birth_year >= {rules['birth_cutoff']} OR birth_year IN ({extra})")
@@ -750,7 +827,16 @@ def step_verify(con, rules, raw, log, sample=1000):
                    OR t.birth_year IS DISTINCT FROM r.birth_year)""", [ids])
         if mism:
             problems.append(f"{mism} of {len(ids)} sampled people differ from the raw file")
-    log.step("verify", checks=8, problems=len(problems))
+    # 8. every record is in exactly one group of each trait made from it (age, gender, ...)
+    for entity, table, traits, bm in [("person", "people", "traits", "trait_bitmaps"),
+                                      ("business", "businesses", "business_traits", "business_bitmaps")]:
+        for d, n, value, *_ in (made or {}).get(entity, []):
+            want = scalar(con, f"SELECT count({value}) FROM tgt.{table}")
+            got = scalar(con, f"""SELECT coalesce(sum(b.cardinality), 0) FROM tgt.{bm} b JOIN tgt.{traits} t USING (trait_id)
+                WHERE t.domain = '{d}' AND t.name = '{n}'""")
+            if got != want:
+                problems.append(f"{entity}: {d}.{n} holds {got} records, the table says {want}")
+    log.step("verify", checks=9, problems=len(problems))
     if problems:
         raise BuildError("Verification failed:\n  - " + "\n  - ".join(problems))
 
@@ -868,18 +954,20 @@ def main(argv=None):
     step_validate(con, raw, manifest, log, a.compliance, build_date)
     step_compliance_and_keys(con, rules, log)
     step_tables(con, log)
-    build_catalog(con, "person", "raw_trait_catalog_person", "people_k", rules)
-    build_catalog(con, "business", "raw_trait_catalog_business", "biz_k", rules)
-    buckets = step_memberships(con, rules, log, work, a.rows_per_bucket)
+    made = {e: record_traits(con, e, f"raw_trait_catalog_{e}", build_date.year) for e in ("person", "business")}
+    reach = {e: reach_traits(con, f"raw_trait_catalog_{e}") for e in ("person", "business")}
+    build_catalog(con, "person", "raw_trait_catalog_person", "people_k", rules, made["person"], reach["person"])
+    build_catalog(con, "business", "raw_trait_catalog_business", "biz_k", rules, made["business"], reach["business"])
+    buckets = step_memberships(con, rules, log, work, a.rows_per_bucket, made)
     step_bitmaps(con, "person", "person_key", buckets["person"], log)
     step_bitmaps(con, "business", "business_key", buckets["business"], log)
-    step_reach_bitmaps(con, log)
+    step_reach_bitmaps(con, log, reach)
     profile_sample = step_insight_bitmaps(con, build_date, a.profile_sample, log)
     step_catalog_tables(con)
     log.step("catalog", person_traits=scalar(con, "SELECT count(*) FROM tgt.traits"),
              business_traits=scalar(con, "SELECT count(*) FROM tgt.business_traits"))
     model = step_embeddings(con, a.model, out, log) if a.model else None
-    step_verify(con, rules, a.raw, log)
+    step_verify(con, rules, a.raw, log, made=made, reach=reach)
 
     links = scalar(con, "SELECT count(*) FROM tgt.employment")
     meta = {
@@ -897,10 +985,15 @@ def main(argv=None):
         "contact_kinds": [r[0] for r in con.execute(
             "SELECT DISTINCT kind FROM tgt.contacts WHERE kind IS NOT NULL ORDER BY 1").fetchall()],
         "profile_sample": profile_sample,
-        # Traits a trait profile never lists (compliance.yaml insight_leaves_out_sensitive_traits).
+        # Traits the build made from the records ("demographic.age"): a partial update makes them again.
+        "record_traits": sorted({f"{d}.{n}" for ts in made.values() for d, n, *_ in ts} | {f"contact.{n}" for ts in reach.values() for _, n, _ in ts}),
+        # Traits a trait profile never lists: sensitive ones (compliance.yaml
+        # insight_leaves_out_sensitive_traits), and age, gender, ... which insight charts anyway.
         "profile_excluded_traits": {
-            e: ([r[0] for r in con.execute(f"SELECT trait_code FROM cat_{e} WHERE sensitive_category IS NOT NULL ORDER BY 1").fetchall()]
-                if rules["insight_no_sensitive"] else [])
+            e: [r[0] for r in con.execute(f"""SELECT trait_code FROM cat_{e}
+                WHERE ({'sensitive_category IS NOT NULL' if rules["insight_no_sensitive"] else 'FALSE'})
+                   OR concat(domain, '.', name) IN ({', '.join(f"'{d}.{n}'" for d, n in [(d, n) for d, n, *_ in made[e]] + [("contact", n) for _, n, _ in reach[e]]) or 'NULL'})
+                ORDER BY 1""").fetchall()]
             for e in ("person", "business")},
     }
     con.execute("CREATE TABLE tgt.meta (key VARCHAR, value VARCHAR)")

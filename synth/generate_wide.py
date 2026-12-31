@@ -120,7 +120,7 @@ def build_side(gen, rng, kind, entity, spec, cols, ids, id_type):
         keep = ~np.isin(rid, ids[rng.random(len(ids)) < 0.02])
         rid, n = rid[keep], int(keep.sum())
     data = {}
-    roles = {v: k for k, v in spec.items() if k != "table"}
+    roles = {v: k for k, v in spec.items() if k != "table" and isinstance(v, str)}
     for c, typ in cols:
         role = roles.get(c)
         if c == spec_id(spec, cols, entity):
