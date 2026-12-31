@@ -196,7 +196,8 @@ def test_export_csv_and_log(store, drive, tmp_path):
     assert last["rows"] == r["rows"] and last["expr"] == aud.expr
 
 
-def test_optout_removes_and_persists(drive):
+def test_optout_removes_and_persists(drive, tmp_path):
+    drive = _private_copy(drive, tmp_path)  # an opt-out on the shared drive changes other tests' counts
     s = AudienceStore.open(drive, PASSPHRASE)
     row = s.con.execute("SELECT c.person_key, c.value FROM aud.contacts c WHERE kind='email' LIMIT 1").fetchall()[0]
     key, email = row
