@@ -25,7 +25,8 @@ delivery report (`~/build/delivery-check.json`): they hold names and counts only
    the data team confirms the rules (`confirmed_by_data_team: true`), and
    `residents_left_out` lists the states whose residents are left out, or `[]` for none.
    You also have the licence OK in writing.
-2. **The computer** (64 GB+ RAM recommended; 200 GB free at the very least, 2 TB recommended),
+2. **The computer** (64 GB+ RAM recommended, 32 GB should work; free space: 3 times the size of the data files
+   plus 50 GB, and never under 500 GB; 2 TB recommended),
    with its disk encryption on (BitLocker on Windows, FileVault on a Mac), and internet:
    - Install Python 3.12 or 3.13 from python.org.
    - Get the project: on https://github.com/frankievisone/DataX choose Code > Download ZIP and
@@ -71,8 +72,13 @@ later counts under 1 ms, trait search 24 ms, export of 7.2 M rows 19 s.
 
 Straight-line to 175 M on the same small machine: reshape about 1 hour, build about 3-4
 hours, database about 21 GB. Bigger machines are faster. Temp space stays near one
-bucket's worth because the build works one bucket at a time, but leave **at least 200 GB
-free** on the build machine for the wide files, the reshaped files, the database and temp.
+bucket's worth because the build works one bucket at a time, but less memory means more temp
+space, so leave **at least 500 GB free** on the build machine.
+
+**32 GB of RAM, tested in miniature** (3 M synthetic people, about 17 traits each, memory limit and
+bucket size scaled down by the same factor as 24 GB at 175 M): the build finished, `problems=0`,
+143 s against 47 s with plenty of memory, and temp space rose from 0.4 to 2.5 GB, which is about
+145 GB at 175 M. Expect more with more traits per person. The full size itself is untested.
 
 **If the check fails:** fix the delivery (or ask the data engineers), not the code. The report
 says what is wrong and gives a query to see the rows yourself. You may paste the report into

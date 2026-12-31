@@ -63,7 +63,7 @@ must say the computer is **READY for data day** (it lists any decision still ope
    For scale: a synthetic 10 M-person delivery in the vendor's wide format (about 82
    traits per person, 818 M memberships) took 3 min to reshape, 19 s to check and 11 min to
    build on a 4-core, 15 GB machine; expect roughly 3-4 hours at 175 M on a machine like
-   that, less on a bigger one. Leave at least 200 GB free (see docs/DATA-DAY.md).
+   that, less on a bigger one. Leave at least 500 GB free (see docs/DATA-DAY.md).
 4. **Read the build log** (`~/build/AUDIENCE/logs/build.log`): row counts per file, people
    removed for age and suppression, sensitive memberships withheld, verification `problems=0`.
    Spot-check: people count is roughly 175 million, businesses roughly 19 million.
