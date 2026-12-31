@@ -11,7 +11,7 @@ Any subset of platforms can be given; run it again later to add the others. It c
     app/linux/DataX.AppImage  app/linux/audience-core  app/linux/start-linux.sh
     app/windows/DataX.exe     app/windows/audience-core.exe  app/windows/webview2/
     app/mac/DataX.app         app/mac/audience-core
-    START HERE.txt
+    START HERE.txt  USER GUIDE.txt  and one "Open DataX - <system>" file per app on the drive
 
 and rewrites MANIFEST.sha256 with every app file added, so build/verify_drive.py checks the
 apps on each clone as well as the data. The data lines are kept exactly as the pipeline
@@ -54,10 +54,14 @@ def copy(src: str, dst: str) -> None:
 
 # Plain-text files at the top of the drive, for whoever plugs it in.
 TOP_FILES = ("START HERE.txt", "USER GUIDE.txt")
+# One file to open per system, at the top of the drive; each only starts the app under app/.
+OPENERS = {"Open DataX - Windows.cmd": "app/windows/DataX.exe",
+           "Open DataX - Mac.command": "app/mac/DataX.app",
+           "Open DataX - Linux.sh": "app/linux/DataX.AppImage"}
 
 
 def app_files(drive: str) -> list[str]:
-    """Every regular file under app/ plus START HERE.txt and USER GUIDE.txt, as drive-relative POSIX paths."""
+    """Every regular file under app/ plus the guides and "Open DataX" files at the top, as drive-relative POSIX paths."""
     out = []
     for root, dirs, files in os.walk(os.path.join(drive, "app")):
         dirs.sort()
@@ -68,7 +72,7 @@ def app_files(drive: str) -> list[str]:
             if os.path.islink(p):
                 continue
             out.append(os.path.relpath(p, drive).replace(os.sep, "/"))
-    for name in TOP_FILES:
+    for name in (*TOP_FILES, *OPENERS):
         if os.path.exists(os.path.join(drive, name)):
             out.append(name)
     return out
@@ -121,6 +125,9 @@ def main(argv=None) -> int:
         copy(os.path.join(HERE, "linux", "start-linux.sh"), os.path.join(d, "app", "linux", "start-linux.sh"))
     for name in TOP_FILES:
         copy(os.path.join(HERE, name), os.path.join(d, name))
+    for name, app in OPENERS.items():
+        if os.path.exists(os.path.join(d, *app.split("/"))):
+            copy(os.path.join(HERE, "open", name), os.path.join(d, name))
     n = rewrite_manifest(d)
     print(f"MANIFEST.sha256 now lists {n} app file(s) besides the data.")
     print("Next: python build/verify_drive.py on this folder, then on every clone.")

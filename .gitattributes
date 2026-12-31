@@ -1,6 +1,7 @@
 # Same bytes on every OS. Windows git converts line endings by default, which would break
 # the Linux launcher (start-linux.sh run with a CR in it) and the byte-exact test fixtures.
 * text=auto eol=lf
+*.cmd text eol=crlf
 *.enc binary
 *.bin binary
 *.parquet binary

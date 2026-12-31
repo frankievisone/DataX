@@ -53,7 +53,7 @@ folder in your user folder (`C:\Users\you\build`).
 | 3 | `python scripts/data_day.py build` | asks for the passphrase, builds and verifies the encrypted database, prints a few counts to look at. This is the long step |
 | 4 | `python scripts/data_day.py apps` | adds the three apps and the guides |
 | 5 | `python scripts/data_day.py copy --to <empty drive>` | copies it and reads every file back; must end with `DONE` |
-| 6 | open the app from the drive | Mac: right-click > Open the first time. Windows: More info > Run anyway. Unlock, search, count |
+| 6 | double-click `Open DataX - <your system>` on the drive | Mac: right-click > Open the first time. Windows: More info > Run anyway. Unlock, search, count |
 | 7 | step 5 again for each backup drive | |
 | 8 | clean up | delete `~/build` (raw, wide, spill, AUDIENCE) and empty the trash |
 

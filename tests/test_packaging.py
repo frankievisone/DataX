@@ -29,8 +29,9 @@ def test_assemble_drive_adds_apps_to_manifest(drive, tmp_path):
     assert text.startswith(data_lines)  # data lines kept as the pipeline wrote them
     for rel in ["app/linux/DataX.AppImage", "app/linux/audience-core", "app/linux/start-linux.sh",
                 "app/windows/webview2/msedgewebview2.exe", "app/mac/DataX.app/Contents/MacOS/datax",
-                "START HERE.txt", "USER GUIDE.txt"]:
+                "START HERE.txt", "USER GUIDE.txt", "Open DataX - Mac.command", "Open DataX - Linux.sh"]:
         assert f"  {rel}\n" in text
+    assert not os.path.exists(os.path.join(d, "Open DataX - Windows.cmd"))  # no Windows app given
     assert verify_drive.verify(d)
     # Running it again (e.g. to add Windows later) doesn't duplicate lines.
     assemble_drive.main(["--drive", d])
@@ -40,6 +41,26 @@ def test_assemble_drive_adds_apps_to_manifest(drive, tmp_path):
     with open(os.path.join(d, "app", "linux", "audience-core"), "ab") as f:
         f.write(b"!")
     assert not verify_drive.verify(d)
+
+
+def test_linux_opener_starts_the_app_with_this_drive(tmp_path):
+    """From another folder, on a path with spaces, as a real mounted drive has."""
+    import subprocess
+    import pytest
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Linux launcher")
+    d = tmp_path / "My Drive" / "AUDIENCE"
+    (d / "app" / "linux").mkdir(parents=True)
+    (d / "data").mkdir()
+    (d / "data" / "audience.duckdb").write_bytes(b"x")
+    app = d / "app" / "linux" / "DataX.AppImage"
+    app.write_text('#!/bin/sh\necho "$@"\n')
+    app.chmod(0o755)
+    shutil.copy(os.path.join(ROOT, "packaging", "linux", "start-linux.sh"), d / "app" / "linux")
+    shutil.copy(os.path.join(ROOT, "packaging", "open", "Open DataX - Linux.sh"), d)
+    out = subprocess.run(["sh", str(d / "Open DataX - Linux.sh")], cwd=tmp_path, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip().endswith(f"--drive {d}")
 
 
 def test_make_source_exports_committed_project_only(tmp_path):

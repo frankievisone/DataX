@@ -9,6 +9,8 @@ on:
       - scripts/data_day.py
       - scripts/ready.py
       - packaging/fetch_model.py
+      - packaging/assemble_drive.py
+      - packaging/open/**
       - requirements.txt
       - .github/workflows/rehearsal.yml
 permissions:
@@ -47,6 +49,31 @@ jobs:
       - run: python scripts/data_day.py --work work apps
       - run: python scripts/data_day.py --work work copy --to empty
       - run: python scripts/data_day.py --work work status
+      # Each opener must really start a program at the app's place, from a path with spaces.
+      - name: Open DataX - Windows starts the app
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $d = Join-Path $PWD "My Drive\AUDIENCE"
+          New-Item -ItemType Directory -Force "$d\app\windows" | Out-Null
+          Copy-Item "empty\AUDIENCE\Open DataX - Windows.cmd" $d
+          Add-Type -OutputAssembly "$d\app\windows\DataX.exe" -OutputType ConsoleApplication -TypeDefinition 'public class P { public static void Main() { System.IO.File.WriteAllText(System.AppDomain.CurrentDomain.BaseDirectory + "started.txt", "ok"); } }'
+          & "$d\Open DataX - Windows.cmd"
+          foreach ($i in 1..20) { if (Test-Path "$d\app\windows\started.txt") { "started"; exit 0 }; Start-Sleep 1 }
+          throw "the app was not started"
+      - name: Open DataX - Mac starts the app
+        if: runner.os == 'macOS'
+        run: |
+          d="$PWD/My Drive/AUDIENCE"; app="$d/app/mac/DataX.app/Contents"
+          mkdir -p "$app/MacOS"
+          cp "empty/AUDIENCE/Open DataX - Mac.command" "$d/"
+          printf '#!/bin/sh\ntouch "%s/started.txt"\n' "$d" > "$app/MacOS/datax"
+          chmod +x "$app/MacOS/datax"
+          printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>datax</string><key>CFBundleIdentifier</key><string>test.datax.standin</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n' > "$app/Info.plist"
+          test -x "$d/Open DataX - Mac.command"
+          "$d/Open DataX - Mac.command"
+          for i in $(seq 20); do [ -f "$d/started.txt" ] && echo started && exit 0; sleep 1; done
+          echo "the app was not started"; exit 1
       - name: Search quality with the real model
         shell: bash
         run: |

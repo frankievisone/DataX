@@ -4,15 +4,19 @@ Plug this drive into a USB-C port (10 Gbps or faster). The computer needs 32 GB 
 (16 GB works in low-memory mode, more slowly). Nothing is installed on the computer and
 nothing is sent over the internet.
 
-  Windows   Open  AUDIENCE\app\windows\DataX.exe
+Open the AUDIENCE folder and pick the file for your computer:
+
+  Windows   Double-click  Open DataX - Windows
             First run unsigned: "Windows protected your PC" > More info > Run anyway.
 
-  macOS     Open  AUDIENCE/app/mac/DataX
-            If macOS blocks it: right-click > Open, then Open.
+  Mac       Double-click  Open DataX - Mac
+            If macOS blocks it: open the folder app/mac, right-click DataX > Open, then Open.
+            A small Terminal window may appear; you can close it.
 
-  Linux     Open a terminal in AUDIENCE/app/linux and run:  sh start-linux.sh
-            (If your system allows running programs from the drive, double-clicking
-            DataX.AppImage also works.)
+  Linux     Open a terminal in AUDIENCE and run:  sh "Open DataX - Linux.sh"
+
+It is the same app and the same data on all three. The apps themselves are in
+app/windows, app/mac and app/linux, if you would rather open them directly.
 
 How to use DataX: USER GUIDE.txt, next to this file.
 

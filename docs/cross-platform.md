@@ -35,6 +35,9 @@ work. Use three machines or CI runners (see CI below).
   app/mac/DataX.app
   app/linux/DataX.AppImage
   app/linux/start-linux.sh             launcher (see Linux below)
+  Open DataX - Windows.cmd             one file per system at the top; each only starts
+  Open DataX - Mac.command             the app above (packaging/open/)
+  Open DataX - Linux.sh
   START HERE.txt                       which file to open on each system
   USER GUIDE.txt                       how to use DataX, in plain words, for the team
   data/  exports/  logs/  tmp/  MANIFEST.sha256  README.txt

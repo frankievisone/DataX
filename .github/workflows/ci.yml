@@ -42,7 +42,7 @@ jobs:
 
       - name: Linux launcher shell check
         if: runner.os == 'Linux'
-        run: sh -n packaging/linux/start-linux.sh
+        run: for f in packaging/linux/start-linux.sh packaging/open/*.sh packaging/open/*.command; do sh -n "$f" || exit 1; done
 
   full-rust:
     # Bundled DuckDB takes 10-20 minutes to compile, so this runs nightly or on demand.

@@ -779,8 +779,7 @@ def write_manifest(out):
 README = """DATAX DRIVE
 
 1. Plug this drive into a USB-C port (10 Gbps or faster). Computer needs 32 GB RAM.
-2. Open app/mac/DataX.app (Mac) or app/windows/DataX.exe (Windows);
-   on Linux run: sh app/linux/start-linux.sh (see START HERE.txt).
+2. Open the "Open DataX" file for your computer (see START HERE.txt). The apps are in app/.
 3. Enter the passphrase. Without it the data cannot be opened. There is no recovery.
 
 Always eject this drive before unplugging it (it is formatted exFAT, which has no journal).
